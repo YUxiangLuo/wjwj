@@ -39,9 +39,10 @@ for (const role of ["student", "teacher", "admin"] as const) {
         const logout = async () => {
             if (role === "student") {
                 fireEvent.click(await view.findByRole("button", { name: "打开账户菜单" }));
-                fireEvent.click(await view.findByRole("button", { name: "退出登录" }));
-                fireEvent.click(await view.findByRole("button", { name: "退出" }));
-            } else fireEvent.click(await view.findByRole("button", { name: "退出登录" }));
+            }
+            fireEvent.click(await view.findByRole("button", { name: "退出登录" }));
+            expect(await view.findByRole("alertdialog")).toBeTruthy();
+            fireEvent.click(await view.findByRole("button", { name: "退出" }));
         };
         await logout();
         await waitFor(() => expect(view.getByText("尚未安全退出，请检查网络后重试。不要将设备交给他人。")).toBeTruthy());

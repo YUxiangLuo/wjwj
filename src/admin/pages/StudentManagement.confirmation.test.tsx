@@ -34,11 +34,14 @@ test("password reset requires named confirmation, prevents duplicate writes and 
     expect(reset.getAttribute("data-variant")).toBe("ghost");
     fireEvent.click(reset);
     expect(writes).toHaveLength(0);
-    expect(view.getByRole("alertdialog").textContent).toContain("学生甲");
-    expect(view.getByRole("alertdialog").textContent).toContain("S0007");
+    const confirmation = view.getByRole("alertdialog");
+    expect(confirmation.textContent).toContain("学生甲");
+    expect(confirmation.textContent).toContain("S0007");
+    expect(confirmation.textContent).toContain("全部登录会话");
     fireEvent.click(view.getByRole("button", { name: "取消" }));
     expect(writes).toHaveLength(0);
     await waitFor(() => expect((reset as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(document.activeElement !== document.body).toBe(true));
     fireEvent.click(reset);
     fireEvent.click(view.getByRole("button", { name: "确认重置" }));
     await waitFor(() => expect(writes).toHaveLength(1));

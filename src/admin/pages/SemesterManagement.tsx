@@ -234,11 +234,8 @@ export function SemesterManagement() {
     return (
         <div className="space-y-4">
             <PageHeader border={false}>
-                <div>
-                    <h2 className="text-subheading font-medium text-foreground">学期管理</h2>
-                    <p className="mt-0.5 text-label text-muted-foreground">维护教学学年学期档案，指定全平台默认活跃学期。</p>
-                </div>
-                <Button ref={createSemesterBtnRef} type="button" data-testid="semester-create-open" onClick={openAddModal}>
+                <p className="text-label text-muted-foreground">维护教学学年学期档案，指定全平台默认活跃学期。</p>
+                <Button ref={createSemesterBtnRef} type="button" className="shrink-0" data-testid="semester-create-open" onClick={openAddModal}>
                     <Plus className="h-4 w-4" aria-hidden="true" />
                     创建学期
                 </Button>
@@ -266,19 +263,22 @@ export function SemesterManagement() {
 
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
                     <div className="flex items-baseline gap-2.5">
-                        <h3 id="semester-list-heading" className="text-body font-medium text-foreground">学期列表</h3>
+                        <h2 id="semester-list-heading" className="text-body font-medium text-foreground">学期列表</h2>
                         <span className="text-meta tabular-nums text-muted-foreground">
                             {loading || loadError ? "共 - 条数据" : `共 ${filteredSemesters.length} 条数据`}
                         </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                        <Input
-                            placeholder="搜索学期名称..."
-                            aria-label="搜索学期名称"
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-52"
-                        />
+                        <div className="relative">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                            <Input
+                                placeholder="搜索学期名称..."
+                                aria-label="搜索学期名称"
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
+                                className="w-52 pl-9"
+                            />
+                        </div>
                         <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as "all" | "current" | "history")}>
                             <SelectTrigger aria-label="按学期状态筛选" className="w-36">
                                 <SelectValue placeholder="状态筛选" />
@@ -307,77 +307,87 @@ export function SemesterManagement() {
                     <Table aria-label="学期列表">
                         <TableHeader>
                             <TableRow>
-                                <TableHead className="px-4">学期名称</TableHead>
-                                <TableHead className="px-4">状态</TableHead>
-                                <TableHead className="px-4">班级数量</TableHead>
-                                <TableHead className="px-4">创建时间</TableHead>
-                                <TableHead className="px-4 text-right">操作</TableHead>
+                                <TableHead className="pl-4 pr-3">学期名称</TableHead>
+                                <TableHead className="px-3">状态</TableHead>
+                                <TableHead className="px-3">班级数量</TableHead>
+                                <TableHead className="px-3">创建时间</TableHead>
+                                <TableHead className="pl-3 pr-4 text-right">操作</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {filteredSemesters.map((semester) => {
                                 const blockers = deleteBlockers(semester);
+                                const blockerReason = formatSemesterDeleteBlockerTitle(blockers);
+                                const blockerId = `semester-delete-blocker-${semester.id}`;
                                 return (
                                     <TableRow key={semester.id} className="hover:bg-muted">
-                                        <TableCell className="px-4 font-medium text-foreground">{semester.name}</TableCell>
-                                        <TableCell className="px-4">
+                                        <TableCell className="pl-4 pr-3 font-medium text-foreground">{semester.name}</TableCell>
+                                        <TableCell className="px-3">
                                             {semester.isCurrent ? (
                                                 <StatusBadge intent="success">当前学期</StatusBadge>
                                             ) : (
                                                 <StatusBadge intent="neutral">历史学期</StatusBadge>
                                             )}
                                         </TableCell>
-                                        <TableCell className="px-4 tabular-nums text-foreground">
+                                        <TableCell className="px-3 tabular-nums text-foreground">
                                             <div className="flex items-center gap-1.5">
                                                 <School className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
                                                 {semester.classCount}
                                             </div>
                                         </TableCell>
-                                        <TableCell className="px-4 tabular-nums text-muted-foreground">{formatDate(semester.createdAt)}</TableCell>
-                                        <TableCell className="px-4 text-right">
-                                            <div className="flex items-center justify-end gap-1.5">
-                                                {!semester.isCurrent && (
+                                        <TableCell className="px-3 tabular-nums text-muted-foreground">{formatDate(semester.createdAt)}</TableCell>
+                                        <TableCell className="py-2 pl-3 pr-4 text-right">
+                                            <div className="flex flex-col items-end gap-0.5">
+                                                <div className="flex items-center justify-end gap-1">
+                                                    {!semester.isCurrent && (
+                                                        <Button
+                                                            type="button"
+                                                            data-testid={`semester-set-current-${semester.id}`}
+                                                            variant="secondary"
+                                                            size="sm"
+                                                            disabled={settingCurrentId !== null}
+                                                            onClick={() => void handleSetCurrent(semester)}
+                                                            className="h-8 px-2.5"
+                                                        >
+                                                            <Star className="h-3.5 w-3.5" aria-hidden="true" />
+                                                            设为当前
+                                                        </Button>
+                                                    )}
                                                     <Button
                                                         type="button"
-                                                        data-testid={`semester-set-current-${semester.id}`}
-                                                        variant="secondary"
-                                                        size="sm"
-                                                        disabled={settingCurrentId !== null}
-                                                        onClick={() => void handleSetCurrent(semester)}
-                                                        className="h-8 px-3"
-                                                    >
-                                                        <Star className="h-3.5 w-3.5" aria-hidden="true" />
-                                                        设为当前
-                                                    </Button>
-                                                )}
-                                                <Button
-                                                    type="button"
-                                                    data-testid={`semester-edit-open-${semester.id}`}
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={() => openEdit(semester)}
-                                                    className="h-8 px-2.5"
-                                                >
-                                                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                                                    编辑
-                                                </Button>
-                                                <span
-                                                    className="inline-flex"
-                                                    title={formatSemesterDeleteBlockerTitle(blockers)}
-                                                >
-                                                    <Button
-                                                        type="button"
+                                                        data-testid={`semester-edit-open-${semester.id}`}
                                                         variant="ghost"
                                                         size="sm"
-                                                        data-testid={`semester-delete-${semester.id}`}
-                                                        onClick={() => void handleDelete(semester)}
-                                                        className="h-8 px-2.5 text-destructive hover:bg-destructive-muted hover:text-destructive"
-                                                        disabled={blockers.length > 0}
+                                                        onClick={() => openEdit(semester)}
+                                                        className="h-8 px-2"
                                                     >
-                                                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                                        删除
+                                                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                                        编辑
                                                     </Button>
-                                                </span>
+                                                    <span
+                                                        className="inline-flex"
+                                                        title={blockerReason}
+                                                    >
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            data-testid={`semester-delete-${semester.id}`}
+                                                            aria-describedby={blockers.length > 0 ? blockerId : undefined}
+                                                            onClick={() => void handleDelete(semester)}
+                                                            className="h-8 px-2 text-destructive hover:bg-destructive-muted hover:text-destructive"
+                                                            disabled={blockers.length > 0}
+                                                        >
+                                                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                                            删除
+                                                        </Button>
+                                                    </span>
+                                                </div>
+                                                {blockers.length > 0 && (
+                                                    <p id={blockerId} className="max-w-72 text-right text-meta text-muted-foreground whitespace-normal">
+                                                        {blockerReason}
+                                                    </p>
+                                                )}
                                             </div>
                                         </TableCell>
                                     </TableRow>

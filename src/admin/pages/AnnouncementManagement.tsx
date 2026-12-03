@@ -8,7 +8,7 @@ import { Eye, EyeOff, Pencil, Plus, Search, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { RichTextEditor } from "@/components/RichTextEditor";
 import { StatusBadge } from "@/components/StatusBadge";
-import { Button, IconButton } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
     AlertDialog,
     AlertDialogCancel,
@@ -59,6 +59,7 @@ export function AnnouncementManagement() {
     const [form, setForm] = useState(emptyForm);
     const [showPreview, setShowPreview] = useState(false);
     const [submitting, setSubmitting] = useState(false);
+    const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
     const [announcementToDelete, setAnnouncementToDelete] = useState<Announcement | null>(null);
     const [deletePending, setDeletePending] = useState(false);
     const [searchTerm, setSearchTerm] = useState("");
@@ -66,18 +67,30 @@ export function AnnouncementManagement() {
     const [scopeFilter, setScopeFilter] = useState<"all_scopes" | Announcement["targetScope"]>("all_scopes");
     const pending = useRef(false);
     const createAnnouncementBtnRef = useRef<HTMLButtonElement>(null);
+    const titleInputRef = useRef<HTMLInputElement>(null);
     const statusPending = useRef(new Set<number>());
     const [statusPendingIds, setStatusPendingIds] = useState(new Set<number>());
 
     const requestOpenChange = (nextOpen: boolean) => {
         if (!nextOpen && pending.current) return;
-        const initial = editing ?? emptyForm;
-        const dirty = form.title !== initial.title || form.content !== initial.content || form.targetScope !== initial.targetScope;
-        if (!nextOpen && dirty && !window.confirm("关闭会丢弃公告未保存的修改。确定关闭吗？")) return;
         if (!nextOpen) {
+            const initial = editing ?? emptyForm;
+            const dirty = form.title !== initial.title || form.content !== initial.content || form.targetScope !== initial.targetScope;
+            if (dirty) {
+                setDiscardConfirmOpen(true);
+                return;
+            }
             setShowPreview(false);
         }
         setOpen(nextOpen);
+    };
+
+    const confirmDiscard = () => {
+        setDiscardConfirmOpen(false);
+        setShowPreview(false);
+        setOpen(false);
+        setEditing(null);
+        setForm(emptyForm);
     };
 
     const load = async () => {
@@ -193,11 +206,8 @@ export function AnnouncementManagement() {
     return (
         <div className="space-y-4">
             <PageHeader border={false}>
-                <div>
-                    <h2 className="text-subheading font-medium text-foreground">公告管理</h2>
-                    <p className="mt-0.5 text-label text-muted-foreground">面向全平台、教师端或学生端发布通知公告，公告向所选对象展示且不记录已读状态。</p>
-                </div>
-                <Button ref={createAnnouncementBtnRef} type="button" onClick={() => {
+                <p className="text-label text-muted-foreground">面向全平台、教师端或学生端发布通知公告，公告向所选对象展示且不记录已读状态。</p>
+                <Button ref={createAnnouncementBtnRef} type="button" className="shrink-0" onClick={() => {
                     setEditing(null);
                     setForm(emptyForm);
                     setShowPreview(false);
@@ -228,19 +238,22 @@ export function AnnouncementManagement() {
 
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
                     <div className="flex items-baseline gap-2.5">
-                        <h3 id="announcement-list-heading" className="text-body font-medium text-foreground">公告列表</h3>
+                        <h2 id="announcement-list-heading" className="text-body font-medium text-foreground">公告列表</h2>
                         <span className="text-meta tabular-nums text-muted-foreground">
                             {loading || loadError ? "共 - 条公告" : `共 ${filteredRows.length} 条公告`}
                         </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                        <Input
-                            placeholder="搜索公告标题或正文..."
-                            aria-label="搜索公告标题或正文"
-                            value={searchTerm}
-                            onChange={(event) => setSearchTerm(event.target.value)}
-                            className="w-52"
-                        />
+                        <div className="relative">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                            <Input
+                                placeholder="搜索公告标题或正文..."
+                                aria-label="搜索公告标题或正文"
+                                value={searchTerm}
+                                onChange={(event) => setSearchTerm(event.target.value)}
+                                className="w-56 pl-9"
+                            />
+                        </div>
                         <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as typeof statusFilter)}>
                             <SelectTrigger aria-label="按公告状态筛选" className="w-32">
                                 <SelectValue />
@@ -282,7 +295,7 @@ export function AnnouncementManagement() {
                             <article key={item.id} className="flex flex-row items-start justify-between gap-4 px-4 py-3.5 hover:bg-muted">
                                 <div className="min-w-0 flex-1 space-y-1">
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <h4 className="truncate text-body font-medium text-foreground">{item.title}</h4>
+                                        <h3 className="truncate text-body font-medium text-foreground">{item.title}</h3>
                                         <StatusBadge intent={item.status === 1 ? "success" : "neutral"}>
                                             {item.status === 1 ? "已发布" : "草稿"}
                                         </StatusBadge>
@@ -326,17 +339,16 @@ export function AnnouncementManagement() {
                                         <Send className="h-3.5 w-3.5" aria-hidden="true" />
                                         {item.status === 1 ? "撤下" : "发布"}
                                     </Button>
-                                    <IconButton
+                                    <Button
                                         type="button"
                                         aria-label={`删除公告：${item.title}`}
-                                        title={`删除公告：${item.title}`}
                                         variant="ghost"
-                                        size="icon-sm"
-                                        className="text-destructive hover:bg-destructive-muted hover:text-destructive"
+                                        size="sm"
+                                        className="h-8 px-2.5 text-destructive hover:bg-destructive-muted hover:text-destructive"
                                         onClick={() => setAnnouncementToDelete(item)}
                                     >
-                                        <Trash2 className="h-4 w-4" />
-                                    </IconButton>
+                                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />删除
+                                    </Button>
                                 </div>
                             </article>
                         ))}
@@ -358,6 +370,7 @@ export function AnnouncementManagement() {
 
             <Dialog
                 open={open}
+                fallbackFocusRef={createAnnouncementBtnRef}
                 onOpenChange={requestOpenChange}
             >
                 <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-2xl flex-col" showCloseButton={!submitting}>
@@ -365,7 +378,7 @@ export function AnnouncementManagement() {
                         <DialogTitle>{editing ? "编辑公告" : "新建公告"}</DialogTitle>
                         <DialogDescription>填写公告标题、展示对象和正文，可先预览展示效果再保存草稿或直接发布。</DialogDescription>
                     </DialogHeader>
-                    <div className="min-h-0 min-w-0 space-y-4 overflow-y-auto py-1">
+                    <div className="-mx-1 min-h-0 min-w-0 space-y-4 overflow-y-auto px-1 py-1">
                         <div className="grid grid-cols-[1fr_11rem] gap-3">
                             <div className="space-y-2">
                                 <div className="flex items-center justify-between">
@@ -373,6 +386,7 @@ export function AnnouncementManagement() {
                                     <span className="text-meta tabular-nums text-muted-foreground">{form.title.length}/100</span>
                                 </div>
                                 <Input
+                                    ref={titleInputRef}
                                     id="announcement-title"
                                     maxLength={100}
                                     placeholder="请输入公告标题"
@@ -402,7 +416,15 @@ export function AnnouncementManagement() {
                         </div>
                         <div className="space-y-2">
                             <div className="flex items-center justify-between">
-                                <Label htmlFor="announcement-content">内容</Label>
+                                <Label
+                                    id="announcement-content-label"
+                                    htmlFor="announcement-content"
+                                    onClick={() => {
+                                        document.getElementById("announcement-content")?.focus();
+                                    }}
+                                >
+                                    内容
+                                </Label>
                                 <Button
                                     type="button"
                                     variant="ghost"
@@ -417,6 +439,7 @@ export function AnnouncementManagement() {
                             </div>
                             <RichTextEditor
                                 id="announcement-content"
+                                ariaLabel="公告内容"
                                 value={form.content}
                                 onChange={(content) => setForm({ ...form, content })}
                                 editorClassName="[overflow-wrap:anywhere]"
@@ -474,6 +497,27 @@ export function AnnouncementManagement() {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            <AlertDialog
+                open={discardConfirmOpen}
+                fallbackFocusRef={titleInputRef}
+                onOpenChange={setDiscardConfirmOpen}
+            >
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>放弃未保存的修改？</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            关闭会丢弃公告未保存的修改。确定关闭吗？
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel variant="outline">继续编辑</AlertDialogCancel>
+                        <Button type="button" variant="destructive" onClick={confirmDiscard}>
+                            放弃修改
+                        </Button>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
 
             <AlertDialog
                 open={announcementToDelete !== null}

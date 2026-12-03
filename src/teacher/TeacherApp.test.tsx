@@ -3,10 +3,11 @@ import type { TeacherUser } from "./api-client";
 import { installDomGlobals } from "@/test-utils/dom";
 
 const bootstrapDom = installDomGlobals();
-const { cleanup, fireEvent, render, waitFor } = await import("@testing-library/react");
+const { act, cleanup, fireEvent, render, waitFor } = await import("@testing-library/react");
 const { MemoryRouter } = await import("react-router-dom");
 
 const retry = mock(() => {});
+const logoutMock = mock(async () => ({ success: true }));
 let authState: { user: TeacherUser | null; checking: boolean; error: string | null } = {
     user: null,
     checking: false,
@@ -19,7 +20,7 @@ mock.module("@/hooks/useWorkspaceAuth", () => ({
 mock.module("./api-client", () => ({
     authApi: {
         me: async () => ({ success: false }),
-        logout: async () => ({ success: true }),
+        logout: () => logoutMock(),
         changePassword: async () => ({ success: true }),
     },
 }));
@@ -37,6 +38,8 @@ beforeEach(() => {
     restoreDom = installDomGlobals("http://localhost/teacher").restore;
     authState = { user: null, checking: false, error: null };
     retry.mockClear();
+    logoutMock.mockReset();
+    logoutMock.mockImplementation(async () => ({ success: true }));
 });
 
 afterEach(async () => {
@@ -117,4 +120,81 @@ test("PasswordChangeDialog restores focus to the header password button on Escap
     fireEvent.click(view.getByRole("button", { name: "取消" }));
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(document.activeElement === passwordTrigger).toBe(true));
+});
+
+test("PasswordChangeDialog evaluates teacher employeeId forbidden rule live and resets fields on close", async () => {
+    authState = { user: teacher, checking: false, error: null };
+    const view = renderAt("/");
+    await waitFor(() => expect(view.getByText("教学概览页")).toBeTruthy());
+
+    const passwordTrigger = view.getByRole("button", { name: "修改密码" });
+    expect(passwordTrigger.textContent).toContain("修改密码");
+    fireEvent.click(passwordTrigger);
+
+    const dialog = await view.findByRole("dialog");
+    expect(dialog.textContent).toContain("至少8个字符");
+    expect(dialog.textContent).toContain("不包含工号");
+
+    fireEvent.change(view.getByLabelText("新密码"), { target: { value: "T001!abcd" } });
+    expect(dialog.textContent).toContain("✗ 不包含工号");
+    expect(dialog.textContent).not.toContain("✓ 不包含工号");
+
+    fireEvent.change(view.getByLabelText("新密码"), { target: { value: "SafePass!9" } });
+    expect(dialog.textContent).toContain("✓ 不包含工号");
+
+    fireEvent.click(view.getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+
+    fireEvent.click(passwordTrigger);
+    await view.findByRole("dialog");
+    expect((view.getByLabelText("新密码") as HTMLInputElement).value).toBe("");
+});
+
+test("TeacherApp confirms logout via AlertDialog, restores focus on Cancel/Escape, and prevents duplicate logout calls", async () => {
+    authState = { user: teacher, checking: false, error: null };
+    const pendingLogout = Promise.withResolvers<{ success: boolean }>();
+    logoutMock.mockImplementation(() => pendingLogout.promise);
+
+    const view = renderAt("/");
+    await waitFor(() => expect(view.getByText("教学概览页")).toBeTruthy());
+
+    const banner = view.getByRole("banner");
+    const main = view.getByRole("main");
+    expect(main.contains(banner)).toBe(false);
+
+    const logoutTrigger = view.getByRole("button", { name: "退出登录" });
+    expect(logoutTrigger.textContent).toContain("退出登录");
+
+    // Cancel restores focus to trigger without calling logout
+    logoutTrigger.focus();
+    fireEvent.click(logoutTrigger);
+    const alertDialog1 = await view.findByRole("alertdialog");
+    expect(alertDialog1.textContent).toContain("确认退出登录");
+    expect(logoutMock).toHaveBeenCalledTimes(0);
+
+    fireEvent.click(view.getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(view.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement === logoutTrigger).toBe(true));
+
+    // Escape restores focus to trigger without calling logout
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    fireEvent.click(logoutTrigger);
+    await view.findByRole("alertdialog");
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(view.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement === logoutTrigger).toBe(true));
+
+    // Confirm triggers logout once and ignores double clicks while pending
+    fireEvent.click(logoutTrigger);
+    await view.findByRole("alertdialog");
+    const confirmBtn = view.getByRole("button", { name: "退出" }) as HTMLButtonElement;
+    fireEvent.click(confirmBtn);
+    fireEvent.click(confirmBtn);
+    expect(logoutMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(confirmBtn.disabled).toBe(true));
+
+    await act(async () => {
+        pendingLogout.resolve({ success: true });
+    });
+    await waitFor(() => expect(view.queryByRole("alertdialog")).toBeNull());
 });

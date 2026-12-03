@@ -58,6 +58,13 @@ export function StudentManagement() {
     const { confirm, dialog } = useConfirmDialog();
     const resetPending = useRef(false);
     const [resetting, setResetting] = useState(false);
+    const searchInputRef = useRef<HTMLInputElement>(null);
+    const mounted = useRef(true);
+
+    useEffect(() => {
+        mounted.current = true;
+        return () => { mounted.current = false; };
+    }, []);
 
     const resetPassword = async (student: Student) => {
         if (resetPending.current) return;
@@ -66,18 +73,20 @@ export function StudentManagement() {
         try {
             if (!await confirm({
                 title: "重置学生密码？",
-                description: `将把 ${student.name}（${student.studentId}）的密码重置为学号，原密码将失效。`,
+                description: `将把 ${student.name}（${student.studentId}）的密码重置为学号，原密码将失效，全部登录会话将失效，学生需要重新登录。`,
                 confirmLabel: "确认重置",
                 tone: "destructive",
-            })) return;
+                fallbackFocusRef: searchInputRef,
+            }) || !mounted.current) return;
             const response = await studentApi.resetPassword(student.id);
+            if (!mounted.current) return;
             if (response.success) toast.success("密码已重置为学号");
             else toast.error(response.error?.message ?? "重置失败，请重试");
         } catch {
-            toast.error("重置失败，请重试");
+            if (mounted.current) toast.error("重置失败，请重试");
         } finally {
             resetPending.current = false;
-            setResetting(false);
+            if (mounted.current) setResetting(false);
         }
     };
 
@@ -178,12 +187,9 @@ export function StudentManagement() {
     return (
         <div className="space-y-4">
             <PageHeader border={false}>
-                <div>
-                    <h2 className="text-subheading font-medium text-foreground">学生管理</h2>
-                    <p className="mt-0.5 text-label text-muted-foreground">
-                        跨班级查看学生名册与五阶段实验进度，支持重置登录密码；班级学生导入与调班由授课教师在教师端维护。
-                    </p>
-                </div>
+                <p className="text-label text-muted-foreground">
+                    跨班级查看学生名册与五阶段实验进度，支持重置登录密码；班级学生导入与调班由授课教师在教师端维护。
+                </p>
             </PageHeader>
 
             <section
@@ -192,7 +198,7 @@ export function StudentManagement() {
             >
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
                     <div className="flex items-baseline gap-2.5">
-                        <h3 id="student-roster-heading" className="text-body font-medium text-foreground">学生名册</h3>
+                        <h2 id="student-roster-heading" className="text-body font-medium text-foreground">学生名册</h2>
                         <span className="text-meta tabular-nums text-muted-foreground">
                             {loading || loadError
                                 ? "共 - 名学生"
@@ -202,20 +208,31 @@ export function StudentManagement() {
                         </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                        <div className="w-52">
-                            <Label htmlFor="admin-student-search" className="sr-only">搜索学号或姓名</Label>
-                            <Input
-                                id="admin-student-search"
-                                value={search}
-                                onChange={(event) => setSearch(event.target.value)}
-                                onKeyDown={(event) => event.key === "Enter" && applySearch()}
-                                placeholder="搜索学号或姓名"
-                            />
-                        </div>
-                        <Button type="button" variant="secondary" onClick={applySearch}>
-                            <Search className="h-4 w-4" aria-hidden="true" />
-                            搜索
-                        </Button>
+                        <form
+                            role="search"
+                            className="flex flex-wrap items-center gap-2"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                applySearch();
+                            }}
+                        >
+                            <div className="relative w-52">
+                                <Label htmlFor="admin-student-search" className="sr-only">搜索学号或姓名</Label>
+                                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                                <Input
+                                    ref={searchInputRef}
+                                    id="admin-student-search"
+                                    value={search}
+                                    onChange={(event) => setSearch(event.target.value)}
+                                    placeholder="搜索学号或姓名"
+                                    className="pl-9"
+                                />
+                            </div>
+                            <Button type="submit" variant="secondary">
+                                <Search className="h-4 w-4" aria-hidden="true" />
+                                搜索
+                            </Button>
+                        </form>
                         <Select value={classId} onValueChange={setClassFilter}>
                             <SelectTrigger aria-label="按班级筛选学生" className="w-44">
                                 <SelectValue />
@@ -243,17 +260,16 @@ export function StudentManagement() {
                     <Table aria-label="学生列表">
                         <TableHeader>
                             <TableRow>
-                                <TableHead className="px-4">学号</TableHead>
-                                <TableHead className="px-4">姓名</TableHead>
-                                <TableHead className="px-4">班级</TableHead>
-                                <TableHead className="px-4">实验进度</TableHead>
-                                <TableHead className="px-4 text-right">操作</TableHead>
+                                <TableHead className="pl-4 pr-3">学生</TableHead>
+                                <TableHead className="px-3">班级</TableHead>
+                                <TableHead className="px-3">实验进度</TableHead>
+                                <TableHead className="pl-3 pr-4 text-right">操作</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {filtered.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={5} className="py-12 text-center">
+                                    <TableCell colSpan={4} className="py-12 text-center">
                                         <div className="flex flex-col items-center gap-2.5 text-muted-foreground">
                                             <div className="flex h-10 w-10 items-center justify-center rounded-surface bg-muted text-muted-foreground">
                                                 <Users className="h-5 w-5" aria-hidden="true" />
@@ -274,7 +290,7 @@ export function StudentManagement() {
                                             </div>
                                             {hasFilters && (
                                                 <Button type="button" variant="outline" size="sm" onClick={clearFilters}>
-                                                    查看全部学生
+                                                    清除筛选
                                                 </Button>
                                             )}
                                         </div>
@@ -282,10 +298,12 @@ export function StudentManagement() {
                                 </TableRow>
                             ) : filtered.map((item) => (
                                 <TableRow key={item.id} className="hover:bg-muted">
-                                    <TableCell className="px-4 font-mono">{item.studentId}</TableCell>
-                                    <TableCell className="px-4 font-medium text-foreground">{item.name}</TableCell>
-                                    <TableCell className="px-4">{item.className ?? "-"}</TableCell>
-                                    <TableCell className="px-4">
+                                    <TableCell className="py-2.5 pl-4 pr-3 whitespace-normal">
+                                        <div className="font-medium text-foreground">{item.name}</div>
+                                        <div className="font-mono text-meta tabular-nums text-muted-foreground">{item.studentId}</div>
+                                    </TableCell>
+                                    <TableCell className="px-3 py-2.5 whitespace-normal">{item.className ?? "-"}</TableCell>
+                                    <TableCell className="px-3 py-2.5">
                                         <div className="flex items-center gap-2">
                                             <Progress
                                                 aria-label={`${item.name}实验进度`}
@@ -295,8 +313,8 @@ export function StudentManagement() {
                                             <span aria-hidden="true" className="text-meta tabular-nums text-muted-foreground">{item.progress}%</span>
                                         </div>
                                     </TableCell>
-                                    <TableCell className="px-4 text-right">
-                                        <div className="flex justify-end gap-1.5">
+                                    <TableCell className="py-2 pl-3 pr-4 text-right">
+                                        <div className="flex items-center justify-end gap-1">
                                             <Button
                                                 type="button"
                                                 variant="outline"
@@ -310,7 +328,7 @@ export function StudentManagement() {
                                                 type="button"
                                                 variant="ghost"
                                                 size="sm"
-                                                className="h-8 px-2.5"
+                                                className="h-8 px-2"
                                                 disabled={resetting}
                                                 onClick={() => void resetPassword(item)}
                                             >
@@ -358,9 +376,13 @@ export function StudentManagement() {
             </section>
 
             {dialog}
-            <Dialog open={selected !== null} onOpenChange={(open) => {
-                if (!open) { cancelExperiments(); setSelected(null); }
-            }}>
+            <Dialog
+                open={selected !== null}
+                fallbackFocusRef={searchInputRef}
+                onOpenChange={(open) => {
+                    if (!open) { cancelExperiments(); setSelected(null); }
+                }}
+            >
                 <DialogContent className="max-w-3xl">
                     <DialogHeader>
                         <DialogTitle>{selected?.name} 的实验记录</DialogTitle>

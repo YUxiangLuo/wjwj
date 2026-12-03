@@ -52,6 +52,8 @@ function StudentAppContent() {
     useEffect(() => { setShowAccountMenu(false); }, [location.pathname]);
     const [showPassword, setShowPassword] = useState(false);
     const [showLogout, setShowLogout] = useState(false);
+    const [loggingOut, setLoggingOut] = useState(false);
+    const logoutPendingRef = useRef(false);
     const accountMenuTriggerRef = useRef<HTMLButtonElement>(null);
     useDocumentTitle(getStudentDocumentTitle(location.pathname));
     const isLogin = location.pathname === "/login";
@@ -60,7 +62,10 @@ function StudentAppContent() {
         policy: STUDENT_PASSWORD_POLICY,
         forbiddenSubstrings: [currentUser?.studentId],
         onSubmit: authApi.changePassword,
-        onSuccess: () => setShowPassword(false),
+        onSuccess: () => {
+            setShowPassword(false);
+            toast.success("密码已更新");
+        },
     });
     if (isLoading) return <LoadingScreen />;
     if (authError) return (
@@ -72,10 +77,19 @@ function StudentAppContent() {
     if (!currentUser) return <Navigate to="/login" replace />;
 
     const logout = async () => {
-        const response = await authApi.logout();
-        if (!response.success) {
-            toast.error("尚未安全退出，请检查网络后重试。不要将设备交给他人。");
-            return;
+        if (logoutPendingRef.current) return;
+        logoutPendingRef.current = true;
+        setLoggingOut(true);
+        try {
+            const response = await authApi.logout();
+            if (!response.success) {
+                toast.error("尚未安全退出，请检查网络后重试。不要将设备交给他人。");
+                return;
+            }
+        } finally {
+            logoutPendingRef.current = false;
+            setLoggingOut(false);
+            setShowLogout(false);
         }
     };
 
@@ -142,7 +156,7 @@ function StudentAppContent() {
                                     )
                                 }
                             >
-                                账号资料
+                                个人信息
                             </NavLink>
                         </nav>
                     </div>
@@ -224,10 +238,13 @@ function StudentAppContent() {
 
             <PasswordChangeDialog
                 open={showPassword}
-                onOpenChange={setShowPassword}
+                onOpenChange={(nextOpen) => {
+                    if (!nextOpen) passwordChange.reset();
+                    setShowPassword(nextOpen);
+                }}
                 fallbackFocusRef={accountMenuTriggerRef}
                 title="修改密码"
-                description="输入当前密码并设置新密码。"
+                description="新密码须至少 8 位，包含字母、数字和特殊字符，且不能包含学号。"
                 form={passwordChange.form}
                 onFieldChange={passwordChange.setField}
                 error={passwordChange.error}
@@ -235,17 +252,36 @@ function StudentAppContent() {
                 saving={passwordChange.saving}
                 onSubmit={passwordChange.submit}
                 submitLabel="保存"
+                showPolicyHints={true}
+                policyMinLength={STUDENT_PASSWORD_POLICY.minLength}
+                rules={passwordChange.rules}
+                forbiddenHintLabel="学号"
             />
 
-            <AlertDialog open={showLogout} onOpenChange={setShowLogout} fallbackFocusRef={accountMenuTriggerRef}>
+            <AlertDialog
+                open={showLogout}
+                onOpenChange={(nextOpen) => {
+                    if (!loggingOut) setShowLogout(nextOpen);
+                }}
+                fallbackFocusRef={accountMenuTriggerRef}
+            >
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>确认退出登录？</AlertDialogTitle>
                         <AlertDialogDescription>退出后需要重新登录才能继续实验。未完成阶段的草稿会保留在当前浏览器，最后编辑后保留 7 天。</AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                        <AlertDialogCancel>取消</AlertDialogCancel>
-                        <AlertDialogAction variant="destructive" onClick={() => void logout()}>退出</AlertDialogAction>
+                        <AlertDialogCancel variant="outline" disabled={loggingOut}>取消</AlertDialogCancel>
+                        <AlertDialogAction
+                            variant="destructive"
+                            disabled={loggingOut}
+                            onClick={(event) => {
+                                event.preventDefault();
+                                void logout();
+                            }}
+                        >
+                            {loggingOut ? "退出中..." : "退出"}
+                        </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>

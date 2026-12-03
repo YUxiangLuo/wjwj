@@ -110,7 +110,11 @@ test("teacher removal is disabled while classes or templates still reference the
     expect(blockedBtn.disabled).toBe(true);
     expect(blockedBtn.parentElement?.tagName).toBe("SPAN");
     expect(blockedBtn.parentElement?.getAttribute("title")).toBe("该教师仍有 2 个班级、3 个实验模板，无法删除");
+    const blockedDescId = blockedBtn.getAttribute("aria-describedby");
+    expect(blockedDescId).toBeTruthy();
+    expect(document.getElementById(blockedDescId!)?.textContent).toBe("该教师仍有 2 个班级、3 个实验模板，无法删除");
     expect(deletableBtn.disabled).toBe(false);
+    expect(deletableBtn.getAttribute("aria-describedby")).toBeNull();
 
     deletableBtn.focus();
     fireEvent.click(deletableBtn);

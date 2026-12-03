@@ -13,7 +13,6 @@ import { useConfirmDialog } from "../hooks/useConfirmDialog";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/PageHeader";
-import { StatusBadge } from "@/components/StatusBadge";
 import { LoadingStatus } from "@/components/LoadingStatus";
 
 export function ClassManagement() {
@@ -207,11 +206,8 @@ export function ClassManagement() {
         <div className="space-y-4">
             {optionsLoad.error && <RequestError message={optionsLoad.error} onRetry={() => void loadInitialData()} />}
             <PageHeader border={false}>
-                <div>
-                    <h2 className="text-subheading font-medium text-foreground">班级管理</h2>
-                    <p className="mt-0.5 text-label text-muted-foreground">按教学学期与授课教师维护班级建制，查看学生规模与实验任务关联。</p>
-                </div>
-                <Button ref={createClassBtnRef} type="button" data-testid="class-create-open" onClick={openAddModal}>
+                <p className="text-label text-muted-foreground">按教学学期与授课教师维护班级建制，查看学生规模与实验任务关联。</p>
+                <Button ref={createClassBtnRef} type="button" className="shrink-0" data-testid="class-create-open" onClick={openAddModal}>
                     <Plus className="h-4 w-4" aria-hidden="true" />
                     创建班级
                 </Button>
@@ -242,20 +238,23 @@ export function ClassManagement() {
 
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
                     <div className="flex items-baseline gap-2.5">
-                        <h3 id="class-list-heading" className="text-body font-medium text-foreground">班级列表</h3>
+                        <h2 id="class-list-heading" className="text-body font-medium text-foreground">班级列表</h2>
                         <span className="text-meta tabular-nums text-muted-foreground">
                             {loading || loadError ? "共 - 条数据" : `共 ${filteredClasses.length} 条数据`}
                         </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                        <Input
-                            placeholder="搜索班级 / 学期 / 教师"
-                            aria-label="搜索班级、学期或教师"
-                            data-testid="class-search-input"
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-48"
-                        />
+                        <div className="relative">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                            <Input
+                                placeholder="搜索班级 / 学期 / 教师"
+                                aria-label="搜索班级、学期或教师"
+                                data-testid="class-search-input"
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
+                                className="w-52 pl-9"
+                            />
+                        </div>
                         <Select value={filterSemester} onValueChange={setFilterSemester}>
                             <SelectTrigger aria-label="按学期筛选班级" data-testid="class-filter-semester" className="w-36">
                                 <SelectValue placeholder="全部学期" />
@@ -296,29 +295,29 @@ export function ClassManagement() {
                     <Table aria-label="班级列表">
                         <TableHeader>
                             <TableRow>
-                                <TableHead className="px-4">班级名称</TableHead>
-                                <TableHead className="px-4">学期</TableHead>
-                                <TableHead className="px-4">授课教师</TableHead>
-                                <TableHead className="px-4">规模</TableHead>
-                                <TableHead className="px-4 text-right">操作</TableHead>
+                                <TableHead className="pl-4 pr-3">班级名称</TableHead>
+                                <TableHead className="px-3">授课教师</TableHead>
+                                <TableHead className="px-3">规模</TableHead>
+                                <TableHead className="pl-3 pr-4 text-right">操作</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {filteredClasses.map((cls) => {
                                 const blockers = deleteBlockers(cls);
+                                const blockerReason = blockers.length > 0 ? `该班级已有 ${blockers.join("、")}，无法删除` : "删除班级";
+                                const blockerId = `class-delete-blocker-${cls.id}`;
                                 return (
                                     <TableRow key={cls.id} data-testid={`class-row-${cls.id}`} className="hover:bg-muted">
-                                        <TableCell className="px-4 py-2">
+                                        <TableCell className="py-2.5 pl-4 pr-3 whitespace-normal">
                                             <div className="font-medium text-foreground">{cls.name}</div>
-                                            <div className="text-meta tabular-nums text-muted-foreground">创建于 {formatDate(cls.createdAt)}</div>
+                                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-meta tabular-nums text-muted-foreground">
+                                                <span>{cls.semesterName}</span>
+                                                <span aria-hidden="true">·</span>
+                                                <span>创建于 {formatDate(cls.createdAt)}</span>
+                                            </div>
                                         </TableCell>
-                                        <TableCell className="px-4 py-2">
-                                            <StatusBadge intent="neutral">
-                                                {cls.semesterName}
-                                            </StatusBadge>
-                                        </TableCell>
-                                        <TableCell className="px-4 py-2 text-foreground">{cls.teacherName}</TableCell>
-                                        <TableCell className="px-4 py-2 tabular-nums">
+                                        <TableCell className="px-3 py-2.5 text-foreground whitespace-normal">{cls.teacherName}</TableCell>
+                                        <TableCell className="px-3 py-2.5 tabular-nums">
                                             <span className="inline-flex items-center gap-1 rounded-control bg-muted px-2 py-0.5 text-meta font-medium text-foreground">
                                                 <span>{cls.studentCount} 人</span>
                                                 {(cls.taskCount ?? 0) > 0 && (
@@ -326,46 +325,54 @@ export function ClassManagement() {
                                                 )}
                                             </span>
                                         </TableCell>
-                                        <TableCell className="px-4 py-2 text-right">
-                                            <div className="flex items-center justify-end gap-1.5">
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    size="sm"
-                                                    onClick={() => navigate(`/student?classId=${cls.id}`)}
-                                                    className="h-8 px-2.5"
-                                                >
-                                                    <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                                                    学生
-                                                </Button>
-                                                <Button
-                                                    type="button"
-                                                    data-testid={`class-edit-open-${cls.id}`}
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={() => openEditModal(cls)}
-                                                    className="h-8 px-2"
-                                                >
-                                                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                                                    编辑
-                                                </Button>
-                                                <span
-                                                    className="inline-flex"
-                                                    title={blockers.length > 0 ? `该班级已有 ${blockers.join("、")}，无法删除` : "删除班级"}
-                                                >
+                                        <TableCell className="py-2 pl-3 pr-4 text-right">
+                                            <div className="flex flex-col items-end gap-0.5">
+                                                <div className="flex items-center justify-end gap-1">
                                                     <Button
                                                         type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        onClick={() => navigate(`/student?classId=${cls.id}`)}
+                                                        className="h-8 px-2.5"
+                                                    >
+                                                        <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                                                        学生
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        data-testid={`class-edit-open-${cls.id}`}
                                                         variant="ghost"
                                                         size="sm"
-                                                        data-testid={`class-delete-${cls.id}`}
-                                                        onClick={() => void handleDelete(cls)}
-                                                        disabled={blockers.length > 0}
-                                                        className="h-8 px-2 text-destructive hover:bg-destructive-muted hover:text-destructive"
+                                                        onClick={() => openEditModal(cls)}
+                                                        className="h-8 px-2"
                                                     >
-                                                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                                        删除
+                                                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                                        编辑
                                                     </Button>
-                                                </span>
+                                                    <span
+                                                        className="inline-flex"
+                                                        title={blockerReason}
+                                                    >
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            data-testid={`class-delete-${cls.id}`}
+                                                            aria-describedby={blockers.length > 0 ? blockerId : undefined}
+                                                            onClick={() => void handleDelete(cls)}
+                                                            disabled={blockers.length > 0}
+                                                            className="h-8 px-2 text-destructive hover:bg-destructive-muted hover:text-destructive"
+                                                        >
+                                                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                                            删除
+                                                        </Button>
+                                                    </span>
+                                                </div>
+                                                {blockers.length > 0 && (
+                                                    <p id={blockerId} className="max-w-72 text-right text-meta text-muted-foreground whitespace-normal">
+                                                        {blockerReason}
+                                                    </p>
+                                                )}
                                             </div>
                                         </TableCell>
                                     </TableRow>
@@ -373,7 +380,7 @@ export function ClassManagement() {
                             })}
                             {filteredClasses.length === 0 && (
                                 <TableRow>
-                                    <TableCell colSpan={5} className="py-12 text-center text-muted-foreground">
+                                    <TableCell colSpan={4} className="py-12 text-center text-muted-foreground">
                                         <div className="flex flex-col items-center gap-2.5">
                                             <div className="flex h-10 w-10 items-center justify-center rounded-surface bg-muted text-muted-foreground">
                                                 <Search className="h-5 w-5" aria-hidden="true" />

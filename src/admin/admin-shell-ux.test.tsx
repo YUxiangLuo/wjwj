@@ -83,6 +83,7 @@ test("AdminApp renders explicit 404 fallback on unknown route and wires 12-char 
     const notFound = await view.findByTestId("admin-not-found");
     expect(notFound.textContent).toContain("/admin/nonexistent-route");
     expect(view.getByRole("link", { name: "返回首页概览" }).getAttribute("href")).toBe("/");
+    expect(view.getByRole("main").contains(view.getByRole("banner"))).toBe(false);
 
     const passwordTrigger = view.getByRole("button", { name: "修改密码" });
     fireEvent.click(passwordTrigger);
@@ -107,6 +108,63 @@ test("AdminApp renders explicit 404 fallback on unknown route and wires 12-char 
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     await waitFor(() => expect(view.queryByRole("dialog") === null).toBe(true));
     await waitFor(() => expect(document.activeElement === passwordTrigger).toBe(true));
+});
+
+test("AdminApp requires AlertDialog logout confirmation, restores focus on Cancel/Escape, and guards against duplicate logout calls", async () => {
+    dom = installDomGlobals();
+    let logoutCalls = 0;
+    const pendingLogout = Promise.withResolvers<Response>();
+    globalThis.fetch = mock(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/api/admin/me")) {
+            return Response.json({ success: true, data: { id: 1, username: "admin" } });
+        }
+        if (url.endsWith("/api/admin/logout")) {
+            logoutCalls += 1;
+            return pendingLogout.promise;
+        }
+        return Response.json({ success: true, data: [] });
+    }) as unknown as typeof fetch;
+
+    const { AdminApp } = await import("./AdminApp");
+    const view = render(
+        <MemoryRouter initialEntries={["/nonexistent-route"]}>
+            <AdminApp />
+        </MemoryRouter>,
+    );
+
+    const logoutTrigger = await view.findByRole("button", { name: "退出登录" });
+
+    // Cancel restores focus without calling logout
+    logoutTrigger.focus();
+    fireEvent.click(logoutTrigger);
+    expect((await view.findByRole("alertdialog")).textContent).toContain("确认退出登录");
+    expect(logoutCalls).toBe(0);
+    fireEvent.click(view.getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(view.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement === logoutTrigger).toBe(true));
+
+    // Escape restores focus without calling logout
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    fireEvent.click(logoutTrigger);
+    await view.findByRole("alertdialog");
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(view.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement === logoutTrigger).toBe(true));
+
+    // Confirm triggers logout once and ignores double clicks
+    fireEvent.click(logoutTrigger);
+    await view.findByRole("alertdialog");
+    const confirmBtn = view.getByRole("button", { name: "退出" }) as HTMLButtonElement;
+    fireEvent.click(confirmBtn);
+    fireEvent.click(confirmBtn);
+    expect(logoutCalls).toBe(1);
+    await waitFor(() => expect(confirmBtn.disabled).toBe(true));
+
+    await act(async () => {
+        pendingLogout.resolve(Response.json({ success: false, error: { message: "网络异常" } }));
+    });
+    await waitFor(() => expect(view.queryByRole("alertdialog")).toBeNull());
 });
 
 test("SemesterManagement resets dirty create input on cancel and recovers from empty search filter", async () => {
@@ -250,13 +308,13 @@ test("TeacherManagement preserves appliedSearch empty recovery even when input t
 
     const searchInput = view.getByLabelText("搜索教师工号或姓名") as HTMLInputElement;
     fireEvent.change(searchInput, { target: { value: "T999" } });
-    fireEvent.click(view.getByRole("button", { name: "搜索教师" }));
+    fireEvent.click(view.getByRole("button", { name: "搜索" }));
     await view.findByText("未找到与“T999”匹配的教师");
 
-    // Backspacing the input without pressing Enter must NOT hide the clear-search recovery button!
+    // Backspacing the input without pressing Enter must NOT hide the clear-filter recovery button!
     fireEvent.change(searchInput, { target: { value: "" } });
     expect(view.getByText("未找到与“T999”匹配的教师")).toBeTruthy();
-    fireEvent.click(view.getAllByRole("button", { name: "清除搜索" })[0]!);
+    fireEvent.click(view.getAllByRole("button", { name: "清除筛选" })[0]!);
     await view.findByText("张岚");
 });
 
@@ -295,6 +353,8 @@ test("SemesterManagement and ClassManagement enforce single primary Filled CTA a
     const semesterDefaultBtns = semesterView.container.querySelectorAll('[data-slot="button"][data-variant="default"]');
     expect(semesterDefaultBtns).toHaveLength(1);
     expect(semesterDefaultBtns[0]).toBe(semesterView.getByTestId("semester-create-open"));
+    expect(semesterView.queryByRole("heading", { name: "学期管理" })).toBeNull();
+    expect(semesterView.getByRole("heading", { level: 2, name: "学期列表" })).toBeTruthy();
     expect(semesterView.getByTestId("semester-set-current-2").getAttribute("data-variant")).toBe("secondary");
     expect(semesterView.getByTestId("semester-edit-open-2").getAttribute("data-variant")).toBe("ghost");
     expect(semesterView.getByTestId("semester-delete-2").getAttribute("data-variant")).toBe("ghost");
@@ -310,6 +370,8 @@ test("SemesterManagement and ClassManagement enforce single primary Filled CTA a
     const classDefaultBtns = classView.container.querySelectorAll('[data-slot="button"][data-variant="default"]');
     expect(classDefaultBtns).toHaveLength(1);
     expect(classDefaultBtns[0]).toBe(classView.getByTestId("class-create-open"));
+    expect(classView.queryByRole("heading", { name: "班级管理" })).toBeNull();
+    expect(classView.getByRole("heading", { level: 2, name: "班级列表" })).toBeTruthy();
     for (const btn of classView.container.querySelectorAll('[data-slot="button"]')) {
         expect(btn.className).not.toContain("w-full");
     }

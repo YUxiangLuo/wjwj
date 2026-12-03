@@ -4,6 +4,16 @@ import { RouteErrorBoundary } from "@/components/PageErrorBoundary";
 import { lazy, Suspense, useRef, useState } from "react";
 import { BarChart3, Calendar, Compass, GraduationCap, KeyRound, LayoutDashboard, LogOut, Megaphone, School, Users } from "lucide-react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { AppToaster } from "@/components/AppToaster";
@@ -71,8 +81,11 @@ function AdminNotFound({ pathname }: { pathname: string }) {
 function AdminWorkspace({ user, onLogout }: { user: AdminUser; onLogout: () => Promise<void> }) {
     const location = useLocation();
     const [passwordOpen, setPasswordOpen] = useState(false);
+    const [logoutOpen, setLogoutOpen] = useState(false);
     const [loggingOut, setLoggingOut] = useState(false);
+    const logoutPendingRef = useRef(false);
     const passwordTriggerRef = useRef<HTMLButtonElement>(null);
+    const logoutTriggerRef = useRef<HTMLButtonElement>(null);
     const passwordChange = usePasswordChange({
         policy: ADMIN_PASSWORD_POLICY,
         forbiddenSubstrings: [user.username],
@@ -90,12 +103,15 @@ function AdminWorkspace({ user, onLogout }: { user: AdminUser; onLogout: () => P
     const title = matchedMenu?.label ?? "页面未找到";
 
     const handleLogout = async () => {
-        if (loggingOut) return;
+        if (logoutPendingRef.current) return;
+        logoutPendingRef.current = true;
         setLoggingOut(true);
         try {
             await onLogout();
         } finally {
+            logoutPendingRef.current = false;
             setLoggingOut(false);
+            setLogoutOpen(false);
         }
     };
 
@@ -137,12 +153,13 @@ function AdminWorkspace({ user, onLogout }: { user: AdminUser; onLogout: () => P
                             修改密码
                         </Button>
                         <Button
+                            ref={logoutTriggerRef}
                             type="button"
                             variant="ghost"
                             size="sm"
                             aria-label="退出登录"
                             disabled={loggingOut}
-                            onClick={() => void handleLogout()}
+                            onClick={() => setLogoutOpen(true)}
                         >
                             <LogOut className="h-4 w-4" aria-hidden="true" />
                             退出登录
@@ -185,6 +202,35 @@ function AdminWorkspace({ user, onLogout }: { user: AdminUser; onLogout: () => P
                 rules={passwordChange.rules}
                 forbiddenHintLabel={ADMIN_PASSWORD_POLICY.forbiddenLabel}
             />
+            <AlertDialog
+                open={logoutOpen}
+                onOpenChange={(nextOpen) => {
+                    if (!loggingOut) setLogoutOpen(nextOpen);
+                }}
+                fallbackFocusRef={logoutTriggerRef}
+            >
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>确认退出登录？</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            退出后需要重新输入管理员账号和密码才能继续管理平台。
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel variant="outline" disabled={loggingOut}>取消</AlertDialogCancel>
+                        <AlertDialogAction
+                            variant="destructive"
+                            disabled={loggingOut}
+                            onClick={(event) => {
+                                event.preventDefault();
+                                void handleLogout();
+                            }}
+                        >
+                            {loggingOut ? "退出中..." : "退出"}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </>
     );
 }

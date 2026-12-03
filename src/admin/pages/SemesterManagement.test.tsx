@@ -49,11 +49,18 @@ test("SemesterManagement wraps disabled delete buttons in hoverable span with na
     expect(del1.disabled).toBe(true);
     expect(del1.parentElement?.tagName).toBe("SPAN");
     expect(del1.parentElement?.getAttribute("title")).toBe("该学期为当前学期且含 3 个班级，无法删除");
+    const del1DescId = del1.getAttribute("aria-describedby");
+    expect(del1DescId).toBeTruthy();
+    expect(document.getElementById(del1DescId!)?.textContent).toBe("该学期为当前学期且含 3 个班级，无法删除");
 
     expect(del2.disabled).toBe(true);
     expect(del2.parentElement?.getAttribute("title")).toBe("该学期含 2 个班级，无法删除");
+    const del2DescId = del2.getAttribute("aria-describedby");
+    expect(del2DescId).toBeTruthy();
+    expect(document.getElementById(del2DescId!)?.textContent).toBe("该学期含 2 个班级，无法删除");
 
     expect(del3.disabled).toBe(false);
+    expect(del3.getAttribute("aria-describedby")).toBeNull();
     del3.focus();
     fireEvent.click(del3);
 
@@ -119,8 +126,12 @@ test("ClassManagement wraps disabled delete button in hoverable span and restore
     expect(blockedDel.disabled).toBe(true);
     expect(blockedDel.parentElement?.tagName).toBe("SPAN");
     expect(blockedDel.parentElement?.getAttribute("title")).toBe("该班级已有 25 名学生、2 个任务，无法删除");
+    const blockedClassDescId = blockedDel.getAttribute("aria-describedby");
+    expect(blockedClassDescId).toBeTruthy();
+    expect(document.getElementById(blockedClassDescId!)?.textContent).toBe("该班级已有 25 名学生、2 个任务，无法删除");
 
     expect(emptyDel.disabled).toBe(false);
+    expect(emptyDel.getAttribute("aria-describedby")).toBeNull();
     emptyDel.focus();
     fireEvent.click(emptyDel);
 

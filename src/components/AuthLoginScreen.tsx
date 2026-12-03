@@ -75,7 +75,10 @@ export function AuthLoginScreen({
 
     return (
         <MaterialThemeProvider>
-            <main className="flex min-h-screen flex-col items-center justify-center bg-muted px-6 py-8 font-sans text-foreground">
+            <main
+                data-auth-login-screen=""
+                className="flex min-h-screen flex-col items-center justify-center bg-muted px-6 py-8 font-sans text-foreground"
+            >
                 <div className="w-full max-w-[28rem] space-y-4">
                     <MuiPaper
                         component="section"
@@ -88,7 +91,7 @@ export function AuthLoginScreen({
                                 <BarChart3 className="h-5 w-5" aria-hidden="true" />
                             </div>
                             <div className="space-y-1">
-                                <div className="inline-flex items-center gap-2 text-meta font-medium text-muted-foreground">
+                                <div className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-meta font-medium text-muted-foreground">
                                     <span>商务统计虚拟仿真系统</span>
                                     <span aria-hidden="true">·</span>
                                     <span className="text-primary">{portalRoleTags[portal]}</span>
@@ -226,7 +229,7 @@ export function AuthLoginScreen({
                         </form>
                     </MuiPaper>
 
-                    <div className="flex items-center justify-between px-2 text-meta text-muted-foreground">
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-2 text-meta text-muted-foreground">
                         <span>商务统计与市场调研仿真平台</span>
                         <span>高校经管教学实训系统</span>
                     </div>

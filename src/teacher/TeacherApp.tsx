@@ -4,8 +4,18 @@ import { RouteErrorBoundary } from "@/components/PageErrorBoundary";
 import { lazy, Suspense, useRef, useState } from "react";
 import { BarChart3, BookOpen, ClipboardList, Download, KeyRound, LayoutDashboard, LogOut, PenLine, School } from "lucide-react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { IconButton } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { AppToaster } from "@/components/AppToaster";
 import { LoadingStatus } from "@/components/LoadingStatus";
 import { PasswordChangeDialog } from "@/components/PasswordChangeDialog";
@@ -52,16 +62,34 @@ function TeacherWorkspace({
 }) {
     const location = useLocation();
     const [passwordOpen, setPasswordOpen] = useState(false);
+    const [logoutOpen, setLogoutOpen] = useState(false);
+    const [loggingOut, setLoggingOut] = useState(false);
+    const logoutPendingRef = useRef(false);
     const passwordTriggerRef = useRef<HTMLButtonElement>(null);
+    const logoutTriggerRef = useRef<HTMLButtonElement>(null);
     const passwordChange = usePasswordChange({
         policy: TEACHER_PASSWORD_POLICY,
         forbiddenSubstrings: [user.employeeId],
         onSubmit: authApi.changePassword,
         onSuccess: () => {
             setPasswordOpen(false);
+            toast.success("密码已更新");
         },
     });
     const title = menu.find((item) => item.path === "/" ? location.pathname === "/" : location.pathname.startsWith(item.path))?.label ?? "教师工作台";
+
+    const handleLogout = async () => {
+        if (logoutPendingRef.current) return;
+        logoutPendingRef.current = true;
+        setLoggingOut(true);
+        try {
+            await onLogout();
+        } finally {
+            logoutPendingRef.current = false;
+            setLoggingOut(false);
+            setLogoutOpen(false);
+        }
+    };
 
     return (
         <TeacherIdContext.Provider value={user.id}>
@@ -85,26 +113,33 @@ function TeacherWorkspace({
                 pageTitle={title}
                 pageSubtitle="商务统计虚拟仿真系统"
                 headerActions={
-                    <div className="flex items-center gap-1">
-                        <IconButton
+                    <div className="flex shrink-0 items-center gap-2">
+                        <Button
                             ref={passwordTriggerRef}
+                            type="button"
+                            variant="outline"
+                            size="sm"
                             aria-label="修改密码"
-                            variant="ghost"
-                            title="修改密码"
-                            className="text-muted-foreground hover:bg-muted hover:text-foreground"
-                            onClick={() => { passwordChange.reset(); setPasswordOpen(true); }}
+                            onClick={() => {
+                                passwordChange.reset();
+                                setPasswordOpen(true);
+                            }}
                         >
-                            <KeyRound className="h-5 w-5" />
-                        </IconButton>
-                        <IconButton
+                            <KeyRound className="h-4 w-4" aria-hidden="true" />
+                            修改密码
+                        </Button>
+                        <Button
+                            ref={logoutTriggerRef}
+                            type="button"
+                            variant="ghost"
+                            size="sm"
                             aria-label="退出登录"
-                            variant="ghost"
-                            title="退出登录"
-                            className="text-muted-foreground hover:bg-destructive-muted hover:text-destructive"
-                            onClick={() => void onLogout()}
+                            disabled={loggingOut}
+                            onClick={() => setLogoutOpen(true)}
                         >
-                            <LogOut className="h-5 w-5" />
-                        </IconButton>
+                            <LogOut className="h-4 w-4" aria-hidden="true" />
+                            退出登录
+                        </Button>
                     </div>
                 }
             >
@@ -123,10 +158,13 @@ function TeacherWorkspace({
             </WorkspaceShell>
             <PasswordChangeDialog
                 open={passwordOpen}
-                onOpenChange={setPasswordOpen}
+                onOpenChange={(nextOpen) => {
+                    if (!nextOpen) passwordChange.reset();
+                    setPasswordOpen(nextOpen);
+                }}
                 fallbackFocusRef={passwordTriggerRef}
                 title="修改密码"
-                description="输入当前密码并设置新密码。"
+                description="新密码须至少 8 位，包含字母、数字和特殊字符，且不能包含工号。"
                 form={passwordChange.form}
                 onFieldChange={passwordChange.setField}
                 error={passwordChange.error}
@@ -134,7 +172,40 @@ function TeacherWorkspace({
                 saving={passwordChange.saving}
                 onSubmit={passwordChange.submit}
                 submitLabel="保存"
+                showPolicyHints={true}
+                policyMinLength={TEACHER_PASSWORD_POLICY.minLength}
+                rules={passwordChange.rules}
+                forbiddenHintLabel="工号"
             />
+            <AlertDialog
+                open={logoutOpen}
+                onOpenChange={(nextOpen) => {
+                    if (!loggingOut) setLogoutOpen(nextOpen);
+                }}
+                fallbackFocusRef={logoutTriggerRef}
+            >
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>确认退出登录？</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            退出后需要重新登录才能继续管理班级、实验任务与作业批改。
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel variant="outline" disabled={loggingOut}>取消</AlertDialogCancel>
+                        <AlertDialogAction
+                            variant="destructive"
+                            disabled={loggingOut}
+                            onClick={(event) => {
+                                event.preventDefault();
+                                void handleLogout();
+                            }}
+                        >
+                            {loggingOut ? "退出中..." : "退出"}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </TeacherIdContext.Provider>
     );
 }

@@ -36,7 +36,7 @@ export function WorkspaceShell({
                 items={menuItems}
                 footer={sidebarFooter}
             />
-            <main className="min-w-0 flex-1 bg-background">
+            <div className="flex min-w-0 flex-1 flex-col bg-background">
                 <MuiAppBar
                     component="header"
                     position="sticky"
@@ -57,10 +57,12 @@ export function WorkspaceShell({
                         {headerActions}
                     </MuiToolbar>
                 </MuiAppBar>
-                <div id="main-content" tabIndex={-1} className="mx-auto max-w-7xl px-6 py-5 outline-none">
-                    {children}
-                </div>
-            </main>
+                <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 outline-none">
+                    <div className="mx-auto max-w-7xl px-6 py-5">
+                        {children}
+                    </div>
+                </main>
+            </div>
         </div>
     );
 }

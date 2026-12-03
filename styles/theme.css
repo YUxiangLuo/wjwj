@@ -283,6 +283,14 @@ html:has([data-testid="student-experiment-navigation"]) {
         min-width: 64rem;
     }
 
+    /* Centered login screen reflows cleanly at 200% zoom without horizontal scrolling,
+       while authenticated workspaces preserve the 64rem (1024px) desktop floor. */
+    html:has([data-auth-login-screen]),
+    html:has([data-auth-login-screen]) body,
+    html:has([data-auth-login-screen]) #root {
+        min-width: 0;
+    }
+
     html {
         scroll-padding-top: var(--scroll-offset-top);
         scroll-padding-bottom: var(--scroll-offset-bottom);

@@ -146,6 +146,7 @@ test("announcement deletion identifies the exact object before the destructive r
     const { AnnouncementManagement } = await import("./AnnouncementManagement");
     const view = render(<AnnouncementManagement />);
     const deleteButton = await view.findByRole("button", { name: "删除公告：课堂安排变更" });
+    expect(deleteButton.textContent).toContain("删除");
     deleteButton.focus();
     fireEvent.click(deleteButton);
 
@@ -161,45 +162,68 @@ test("announcement deletion identifies the exact object before the destructive r
     await waitFor(() => expect(document.activeElement === createAnnouncementBtn).toBe(true));
 });
 
-test.each(["取消", "关闭", "Escape"])("announcement %s protects unsaved fields until discard is confirmed", async (action) => {
+test.each(["取消", "关闭", "Escape"])("announcement %s opens MD3 AlertDialog instead of window.confirm to protect unsaved fields", async (action) => {
     dom = installDomGlobals();
     globalThis.fetch = (async () => Response.json({ success: true, data: [] })) as unknown as typeof fetch;
     const { AnnouncementManagement } = await import("./AnnouncementManagement");
     const view = render(<AnnouncementManagement />);
-    fireEvent.click(view.getByRole("button", { name: "新建公告" }));
+    const createBtn = view.getByRole("button", { name: "新建公告" });
+    createBtn.focus();
+    fireEvent.click(createBtn);
     fireEvent.change(view.getByLabelText("标题"), { target: { value: "未保存标题" } });
     fireEvent.change(view.getByLabelText("内容"), { target: { value: "未保存正文" } });
-    const confirm = mock(() => false);
-    window.confirm = confirm;
+    const nativeConfirm = mock(() => true);
+    window.confirm = nativeConfirm;
     const dismiss = () => action === "Escape"
         ? fireEvent.keyDown(view.getByRole("dialog"), { key: "Escape", code: "Escape" })
         : fireEvent.click(view.getByRole("button", { name: action }));
     dismiss();
-    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(nativeConfirm).not.toHaveBeenCalled();
+    const alertDialog = await view.findByRole("alertdialog");
+    expect(alertDialog.textContent).toContain("放弃未保存的修改");
+
+    // Cancel discard keeps editor open and preserves unsaved fields
+    fireEvent.click(view.getByRole("button", { name: "继续编辑" }));
+    await waitFor(() => expect(view.queryByRole("alertdialog")).toBeNull());
     expect((view.getByLabelText("标题") as HTMLInputElement).value).toBe("未保存标题");
     expect((view.getByLabelText("内容") as HTMLTextAreaElement).value).toBe("未保存正文");
-    confirm.mockImplementation(() => true);
+
+    // Confirm discard closes both dialogs and resets form on reopen
     dismiss();
+    await view.findByRole("alertdialog");
+    fireEvent.click(view.getByRole("button", { name: "放弃修改" }));
+    await waitFor(() => expect(view.queryByRole("alertdialog")).toBeNull());
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
-    fireEvent.click(view.getByRole("button", { name: "新建公告" }));
+    await waitFor(() => expect(document.activeElement === createBtn).toBe(true));
+
+    fireEvent.click(createBtn);
     expect((view.getByLabelText("标题") as HTMLInputElement).value).toBe("");
 });
 
-test("unchanged announcement closes silently, but editing an existing body requires confirmation", async () => {
+test("unchanged announcement closes silently, editing body uses AlertDialog, and clicking content label focuses editor", async () => {
     dom = installDomGlobals();
     globalThis.fetch = (async () => Response.json({ success: true, data: [{ id: 7, title: "原公告", content: "原正文", targetScope: "all", status: 0 }] })) as unknown as typeof fetch;
     const { AnnouncementManagement } = await import("./AnnouncementManagement");
     const view = render(<AnnouncementManagement />);
     fireEvent.click(await view.findByRole("button", { name: "编辑" }));
-    const confirm = mock(() => false);
-    window.confirm = confirm;
+    const nativeConfirm = mock(() => false);
+    window.confirm = nativeConfirm;
     fireEvent.click(view.getByRole("button", { name: "取消" }));
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
-    expect(confirm).not.toHaveBeenCalled();
+    expect(nativeConfirm).not.toHaveBeenCalled();
+    expect(view.queryByRole("alertdialog")).toBeNull();
+
     fireEvent.click(view.getByRole("button", { name: "编辑" }));
+    const contentLabel = view.getByText("内容");
+    fireEvent.click(contentLabel);
+    expect(document.activeElement === document.getElementById("announcement-content")).toBe(true);
+
     fireEvent.change(view.getByLabelText("内容"), { target: { value: "改后的正文" } });
     fireEvent.click(view.getByRole("button", { name: "关闭" }));
-    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(nativeConfirm).not.toHaveBeenCalled();
+    expect(await view.findByRole("alertdialog")).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: "继续编辑" }));
+    await waitFor(() => expect(view.queryByRole("alertdialog")).toBeNull());
     expect((view.getByLabelText("内容") as HTMLTextAreaElement).value).toBe("改后的正文");
 });
 

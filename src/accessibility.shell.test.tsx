@@ -1,6 +1,8 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { cleanup, render, waitFor } from "@testing-library/react";
+import { BarChart3 } from "lucide-react";
 import type { ComponentType } from "react";
+import { MemoryRouter } from "react-router-dom";
 import {
     getAdminDocumentTitle,
     getStudentDocumentTitle,
@@ -74,4 +76,60 @@ test("styles/theme.css defines semantic scroll-padding offsets so sticky headers
     expect(layerBaseStart).toBeGreaterThan(-1);
     expect(experimentNavOverride).toBeGreaterThan(-1);
     expect(experimentNavOverride).toBeLessThan(layerBaseStart);
+});
+
+test("WorkspaceShell exposes header as a top-level banner landmark outside main", async () => {
+    const { WorkspaceShell } = await import("@/components/WorkspaceShell");
+    const view = render(
+        <MemoryRouter>
+            <WorkspaceShell
+                sidebarTitle="系统管理"
+                sidebarIcon={BarChart3}
+                menuItems={[{ path: "/", label: "首页概览", icon: BarChart3 }]}
+                sidebarFooter={<div>admin</div>}
+                pageTitle="首页概览"
+                pageSubtitle="商务统计虚拟仿真系统"
+                headerActions={<button type="button">退出登录</button>}
+            >
+                <p>主体内容</p>
+            </WorkspaceShell>
+        </MemoryRouter>,
+    );
+
+    const banner = view.getByRole("banner");
+    const main = view.getByRole("main");
+    expect(main.contains(banner)).toBe(false);
+    expect(banner.contains(main)).toBe(false);
+    expect(main.id).toBe("main-content");
+    expect(view.getByRole("link", { name: "跳到主要内容" }).getAttribute("href")).toBe("#main-content");
+});
+
+test("AuthLoginScreen opts out of global 64rem desktop min-width for 200% zoom reflow while workspaces retain it", async () => {
+    const themeCss = await Bun.file("styles/theme.css").text();
+    expect(themeCss).toMatch(/html,\s*\n\s*body,\s*\n\s*#root\s*\{\s*\n\s*min-width:\s*64rem;/m);
+    expect(themeCss).toContain("html:has([data-auth-login-screen])");
+    expect(themeCss).toContain("min-width: 0;");
+
+    const { AuthLoginScreen } = await import("@/components/AuthLoginScreen");
+    const view = render(
+        <AuthLoginScreen
+            portal="student"
+            heading="学生登录"
+            description="使用学号和密码登录"
+            accountLabel="学号"
+            accountPlaceholder="请输入学号"
+            resetHint="忘记密码？请联系班级教师重置"
+            username=""
+            password=""
+            loading={false}
+            error={null}
+            alternateLinks={[{ href: "/teacher/login", label: "教师登录" }]}
+            onUsernameChange={() => undefined}
+            onPasswordChange={() => undefined}
+            onSubmit={(event) => event.preventDefault()}
+        />,
+    );
+
+    const main = view.getByRole("main");
+    expect(main.hasAttribute("data-auth-login-screen")).toBe(true);
 });
