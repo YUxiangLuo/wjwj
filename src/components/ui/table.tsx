@@ -9,6 +9,8 @@ import MuiTableRow from "@mui/material/TableRow";
 
 import { cn } from "@/lib/utils";
 
+const TableSectionContext = React.createContext<"header" | "body" | "footer" | null>(null);
+
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <MuiTableContainer
@@ -27,43 +29,51 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
 
 function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   return (
-    <MuiTableHead
-      data-slot="table-header"
-      className={cn("bg-muted [&_tr]:border-b [&_tr]:border-border", className)}
-      {...(props as React.ComponentProps<typeof MuiTableHead>)}
-    />
+    <TableSectionContext.Provider value="header">
+      <MuiTableHead
+        data-slot="table-header"
+        className={cn("bg-surface-container [&_tr]:border-b [&_tr]:border-outline-variant", className)}
+        {...(props as React.ComponentProps<typeof MuiTableHead>)}
+      />
+    </TableSectionContext.Provider>
   );
 }
 
 function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
   return (
-    <MuiTableBody
-      data-slot="table-body"
-      className={cn("[&_tr:last-child]:border-0", className)}
-      {...(props as React.ComponentProps<typeof MuiTableBody>)}
-    />
+    <TableSectionContext.Provider value="body">
+      <MuiTableBody
+        data-slot="table-body"
+        className={cn("[&_tr:last-child]:border-0", className)}
+        {...(props as React.ComponentProps<typeof MuiTableBody>)}
+      />
+    </TableSectionContext.Provider>
   );
 }
 
 function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
   return (
-    <MuiTableFooter
-      data-slot="table-footer"
-      className={cn(
-        "border-t border-border bg-muted font-medium [&>tr]:last:border-b-0",
-        className,
-      )}
-      {...(props as React.ComponentProps<typeof MuiTableFooter>)}
-    />
+    <TableSectionContext.Provider value="footer">
+      <MuiTableFooter
+        data-slot="table-footer"
+        className={cn(
+          "border-t border-outline-variant bg-surface-container font-medium [&>tr]:last:border-b-0",
+          className,
+        )}
+        {...(props as React.ComponentProps<typeof MuiTableFooter>)}
+      />
+    </TableSectionContext.Provider>
   );
 }
 
 function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
+  const section = React.useContext(TableSectionContext);
   return (
     <MuiTableRow
       data-slot="table-row"
       className={cn(
-        "border-b border-border transition-none data-[state=selected]:bg-muted",
+        "border-b border-outline-variant data-[state=selected]:bg-primary-muted",
+        section === "body" && "transition-colors hover:bg-surface-container-low data-[state=selected]:hover:bg-primary-muted",
         className,
       )}
       {...(props as React.ComponentProps<typeof MuiTableRow>)}
@@ -80,7 +90,7 @@ function TableHead({ className, scope = "col", ...props }: React.ComponentProps<
       // 所有内置表格都是列头；显式 scope 让屏幕阅读器可靠地关联表头与单元格。
       scope={scope}
       className={cn(
-        "h-11 border-0 px-4 py-2 text-left align-middle text-meta font-medium text-muted-foreground whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
+        "h-11 border-0 px-4 py-2 text-left align-middle text-meta font-semibold text-foreground whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
         className,
       )}
     />

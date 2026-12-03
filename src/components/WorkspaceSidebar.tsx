@@ -38,11 +38,14 @@ export function WorkspaceSidebar({
         >
             <div className="flex h-16 shrink-0 items-center px-4">
                 <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-surface bg-navigation-active text-navigation-active-foreground">
+                    <span
+                        data-slot="sidebar-brand-emblem"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-surface bg-primary-container text-primary-container-foreground"
+                    >
                         <TitleIcon className="h-5 w-5" aria-hidden="true" />
                     </span>
                     <div className="min-w-0">
-                        <span className="block truncate text-subheading font-medium leading-tight text-navigation-foreground">
+                        <span className="block truncate text-subheading font-semibold leading-tight text-navigation-foreground">
                             {title}
                         </span>
                         <span className="block truncate text-meta text-navigation-muted">
@@ -69,7 +72,7 @@ export function WorkspaceSidebar({
                             to={item.path}
                             end={item.path === "/"}
                             disableRipple
-                            className="workspace-nav-link"
+                            className="workspace-nav-link [&[aria-current=page]]:bg-navigation-active [&[aria-current=page]]:font-semibold [&[aria-current=page]]:text-navigation-active-foreground"
                         >
                             <Icon className="pointer-events-none h-4 w-4 shrink-0" aria-hidden="true" />
                             <span className="pointer-events-none truncate">{item.label}</span>

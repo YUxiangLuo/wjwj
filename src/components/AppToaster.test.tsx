@@ -24,6 +24,7 @@ test("AppToaster renders at top-center inside the 64px topbar with closeButton a
     expect(element.props.offset).toEqual({ top: 12 });
     expect(element.props.closeButton).toBe(true);
     expect(element.props.duration).toBe(4000);
+    expect(element.props.toastOptions?.classNames?.toast).toContain("!shadow-floating");
 
     const view = render(<AppToaster />);
     toast.success("学期已创建");

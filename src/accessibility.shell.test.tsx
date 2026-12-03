@@ -100,6 +100,8 @@ test("WorkspaceShell exposes header as a top-level banner landmark outside main"
     const main = view.getByRole("main");
     expect(main.contains(banner)).toBe(false);
     expect(banner.contains(main)).toBe(false);
+    expect(banner.className).toContain("bg-navigation");
+    expect(banner.className).toContain("border-navigation-border");
     expect(main.id).toBe("main-content");
     expect(view.getByRole("link", { name: "跳到主要内容" }).getAttribute("href")).toBe("#main-content");
 });

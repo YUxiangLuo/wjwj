@@ -93,10 +93,17 @@ function Tabs<T extends string = string>({
   );
 }
 
-type TabsListProps = Omit<React.ComponentProps<"div">, "onChange">;
+type TabsListVariant = "underline" | "segmented";
+
+const TabsListVariantContext = React.createContext<TabsListVariant>("underline");
+
+type TabsListProps = Omit<React.ComponentProps<"div">, "onChange"> & {
+  variant?: TabsListVariant;
+};
 
 function TabsList({
   className,
+  variant = "underline",
   children,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
@@ -112,36 +119,41 @@ function TabsList({
   const muiValue = context && childValues.includes(context.value) ? context.value : false;
 
   return (
-    <MuiTabs
-      value={muiValue}
-      onChange={(_event, nextValue) => {
-        if (typeof nextValue === "string") {
-          context?.onValueChange(nextValue);
-        }
-      }}
-      aria-label={ariaLabel}
-      aria-labelledby={ariaLabelledBy}
-      className="contents"
-      slotProps={{
-        scroller: {
-          className: "contents",
-          style: { overflow: "visible", marginBottom: 0 },
-        },
-        indicator: {
-          className: "hidden",
-        },
-        list: {
-          "data-slot": "tabs-list",
-          className: cn(
-            "inline-flex min-h-10 w-fit items-center justify-start gap-1 border-b border-border bg-transparent text-muted-foreground",
-            className,
-          ),
-        } as Record<string, unknown>,
-      }}
-      {...(props as Omit<React.ComponentProps<typeof MuiTabs>, "value" | "onChange" | "children" | "className">)}
-    >
-      {children}
-    </MuiTabs>
+    <TabsListVariantContext.Provider value={variant}>
+      <MuiTabs
+        value={muiValue}
+        onChange={(_event, nextValue) => {
+          if (typeof nextValue === "string") {
+            context?.onValueChange(nextValue);
+          }
+        }}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        className="contents"
+        slotProps={{
+          scroller: {
+            className: "contents",
+            style: { overflow: "visible", marginBottom: 0 },
+          },
+          indicator: {
+            className: "hidden",
+          },
+          list: {
+            "data-slot": "tabs-list",
+            "data-variant": variant,
+            className: cn(
+              variant === "segmented"
+                ? "inline-flex min-h-10 w-fit items-center justify-start gap-1 rounded-pill bg-surface-container p-1 text-muted-foreground"
+                : "inline-flex min-h-10 w-fit items-center justify-start gap-1 border-b border-outline-variant bg-transparent text-muted-foreground",
+              className,
+            ),
+          } as Record<string, unknown>,
+        }}
+        {...(props as Omit<React.ComponentProps<typeof MuiTabs>, "value" | "onChange" | "children" | "className" | "variant">)}
+      >
+        {children}
+      </MuiTabs>
+    </TabsListVariantContext.Provider>
   );
 }
 
@@ -173,6 +185,8 @@ function TabsTrigger({
   ...props
 }: TabsTriggerProps) {
   const context = React.useContext(TabsContext);
+  const listVariant = React.useContext(TabsListVariantContext);
+  const isSegmented = listVariant === "segmented";
   const isSelected = context?.value === value;
   const safeSegment = sanitizeIdSegment(value);
   const tabId = context ? `${context.baseId}-tab-${safeSegment}` : undefined;
@@ -202,15 +216,17 @@ function TabsTrigger({
       label={
         <>
           {children}
-          {isSelected ? (
+          {!isSegmented && isSelected ? (
             <span
               aria-hidden="true"
+              data-slot="tabs-indicator"
               className="pointer-events-none absolute inset-x-2.5 bottom-0 h-[3px] rounded-control bg-primary"
             />
           ) : null}
         </>
       }
       data-slot="tabs-trigger"
+      data-variant={listVariant}
       data-state={isSelected ? "active" : "inactive"}
       onMouseDown={(event: React.MouseEvent<HTMLElement>) => {
         onMouseDown?.(event as React.MouseEvent<HTMLButtonElement>);
@@ -232,9 +248,10 @@ function TabsTrigger({
         }
       }}
       className={cn(
-        "relative inline-flex min-h-10 min-w-0 max-w-none flex-initial flex-row items-center justify-center gap-1.5 overflow-visible whitespace-nowrap rounded-control px-3.5 py-2 text-label font-medium text-muted-foreground opacity-100 transition-colors outline-none",
-        "hover:bg-muted hover:text-foreground",
-        "data-[state=active]:text-primary",
+        "relative inline-flex min-w-0 max-w-none flex-initial flex-row items-center justify-center gap-1.5 overflow-visible whitespace-nowrap text-label font-medium text-muted-foreground opacity-100 transition-colors outline-none",
+        isSegmented
+          ? "min-h-9 rounded-pill px-4 py-1.5 hover:bg-surface-container-high hover:text-foreground data-[state=active]:bg-surface-container-lowest data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:shadow-surface data-[state=active]:hover:bg-surface-container-lowest"
+          : "min-h-10 rounded-control px-3.5 py-2 hover:bg-muted hover:text-foreground data-[state=active]:bg-primary-muted data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:hover:bg-primary-muted",
         "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         "disabled:cursor-not-allowed disabled:bg-transparent disabled:text-muted-foreground [&.Mui-disabled]:opacity-100",
         "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -285,3 +302,4 @@ const TabsContent = Object.assign(TabsContentBase, {
 });
 
 export { Tabs, TabsList, TabsTrigger, TabsContent };
+export type { TabsListVariant };

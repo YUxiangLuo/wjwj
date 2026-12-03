@@ -267,11 +267,14 @@ test("Button enforces Google MD3 four-tier emphasis hierarchy (Filled, Filled To
 
     expect(tonal.className).toContain("bg-accent");
     expect(tonal.className).toContain("text-accent-foreground");
-    expect(tonal.className).toContain("hover:bg-primary-border");
+    expect(tonal.className).toContain("hover:bg-accent-hover");
+    expect(tonal.className).toContain("active:bg-accent-hover");
 
-    expect(outlined.className).toContain("border-border");
+    expect(outlined.className).toContain("border-outline-variant");
     expect(outlined.className).toContain("bg-card");
     expect(outlined.className).toContain("text-primary");
+    expect(outlined.className).toContain("hover:border-primary-border");
+    expect(outlined.className).toContain("hover:bg-primary-muted");
     expect(outlined.className).not.toContain("border-input");
 
     expect(textBtn.className).toContain("bg-transparent");

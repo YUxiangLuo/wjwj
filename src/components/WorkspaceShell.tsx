@@ -42,17 +42,17 @@ export function WorkspaceShell({
                     position="sticky"
                     elevation={0}
                     color="inherit"
-                    className="top-0 z-30 border-b border-border bg-card text-foreground shadow-none"
+                    className="top-0 z-30 border-b border-navigation-border bg-navigation text-navigation-foreground shadow-none"
                 >
                     <MuiToolbar
                         disableGutters
                         className="flex h-16 min-h-16 items-center justify-between gap-4 px-6"
                     >
                         <div className="flex min-w-0 items-baseline gap-3">
-                            <h1 className="truncate text-section-title font-medium tracking-normal text-foreground">
+                            <h1 className="truncate text-section-title font-semibold tracking-normal text-navigation-foreground">
                                 {pageTitle}
                             </h1>
-                            <p className="truncate text-meta text-muted-foreground">{pageSubtitle}</p>
+                            <p className="truncate text-meta text-navigation-muted">{pageSubtitle}</p>
                         </div>
                         {headerActions}
                     </MuiToolbar>

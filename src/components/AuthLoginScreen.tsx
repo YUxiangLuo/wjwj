@@ -1,6 +1,6 @@
 import MuiPaper from "@mui/material/Paper";
 import { useState, type FormEvent, type KeyboardEvent } from "react";
-import { AlertTriangle, BarChart3, Eye, EyeOff, Loader2 } from "lucide-react";
+import { AlertTriangle, BarChart3, Eye, EyeOff, Info, Loader2 } from "lucide-react";
 
 import { MaterialThemeProvider } from "@/components/MaterialThemeProvider";
 import { Button } from "@/components/ui/button";
@@ -74,29 +74,39 @@ export function AuthLoginScreen({
     const showPrefillNotice = (DEMO_MODE || DEV_AUTH_MODE) && Boolean(username);
 
     return (
-        <MaterialThemeProvider>
+        <MaterialThemeProvider portal={portal}>
             <main
                 data-auth-login-screen=""
-                className="flex min-h-screen flex-col items-center justify-center bg-muted px-6 py-8 font-sans text-foreground"
+                data-portal={portal}
+                className="flex min-h-screen flex-col items-center justify-center bg-surface-container px-6 py-8 font-sans text-foreground"
             >
                 <div className="w-full max-w-[28rem] space-y-4">
                     <MuiPaper
                         component="section"
                         elevation={0}
                         aria-label={heading}
-                        className="rounded-overlay border border-border bg-card p-8 text-card-foreground shadow-none"
+                        className="relative overflow-hidden rounded-overlay border border-outline-variant bg-surface-container-lowest p-8 text-card-foreground shadow-floating"
                     >
+                        <div
+                            aria-hidden="true"
+                            data-slot="portal-accent-rule"
+                            className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-primary"
+                        />
                         <div className="mb-6 space-y-3 text-center">
-                            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-surface bg-primary-muted text-primary">
+                            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-surface bg-primary-container text-primary-container-foreground">
                                 <BarChart3 className="h-5 w-5" aria-hidden="true" />
                             </div>
-                            <div className="space-y-1">
-                                <div className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-meta font-medium text-muted-foreground">
+                            <div className="space-y-1.5">
+                                <div className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-meta font-medium text-muted-foreground">
                                     <span>商务统计虚拟仿真系统</span>
-                                    <span aria-hidden="true">·</span>
-                                    <span className="text-primary">{portalRoleTags[portal]}</span>
+                                    <span
+                                        data-slot="portal-role-pill"
+                                        className="inline-flex items-center rounded-pill bg-primary-container px-2.5 py-0.5 text-meta font-medium text-primary-container-foreground"
+                                    >
+                                        {portalRoleTags[portal]}
+                                    </span>
                                 </div>
-                                <h1 className="text-page-title font-medium tracking-normal text-foreground">
+                                <h1 className="text-page-title font-semibold tracking-normal text-foreground">
                                     {heading}
                                 </h1>
                                 <p className="text-label text-muted-foreground">{description}</p>
@@ -104,8 +114,12 @@ export function AuthLoginScreen({
                         </div>
 
                         {showPrefillNotice && (
-                            <div className="mb-5 rounded-surface bg-muted px-3.5 py-2.5 text-meta text-muted-foreground">
-                                当前环境已自动预填体验账号，可直接点击下方按钮进入工作台。
+                            <div
+                                data-slot="demo-prefill-banner"
+                                className="mb-5 flex items-start gap-2.5 rounded-surface border border-info-border bg-info-muted px-3.5 py-2.5 text-meta text-info"
+                            >
+                                <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                                <span>当前环境已自动预填体验账号，可直接点击下方按钮进入工作台。</span>
                             </div>
                         )}
 
@@ -159,7 +173,7 @@ export function AuthLoginScreen({
                                             aria-pressed={showPassword}
                                             disabled={loading}
                                             onClick={() => setShowPassword((prev) => !prev)}
-                                            className="absolute inset-y-1 right-1 inline-flex w-9 items-center justify-center rounded-circle text-muted-foreground outline-none transition-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                                            className="absolute inset-y-1 right-1 inline-flex w-9 items-center justify-center rounded-circle text-muted-foreground outline-none transition-colors duration-100 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                                         >
                                             {showPassword ? (
                                                 <EyeOff aria-hidden="true" className="h-4 w-4" />
@@ -211,14 +225,14 @@ export function AuthLoginScreen({
                                     )}
                                 </Button>
 
-                                <div className="space-y-2.5 border-t border-border pt-4">
+                                <div className="space-y-2.5 border-t border-outline-variant pt-4">
                                     <p className="text-center text-meta text-muted-foreground">切换其他角色入口</p>
                                     <div className="grid grid-cols-2 gap-2.5">
                                         {alternateLinks.map((link) => (
                                             <a
                                                 key={link.href}
                                                 href={link.href}
-                                                className="inline-flex h-10 items-center justify-center rounded-pill border border-border bg-card px-4 text-label font-medium text-primary outline-none transition-none hover:border-primary-border hover:bg-primary-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                                className="inline-flex h-10 items-center justify-center rounded-pill border border-outline-variant bg-surface-container-lowest px-4 text-label font-medium text-primary outline-none transition-colors duration-100 hover:border-primary-border hover:bg-primary-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                                             >
                                                 {link.label}
                                             </a>

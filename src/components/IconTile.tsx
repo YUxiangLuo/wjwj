@@ -15,8 +15,9 @@ const iconTileVariants = cva(
                 destructive: "bg-destructive-muted text-destructive",
                 info: "bg-info-muted text-info",
                 primary: "bg-primary-muted text-primary",
-                auxiliary: "bg-auxiliary-muted text-auxiliary",
-                neutral: "bg-muted text-muted-foreground",
+                tertiary: "bg-tertiary-muted text-tertiary",
+                auxiliary: "bg-auxiliary-muted text-auxiliary-strong",
+                neutral: "bg-surface-container text-muted-foreground",
             },
         },
         defaultVariants: {

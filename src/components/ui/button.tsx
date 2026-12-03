@@ -7,26 +7,26 @@ import type { AccessibleLabelProps } from "@/components/ui/accessible-name";
 import { cn } from "@/lib/utils";
 
 // Google Material Design 3 four-tier button emphasis hierarchy:
-// - default (Filled): single primary CTA per screen (#0b57d0 solid)
-// - secondary (Filled Tonal): medium-high emphasis (#c2e7ff tonal pill + #001d35 ink)
-// - outline (Outlined): medium emphasis (#dde3ea crisp border + #0b57d0 primary ink)
+// - default (Filled): single primary CTA per screen (portal --primary solid)
+// - secondary (Filled Tonal): medium-high emphasis (portal --accent pill + --accent-foreground ink)
+// - outline (Outlined): medium emphasis (--outline-variant crisp border + --primary ink)
 // - ghost (Text): low emphasis (subtle hover state layer, zero chrome)
 const buttonVariants = cva(
-  "inline-flex min-w-0 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-pill text-label font-medium shadow-none transition-none outline-none disabled:cursor-not-allowed disabled:border-border disabled:bg-muted disabled:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-invalid:border-destructive aria-invalid:ring-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex min-w-0 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-pill text-label font-medium shadow-none transition-[background-color,border-color,color,box-shadow] duration-100 outline-none disabled:cursor-not-allowed disabled:border-outline-variant disabled:bg-muted disabled:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-invalid:border-destructive aria-invalid:ring-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-active",
+        default: "bg-primary text-primary-foreground hover:bg-primary-hover hover:shadow-surface active:bg-primary-active",
         destructive:
           "bg-destructive text-destructive-foreground hover:bg-destructive-hover",
         success:
           "bg-success text-success-foreground hover:bg-success-hover",
         outline:
-          "border border-border bg-card text-primary hover:border-primary-border hover:bg-primary-muted",
+          "border border-outline-variant bg-card text-primary hover:border-primary-border hover:bg-primary-muted",
         secondary:
-          "border border-transparent bg-accent text-accent-foreground hover:bg-primary-border active:bg-primary-border",
+          "border border-transparent bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-hover",
         ghost:
-          "bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
+          "bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground active:bg-secondary",
         link: "bg-transparent text-primary underline-offset-4 hover:bg-transparent hover:underline",
       },
       size: {

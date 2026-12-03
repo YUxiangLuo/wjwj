@@ -10,10 +10,10 @@ export function AppToaster() {
             offset={{ top: 12 }}
             toastOptions={{
                 classNames: {
-                    toast: "!rounded-overlay !border-border !bg-card !text-foreground",
+                    toast: "!rounded-overlay !border-outline-variant !bg-surface-container-lowest !text-foreground !shadow-floating",
                     title: "!text-label !font-medium !text-current",
                     description: "!text-meta !text-current",
-                    closeButton: "!border-border !bg-card !text-muted-foreground hover:!bg-muted hover:!text-foreground",
+                    closeButton: "!border-outline-variant !bg-surface-container-lowest !text-muted-foreground hover:!bg-muted hover:!text-foreground",
                     success: "!border-success-border !bg-success-muted !text-success",
                     error: "!border-destructive-border !bg-destructive-muted !text-destructive",
                     warning: "!border-warning-border !bg-warning-muted !text-warning",

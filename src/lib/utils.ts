@@ -4,8 +4,8 @@ import { extendTailwindMerge } from "tailwind-merge";
 const mergeClasses = extendTailwindMerge({
   extend: {
     theme: {
-      radius: ["control", "surface", "overlay", "circle", "toggle"],
-      shadow: ["floating"],
+      radius: ["control", "pill", "surface", "overlay", "circle", "toggle"],
+      shadow: ["surface", "surface-hover", "floating"],
       text: ["display", "page-title", "section-title", "subheading", "body", "label", "meta"],
     },
   },
