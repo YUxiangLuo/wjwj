@@ -509,9 +509,11 @@ describe("Stage 4 AdaptiveRefinementStage step-flow, proportion validation & dis
         const view = render(<AdaptiveRefinementStage onPrev={() => undefined} />);
         await waitFor(() => expect(mockExperimentApi.getStats).toHaveBeenCalled());
 
-        // V-18: open VariableBindingDialog on the newly added unbound single question (last "关联变量" button)
+        // V-18 & UX-03: open VariableBindingDialog on the newly added unbound single question (last "关联变量" button)
         const bindButtons = await waitFor(() => view.getAllByRole("button", { name: "关联变量" }));
-        fireEvent.click(bindButtons[bindButtons.length - 1]!);
+        const targetBindBtn = bindButtons[bindButtons.length - 1]!;
+        targetBindBtn.focus();
+        fireEvent.click(targetBindBtn);
 
         const dialog = await view.findByRole("dialog");
         expect(dialog.textContent).toContain("备选续费意愿确认题");
@@ -526,6 +528,23 @@ describe("Stage 4 AdaptiveRefinementStage step-flow, proportion validation & dis
         });
         fireEvent.click(view.getByRole("button", { name: "取消" }));
         await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+        await waitFor(() => expect(document.activeElement === targetBindBtn).toBe(true));
+
+        // UX-03: pressing Escape on VariableBindingDialog also restores focus to triggering button
+        targetBindBtn.focus();
+        fireEvent.click(targetBindBtn);
+        const reopenedDialog = await view.findByRole("dialog");
+        fireEvent.keyDown(document.activeElement ?? reopenedDialog, { key: "Escape" });
+        await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+        await waitFor(() => expect(document.activeElement === targetBindBtn).toBe(true));
+
+        // UX-16: Stage 4 adjustment brief bar defaults collapsed to preserve above-the-fold height and expands cleanly on click
+        const briefToggle = view.getByTestId("student-refinement-adjustment-toggle");
+        expect(briefToggle.getAttribute("aria-expanded")).toBe("false");
+        expect(view.queryByTestId("student-refinement-adjustment-details")).toBeNull();
+        fireEvent.click(briefToggle);
+        expect(briefToggle.getAttribute("aria-expanded")).toBe("true");
+        expect(view.getByTestId("student-refinement-adjustment-details").textContent).toContain("核对变量绑定并重新执行正式轮抽样");
 
         // V-04: Step 3 formal sampling threads experiment.version (11) and calls requireRefresh on VERSION_CONFLICT
         fireEvent.mouseDown(view.getByTestId("student-refinement-tab-sampling"), { button: 0 });

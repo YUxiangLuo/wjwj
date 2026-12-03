@@ -259,3 +259,19 @@ test("rejected task card renders the full UTC+8 deadline without truncation on a
     expect(metadataRow.parentElement).toBe(actionsRow.parentElement);
     expect(metadataRow.parentElement?.className).toContain("flex-col");
 });
+
+test("UX-25: TaskHall shows a truthful empty hint under actionable KPI when actionableCount is 0", async () => {
+    installFetch([
+        buildTask({
+            id: 21,
+            status: "not_started",
+            name: "已截止课题",
+            deadline: "2020-01-01T00:00:00.000Z",
+        }),
+    ]);
+
+    const view = renderTaskHall();
+    const kpiStrip = await waitFor(() => view.getByTestId("student-hall-kpis"));
+    expect(kpiStrip.textContent).toContain("当前暂无可启动或进行中的调研课题");
+    expect(kpiStrip.textContent).not.toContain("点击课题卡片立项启动");
+});

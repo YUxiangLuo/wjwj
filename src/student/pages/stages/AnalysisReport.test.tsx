@@ -247,12 +247,18 @@ test("categorical charts explain their normalization and missing-value denominat
     const view = render(<AnalysisReport onPrev={() => undefined} onSubmit={() => undefined} />);
     await waitFor(() => expect(mockExperimentApi.getAnalysisMetrics).toHaveBeenCalledTimes(1));
     const chart = view.getByTestId("student-analysis-distribution-chart");
+    expect(chart.textContent).toContain("统一的分类规范化口径");
     expect(chart.textContent).toContain("数字 1 与文本“1”会合并");
     expect(chart.textContent).toContain("空值作为“（缺失值）”并计入全部行的分母");
-    expect(chart.textContent).toContain("单变量分析则按变量字典保留 JSON 原始类型");
+    expect(chart.textContent).not.toContain("保留 JSON 原始类型");
+    expect(chart.textContent).toContain("有效值分母排除声明的缺失编码");
     const deviation = view.getByTestId("student-analysis-representativeness-chart");
     expect(deviation.textContent).toContain("各类占比绝对差的平均");
     expect(deviation.textContent).toContain("不能单独证明样本无偏或具有整体代表性");
+    // UX-25: sampling method parameter cards use h3 under h2 (no h2->h4 heading skip)
+    const simpleParams = view.getByTestId("student-analysis-sampling-params-simple");
+    expect(simpleParams.querySelector("h3")?.textContent).toContain("简单随机");
+    expect(simpleParams.querySelector("h4")).toBeNull();
 });
 
 for (const scenario of [

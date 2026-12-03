@@ -353,14 +353,14 @@ export function UnivariateWorkspace({
                             />
                         </div>
 
-                        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-4">
-                            <div className="space-y-2">
+                        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] items-end gap-4">
+                            <div className="min-w-0 space-y-2">
                                 <Label className="text-foreground">抽样方法来源</Label>
                                 <Select
                                     value={config.method}
                                     onValueChange={(val) => update({ method: val as AnalysisConfig["method"] })}
                                 >
-                                    <SelectTrigger aria-label="选择抽样方法来源" className="bg-card">
+                                    <SelectTrigger aria-label="选择抽样方法来源" className="w-full min-w-0 bg-card [&>span]:truncate">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -373,13 +373,13 @@ export function UnivariateWorkspace({
                                 </Select>
                             </div>
 
-                            <div className="space-y-2">
+                            <div className="min-w-0 space-y-2">
                                 <Label className="text-foreground">目标分析变量</Label>
                                 <Select
                                     value={config.field}
                                     onValueChange={(val) => update({ field: val })}
                                 >
-                                    <SelectTrigger aria-label="选择目标分析变量" className="bg-card">
+                                    <SelectTrigger aria-label="选择目标分析变量" className="w-full min-w-0 bg-card [&>span]:truncate">
                                         <SelectValue placeholder="请选择目标指标" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -392,7 +392,7 @@ export function UnivariateWorkspace({
                                 </Select>
                             </div>
 
-                            <div className="space-y-2">
+                            <div className="min-w-0 space-y-2">
                                 <Label className="text-foreground">细分客群交叉分组维度（可选）</Label>
                                 <Select
                                     value={config.groupByField ?? NONE_GROUP_VALUE}
@@ -400,7 +400,7 @@ export function UnivariateWorkspace({
                                         update({ groupByField: val === NONE_GROUP_VALUE ? undefined : val })
                                     }
                                 >
-                                    <SelectTrigger aria-label="选择交叉分组维度" className="bg-card">
+                                    <SelectTrigger aria-label="选择交叉分组维度" className="w-full min-w-0 bg-card [&>span]:truncate">
                                         <SelectValue placeholder="不分组（单变量描述）" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -415,15 +415,15 @@ export function UnivariateWorkspace({
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] items-center gap-4 rounded-surface bg-muted p-3.5">
+                        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] items-end gap-4 rounded-surface bg-muted p-3.5">
                             {waves && waves.length > 0 ? (
-                                <div className="space-y-1.5">
+                                <div className="min-w-0 space-y-1.5">
                                     <Label className="text-meta text-muted-foreground">数据所属波次</Label>
                                     <Select
                                         value={String(effectiveWaveNumber ?? waves[waves.length - 1]!.waveNumber)}
                                         onValueChange={(val) => update({ waveNumber: Number(val) })}
                                     >
-                                        <SelectTrigger aria-label="选择分析波次" className="h-9 bg-card">
+                                        <SelectTrigger aria-label="选择分析波次" className="h-9 w-full min-w-0 bg-card [&>span]:truncate">
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -436,13 +436,13 @@ export function UnivariateWorkspace({
                                     </Select>
                                 </div>
                             ) : (
-                                <div className="text-meta text-muted-foreground">
-                                    <Layers className="mr-1.5 inline h-4 w-4 text-muted-foreground" />
-                                    使用当前抽样批次样本
+                                <div className="flex h-9 min-w-0 items-center text-meta text-muted-foreground">
+                                    <Layers className="mr-1.5 inline h-4 w-4 shrink-0 text-muted-foreground" />
+                                    <span className="truncate">使用当前抽样批次样本</span>
                                 </div>
                             )}
 
-                            <div className="space-y-1.5">
+                            <div className="min-w-0 space-y-1.5">
                                 <Label className="text-meta text-muted-foreground">答卷数据集口径</Label>
                                 <Select
                                     value={config.datasetMode ?? "cleaned_respondents"}
@@ -450,7 +450,7 @@ export function UnivariateWorkspace({
                                         update({ datasetMode: val as "cleaned_respondents" | "full_invited" })
                                     }
                                 >
-                                    <SelectTrigger aria-label="选择答卷数据集口径" className="h-9 bg-card">
+                                    <SelectTrigger aria-label="选择答卷数据集口径" className="h-9 w-full min-w-0 bg-card [&>span]:truncate">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -460,8 +460,8 @@ export function UnivariateWorkspace({
                                 </Select>
                             </div>
 
-                            <div className="flex items-center justify-between gap-3 rounded-control border border-border bg-card px-3 py-2">
-                                <Label htmlFor="analysis-weighted-switch" className="cursor-pointer text-label text-foreground">
+                            <div className="flex min-h-9 min-w-0 items-center justify-between gap-3 rounded-control border border-border bg-card px-3 py-1.5">
+                                <Label htmlFor="analysis-weighted-switch" className="min-w-0 cursor-pointer truncate text-label text-foreground">
                                     启用抽样设计权重加权
                                 </Label>
                                 <Switch
@@ -495,7 +495,7 @@ export function UnivariateWorkspace({
 
                         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
                             <p className="max-w-2xl text-meta leading-relaxed text-muted-foreground" data-testid="student-univariate-category-contract">
-                                口径说明：本工作台按课题变量字典保留 JSON 原始编码（数字 1 与文本“1”不同），并从有效分母排除字典声明的缺失编码，因此与概览主图两处分类比例可能不同；未绑定题目在有效回收口径下计为未采集缺失。
+                                口径说明：本工作台与概览主图采用统一的分类规范化口径（去首尾空白与 Unicode NFKC，数字 1 与文本“1”归并，保留前导零“01”及布尔/数值区分）；本工作台按变量字典从有效分母排除声明的缺失编码（概览主图计入全部行分母），且未绑定题目在有效回收口径下计为未采集缺失。
                             </p>
                             <div className="flex flex-wrap items-center gap-3">
                                 {runDisabledReason && (

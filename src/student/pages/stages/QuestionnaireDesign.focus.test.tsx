@@ -217,3 +217,95 @@ test("Stage 1 imports a 22-category recommended target question, auto-binds it, 
     expect(view.getByTestId("student-questionnaire-structure").textContent).toContain("100 / 100");
     expect((view.getByTestId("student-questionnaire-start-preview") as HTMLButtonElement).disabled).toBe(false);
 });
+
+test("UX-03 & UX-16: Stage 1 VariableBindingDialog restores focus to exact triggering bind button on Escape/Close and step transitions scroll to top", async () => {
+    dom = installDomGlobals("http://localhost/student/task/5/experiment");
+    localStorage.clear();
+    const scrollCalls: Array<unknown> = [];
+    window.scrollTo = ((...args: unknown[]) => { scrollCalls.push(args); }) as typeof window.scrollTo;
+
+    const dictionary = {
+        source: "ux03-source",
+        revision: 1,
+        variables: [
+            { field: "id", label: "编号", unit: "", kind: "identifier", categories: [], missing: [] },
+            { field: "bought", label: "是否购买", unit: "", kind: "nominal", categories: [{ value: "是", label: "是" }, { value: "否", label: "否" }], missing: [] },
+        ],
+    };
+    globalThis.fetch = (async (input: string | URL | Request) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (url.includes("/variables")) {
+            return Response.json({ success: true, data: { dictionary } });
+        }
+        return Response.json({ success: true, data: { recommendQuestions: [] } });
+    }) as unknown as typeof fetch;
+
+    mockExperimentContext = {
+        experiment: {
+            id: 24,
+            taskId: 5,
+            version: 1,
+            currentStage: 1,
+            status: "in_progress",
+            questionnaire: {
+                title: "焦点与滚动回归问卷",
+                welcomeText: "<p>感谢参与本次商业统计调研问卷，本问卷预计耗时三分钟，数据仅用于教学分析。</p>",
+                endingText: "<p>问卷已全部填写完毕，非常感谢您的认真作答与大力支持！</p>",
+                questions: [
+                    { id: "q1", type: "boolean", content: "第一题：近90天是否购买？" },
+                    { id: "q2", type: "boolean", content: "第二题：是否愿意推荐？" },
+                ],
+            },
+            samplePlan: null,
+            samplingResults: null,
+            reportContent: null,
+            stage1CompletedAt: null,
+            stage2CompletedAt: null,
+            stage3CompletedAt: null,
+            stage4CompletedAt: null,
+            populationSize: 200,
+        },
+        populationSize: 200,
+        isSaving: false,
+        refreshRequired: false,
+        requireRefresh: () => undefined,
+        updateExperiment: () => undefined,
+        reloadExperiment: async () => undefined,
+        completeStage: async () => true,
+    };
+
+    const view = render(<QuestionnaireDesign />);
+    expect(scrollCalls).toHaveLength(0);
+
+    // Step 1 -> Step 2 scrolls to top
+    fireEvent.click(view.getByTestId("student-questionnaire-step-2"));
+    await waitFor(() => expect(scrollCalls).toHaveLength(1));
+    expect(scrollCalls[0]).toEqual([{ top: 0, behavior: "auto" }]);
+
+    // UX-03: Wait for dictionary & click Q2's bind button, press Escape -> focus returns to Q2's bind button
+    const bindQ2Btn = await view.findByTestId("student-questionnaire-bind-q2");
+    bindQ2Btn.focus();
+    fireEvent.click(bindQ2Btn);
+
+    const dialog = await view.findByRole("dialog");
+    expect(dialog.textContent).toContain("第二题：是否愿意推荐？");
+    fireEvent.keyDown(document.activeElement ?? dialog, { key: "Escape" });
+
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement === bindQ2Btn).toBe(true));
+
+    // Re-open on Q1 and click 取消 -> focus returns to Q1's bind button
+    const bindQ1Btn = view.getByTestId("student-questionnaire-bind-q1");
+    bindQ1Btn.focus();
+    fireEvent.click(bindQ1Btn);
+    await view.findByRole("dialog");
+    fireEvent.click(view.getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement === bindQ1Btn).toBe(true));
+
+    // Step 2 -> Step 3 -> Step 4 each triggers scroll to top
+    fireEvent.click(view.getByTestId("student-questionnaire-step-3"));
+    await waitFor(() => expect(scrollCalls).toHaveLength(2));
+    fireEvent.click(view.getByTestId("student-questionnaire-step-4"));
+    await waitFor(() => expect(scrollCalls).toHaveLength(3));
+});

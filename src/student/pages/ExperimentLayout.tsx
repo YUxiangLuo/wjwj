@@ -387,12 +387,12 @@ function ExperimentWorkspace() {
                     <summary className="cursor-pointer text-label font-medium text-foreground">
                         商业研究立项书：{experiment.studyContract?.contract.businessDecision ?? experiment.studyContract?.contract.researchQuestion ?? "查看本次实验的研究目标与约定"}
                     </summary>
-                    <p className="mt-2.5 text-label leading-relaxed text-muted-foreground" data-testid="student-analysis-target-summary">
+                    <p className="mt-2.5 max-w-3xl text-label leading-relaxed text-muted-foreground" data-testid="student-analysis-target-summary">
                         {formatStudyContractSummary(experiment.studyContract ?? null, experiment.samplePlan
                             ? { marginLabel: formatMarginOfError(experiment.samplePlan.marginOfError, experiment.studyContract?.contract.target.kind ?? experiment.samplePlan.estimationType) }
                             : undefined)}
                     </p>
-                    <p className="mt-1.5 text-meta leading-relaxed text-muted-foreground">
+                    <p className="mt-1.5 max-w-3xl text-meta leading-relaxed text-muted-foreground">
                         编辑草稿保存在当前浏览器（保留 7 天）；抽样抽取、虚拟问卷发放与质检规则变更立即持久化至服务端，确保首轮试投至正式投放的多波次演进轨迹完整可追溯。
                     </p>
                 </details>
@@ -430,7 +430,13 @@ function ExperimentWorkspace() {
                         <DialogTitle>查看“{inspectStage ? stages[inspectStage - 1]!.name : ""}”</DialogTitle>
                         <DialogDescription>这是已完成阶段的只读快照。关闭查看后会返回当前阶段，不会清空或修改任何数据。</DialogDescription>
                     </DialogHeader>
-                    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto py-2 pr-1">
+                    <div
+                        role="region"
+                        tabIndex={0}
+                        aria-label={inspectStage ? `查看“${stages[inspectStage - 1]!.name}”历史阶段内容` : "查看历史阶段内容"}
+                        data-testid="student-stage-inspect-scroll"
+                        className="min-h-0 flex-1 space-y-4 overflow-y-auto rounded-control px-1 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
                         {inspectStage === 1 && (
                             <QuestionnaireSnapshot questionnaire={wave1Snapshot?.questionnaire ?? experiment.questionnaire} />
                         )}

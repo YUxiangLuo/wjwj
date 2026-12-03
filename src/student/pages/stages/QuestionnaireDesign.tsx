@@ -139,6 +139,20 @@ export function QuestionnaireDesign() {
     const [recommendCollapsed, setRecommendCollapsed] = useState(false);
     const [dictionary, setDictionary] = useState<VariableDictionary | null>(null);
     const [bindingQuestion, setBindingQuestion] = useState<Question | null>(null);
+    const [lastBindingQuestion, setLastBindingQuestion] = useState<Question | null>(null);
+    const prevStepRef = useRef(step);
+
+    useEffect(() => {
+        if (prevStepRef.current === step) return;
+        prevStepRef.current = step;
+        if (typeof window !== "undefined") {
+            window.scrollTo?.({ top: 0, behavior: "auto" });
+        }
+        const mainEl = typeof document !== "undefined" ? document.getElementById("main-content") : null;
+        if (mainEl && typeof mainEl.scrollTo === "function") {
+            mainEl.scrollTo({ top: 0, behavior: "auto" });
+        }
+    }, [step]);
 
     // Immersive preview state
     const [previewOpen, setPreviewOpen] = useState(false);
@@ -671,7 +685,19 @@ export function QuestionnaireDesign() {
                                                         )}
                                                     </div>
                                                     <div className="ml-auto flex shrink-0 flex-wrap gap-1">
-                                                        {dictionary && <Button variant="ghost" size="sm" onClick={() => setBindingQuestion(q)}>{q.variableBinding ? "修改关联" : "关联变量"}</Button>}
+                                                        {dictionary && (
+                                                            <Button
+                                                                variant="ghost"
+                                                                size="sm"
+                                                                data-testid={`student-questionnaire-bind-${q.id}`}
+                                                                onClick={() => {
+                                                                    setLastBindingQuestion(q);
+                                                                    setBindingQuestion(q);
+                                                                }}
+                                                            >
+                                                                {q.variableBinding ? "修改关联" : "关联变量"}
+                                                            </Button>
+                                                        )}
                                                         <Button
                                                             variant="ghost"
                                                             size="icon"
@@ -1246,21 +1272,27 @@ export function QuestionnaireDesign() {
                 dictionary={dictionary}
                 onSave={handleSaveQuestion}
             />
-            {bindingQuestion && dictionary && experiment?.taskId && <VariableBindingDialog
-                open
-                onOpenChange={open => { if (!open) setBindingQuestion(null); }}
-                question={bindingQuestion}
-                dictionary={dictionary}
-                taskId={experiment.taskId}
-                otherBoundFields={new Map(
-                    questions.flatMap((item, idx) =>
-                        item.id === bindingQuestion.id
-                            ? []
-                            : resolveQuestionBoundFields(item).map((f) => [f, idx + 1] as const),
-                    ),
-                )}
-                onConfirm={question => setQuestions(current => current.map(item => item.id === question.id ? question : item))}
-            />}
+            {(() => {
+                const activeBindingQuestion = bindingQuestion ?? lastBindingQuestion ?? questions[0] ?? null;
+                if (!activeBindingQuestion || !dictionary || !experiment?.taskId) return null;
+                return (
+                    <VariableBindingDialog
+                        open={bindingQuestion !== null}
+                        onOpenChange={open => { if (!open) setBindingQuestion(null); }}
+                        question={activeBindingQuestion}
+                        dictionary={dictionary}
+                        taskId={experiment.taskId}
+                        otherBoundFields={new Map(
+                            questions.flatMap((item, idx) =>
+                                item.id === activeBindingQuestion.id
+                                    ? []
+                                    : resolveQuestionBoundFields(item).map((f) => [f, idx + 1] as const),
+                            ),
+                        )}
+                        onConfirm={question => setQuestions(current => current.map(item => item.id === question.id ? question : item))}
+                    />
+                );
+            })()}
 
             {/* Delete Confirmation Dialog */}
             <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen} fallbackFocusRef={addQuestionBtnRef}>

@@ -123,7 +123,7 @@ export function parseAnalysisRequest(body: unknown): { requestId: string; observ
 
 function isEditableAnalysisStage(record: Experiment) {
     if (!["in_progress", "rejected"].includes(record.status)) return false;
-    return record.currentStage === 5 && !record.stage5CompletedAt;
+    return record.currentStage === 5;
 }
 
 export async function createSavedAnalysis(studentId: number, classId: number, taskId: number, body: unknown, signal?: AbortSignal) {

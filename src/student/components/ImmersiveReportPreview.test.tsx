@@ -132,6 +132,12 @@ describe("ImmersiveReportPreview full-viewport & section navigation", () => {
         expect(dialog.className).toContain("max-h-none");
         expect(dialog.textContent).toContain("首轮实测样本方差 s²");
 
+        // UX-25: OverviewSection follows h1 -> h2 hierarchy without skipping h2 to h3
+        const overviewH2Texts = Array.from(dialog.querySelectorAll("main h2")).map((el) => el.textContent);
+        expect(overviewH2Texts).toContain("样本量规划摘要");
+        expect(overviewH2Texts).toContain("抽样方法完成情况");
+        expect(dialog.querySelectorAll("main h3")).toHaveLength(0);
+
         // Advance from Overview -> Waves via interactive footer CTA and verify inferred unit (万元)
         const nextBtn = document.querySelector('[data-testid="immersive-report-next-section"]') as HTMLButtonElement;
         expect(nextBtn !== null).toBe(true);

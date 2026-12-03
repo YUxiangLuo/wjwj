@@ -458,8 +458,8 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
                             </div>
                         </CardHeader>
                         <CardContent className="space-y-5 pt-5">
-                            <div className="grid grid-cols-3 gap-4">
-                                <div className="space-y-2">
+                            <div className="grid grid-cols-3 items-end gap-4">
+                                <div className="min-w-0 space-y-2">
                                     <Label className="text-foreground">置信水平 (1 - α)</Label>
                                     <Select
                                         value={confidenceLevel}
@@ -522,7 +522,7 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
 
                             {estimationType === "mean" && (
                                 <div className="space-y-3 rounded-surface bg-muted p-4">
-                                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-4">
+                                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] items-end gap-4" data-testid="student-pilot-variance-grid">
                                         <div className="min-w-0 space-y-2">
                                             <Label className="text-foreground">均值规划的先验离散度来源</Label>
                                             <Select
@@ -536,9 +536,9 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
-                                                    <SelectItem value="prior_estimate">行业经验先验标准差 σ₀（真实试投常用）</SelectItem>
+                                                    <SelectItem value="prior_estimate">经验先验标准差 σ₀（试投推荐）</SelectItem>
                                                     <SelectItem value="population" disabled={!populationVariance}>
-                                                        抽样框总体基准方差 σ²（教学参考）
+                                                        抽样框总体方差 σ²（教学参考）
                                                     </SelectItem>
                                                 </SelectContent>
                                             </Select>
@@ -547,7 +547,7 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
                                         {varianceSource === "prior_estimate" ? (
                                             <div className="min-w-0 space-y-2">
                                                 <Label htmlFor="pilot-prior-sd" className="text-foreground">
-                                                    经验先验标准差 σ₀（折算方差 σ₀² = {Number.isFinite(priorStdDev) && priorStdDev > 0 ? formatStatistic(priorStdDev * priorStdDev, 1) : "—"}）
+                                                    先验标准差 σ₀（σ₀² = {Number.isFinite(priorStdDev) && priorStdDev > 0 ? formatStatistic(priorStdDev * priorStdDev, 1) : "—"}）
                                                 </Label>
                                                 <Input
                                                     id="pilot-prior-sd"

@@ -299,6 +299,13 @@ describe("PilotWaveStage dogfood UX & server-contract alignment", () => {
         const view = render(<PilotWaveStage onPrev={() => undefined} />);
         await waitFor(() => expect(mockExperimentApi.getStats).toHaveBeenCalled());
 
+        // UX-25: variance-source Select uses concise option text and items-end grid alignment
+        const varianceGrid = view.getByTestId("student-pilot-variance-grid");
+        expect(varianceGrid.className).toContain("items-end");
+        const varianceTrigger = view.getByRole("combobox", { name: "选择方差来源" });
+        expect(varianceTrigger.textContent).toContain("经验先验标准差 σ₀（试投推荐）");
+        expect(varianceTrigger.textContent).not.toContain("行业经验先验标准差");
+
         const moeInput = view.container.querySelector("#pilot-margin-error") as HTMLInputElement;
         const sdInput = view.container.querySelector("#pilot-prior-sd") as HTMLInputElement;
         fireEvent.change(moeInput, { target: { value: "0.001" } });

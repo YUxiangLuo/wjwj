@@ -2,7 +2,7 @@ import { StudentStatusPage } from "../components/StudentStatusPage";
 import { requireApiData, useAsyncLoad } from "@/hooks/useAsyncLoad";
 import { useState, useEffect } from "react";
 import {
-    ArrowLeft, FileText, Download, Play, Image, File, CheckCircle,
+    FileText, Download, Play, Image, File, CheckCircle,
     Clock, AlertTriangle, ChevronRight, Eye, BriefcaseBusiness, Coins, Users, Target
 } from "lucide-react";
 import { Link, Navigate, useParams } from "react-router-dom";
@@ -161,14 +161,7 @@ export function TopicDetails() {
     return (
         <div className="space-y-4 pb-4" data-testid="student-task-detail">
             <div>
-                <Button asChild variant="ghost" size="sm" className="-ml-2.5 h-8 gap-1.5 px-2.5">
-                    <Link to="/">
-                        <ArrowLeft className="h-4 w-4" />
-                        返回实验大厅
-                    </Link>
-                </Button>
-
-                <div className="mt-1.5 flex items-start justify-between gap-5 rounded-surface border border-border bg-card px-5 py-4">
+                <div className="flex items-start justify-between gap-5 rounded-surface border border-border bg-card px-5 py-4">
                     <div className="min-w-0 flex-1 space-y-2">
                         <div className="flex flex-wrap items-center gap-2.5">
                             <h1 className="break-words text-page-title font-medium text-foreground">{task.name}</h1>
@@ -245,8 +238,8 @@ export function TopicDetails() {
                 <section className="flex flex-wrap items-start justify-between gap-4 rounded-surface border border-destructive-border bg-destructive-muted px-4 py-3" data-testid="student-task-rejection-banner">
                     <div className="min-w-0 flex-1 space-y-1">
                         <h2 className="text-label font-medium text-destructive">退回重调理由</h2>
-                        <p className="break-words text-label leading-relaxed text-destructive">{task.rejectReason}</p>
-                        <p className="text-meta text-muted-foreground">
+                        <p className="max-w-3xl break-words text-label leading-relaxed text-destructive">{task.rejectReason}</p>
+                        <p className="max-w-3xl text-meta text-muted-foreground">
                             操作指引：点击右上角「继续修改」可进入实验工作台修订报告或回退重开前序阶段；也可先核对上次冻结的提交快照。
                         </p>
                     </div>
@@ -309,7 +302,7 @@ export function TopicDetails() {
             <div className="grid grid-cols-5 gap-6 rounded-surface border border-border bg-card p-5">
                 <section className="col-span-3 min-w-0">
                     <h2 className="mb-3 text-subheading font-medium text-foreground">项目背景与实验要求</h2>
-                    <RichTextContent html={task.description ?? ""} className="prose max-w-none text-body text-foreground" emptyFallback="暂无描述" />
+                    <RichTextContent html={task.description ?? ""} className="prose max-w-3xl text-body text-foreground" emptyFallback="暂无描述" />
                 </section>
 
                 <div className="col-span-2 min-w-0 border-l border-border pl-6">
@@ -397,7 +390,7 @@ export function TopicDetails() {
                 </div>
             </div>
 
-            <p className="text-meta leading-relaxed text-muted-foreground">
+            <p className="max-w-3xl text-meta leading-relaxed text-muted-foreground">
                 数据与存档说明：问卷编辑、调优决策单与报告草稿实时暂存于当前浏览器；抽样抽取、虚拟问卷发放与质检清洗每次执行后立即同步保存至服务器，保障首轮试投至正式投放的多波次记录完整可复现。
             </p>
 

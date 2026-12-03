@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,8 @@ export function Profile() {
         confirmPassword: "",
     });
     const [saving, setSaving] = useState(false);
+    const [showPasswords, setShowPasswords] = useState(false);
+    const [capsLockOn, setCapsLockOn] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [success, setSuccess] = useState(() => new URLSearchParams(location.search).get("passwordChanged") === "1");
     useEffect(() => {
@@ -46,6 +48,12 @@ export function Profile() {
     };
     const strengthScore = passwordPolicy.score;
     const passwordStrengthLabel = passwordPolicy.strengthLabel;
+    const hasNewPassword = passwordForm.newPassword.length > 0;
+    const passwordInputType = showPasswords ? "text" : "password";
+
+    const handlePasswordKeyEvent = (event: KeyboardEvent<HTMLInputElement>) => {
+        setCapsLockOn(event.getModifierState("CapsLock"));
+    };
 
     const handleChangePassword = async () => {
         setError(null);
@@ -101,12 +109,8 @@ export function Profile() {
                     <h1 className="text-page-title font-medium text-foreground">
                         个人信息
                     </h1>
-                    <p className="mt-1 text-label text-muted-foreground">查看你的账号资料与安全设置</p>
+                    <p className="mt-1 text-label text-muted-foreground">查看你的个人信息与账号安全设置</p>
                 </div>
-                <Button variant="outline" size="sm" onClick={() => navigate("/")}>
-                    <ArrowLeft className="h-4 w-4" />
-                    返回首页
-                </Button>
             </PageHeader>
 
             <div className="grid grid-cols-3 gap-6">
@@ -163,91 +167,153 @@ export function Profile() {
                         </CardTitle>
                         <CardDescription className="text-muted-foreground">建议定期更新密码以保护账号安全。</CardDescription>
                     </CardHeader>
-                    <CardContent className="space-y-4 pt-2">
-                        <div className="space-y-1.5">
-                            <Label htmlFor="currentPassword" className="text-foreground">当前密码</Label>
-                            <Input
-                                id="currentPassword"
-                                type="password"
-                                value={passwordForm.currentPassword}
-                                onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
-                                aria-invalid={error ? true : undefined}
-                                aria-describedby={error ? "student-profile-password-error" : undefined}
-                                autoComplete="current-password"
-                                data-testid="student-profile-password-current"
-                            />
-                        </div>
-                        <div className="space-y-1.5">
-                            <Label htmlFor="newPassword" className="text-foreground">新密码</Label>
-                            <Input
-                                id="newPassword"
-                                type="password"
-                                value={passwordForm.newPassword}
-                                onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
-                                aria-invalid={error ? true : undefined}
-                                aria-describedby={error ? "student-profile-password-error" : undefined}
-                                autoComplete="new-password"
-                                data-testid="student-profile-password-new"
-                            />
-                        </div>
-                        <div className="space-y-1.5">
-                            <Label htmlFor="confirmPassword" className="text-foreground">确认新密码</Label>
-                            <Input
-                                id="confirmPassword"
-                                type="password"
-                                value={passwordForm.confirmPassword}
-                                onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
-                                aria-invalid={error ? true : undefined}
-                                aria-describedby={error ? "student-profile-password-error" : undefined}
-                                autoComplete="new-password"
-                                data-testid="student-profile-password-confirm"
-                            />
-                        </div>
-                        <div className="space-y-1.5 rounded-surface bg-muted p-3.5 text-meta">
-                            <div className="flex items-center justify-between text-muted-foreground">
-                                <span>密码强度</span>
-                                <span className={strengthScore <= 2 ? "font-medium text-destructive" : strengthScore <= 4 ? "font-medium text-warning" : "font-medium text-success"}>
-                                    {passwordStrengthLabel}
-                                </span>
+                    <CardContent className="pt-2">
+                        <form
+                            className="space-y-4"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                setShowPasswords(false);
+                                void handleChangePassword();
+                            }}
+                        >
+                            <div className="space-y-1.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <Label htmlFor="currentPassword" className="text-foreground">当前密码</Label>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        aria-pressed={showPasswords}
+                                        disabled={saving}
+                                        onClick={() => setShowPasswords((prev) => !prev)}
+                                        data-testid="student-profile-password-toggle"
+                                        className="h-7 px-2.5"
+                                    >
+                                        {showPasswords ? <EyeOff aria-hidden="true" className="h-3.5 w-3.5" /> : <Eye aria-hidden="true" className="h-3.5 w-3.5" />}
+                                        <span>{showPasswords ? "隐藏密码" : "显示密码"}</span>
+                                    </Button>
+                                </div>
+                                <Input
+                                    id="currentPassword"
+                                    type={passwordInputType}
+                                    value={passwordForm.currentPassword}
+                                    disabled={saving}
+                                    onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
+                                    onKeyDown={handlePasswordKeyEvent}
+                                    onKeyUp={handlePasswordKeyEvent}
+                                    onBlur={() => setCapsLockOn(false)}
+                                    aria-invalid={error ? true : undefined}
+                                    aria-describedby={error ? "student-profile-password-error" : undefined}
+                                    autoComplete="current-password"
+                                    data-testid="student-profile-password-current"
+                                />
                             </div>
-                            <div className={passwordRules.minLength ? "text-success" : "text-muted-foreground"}>{passwordRules.minLength ? "✓" : "·"} 至少 8 个字符</div>
-                            <div className={passwordRules.hasLetter ? "text-success" : "text-muted-foreground"}>{passwordRules.hasLetter ? "✓" : "·"} 包含字母</div>
-                            <div className={passwordRules.hasNumber ? "text-success" : "text-muted-foreground"}>{passwordRules.hasNumber ? "✓" : "·"} 包含数字</div>
-                            <div className={passwordRules.hasSpecial ? "text-success" : "text-muted-foreground"}>{passwordRules.hasSpecial ? "✓" : "·"} 包含特殊字符</div>
-                            <div className={passwordRules.noStudentId ? "text-success" : "text-muted-foreground"}>{passwordRules.noStudentId ? "✓" : "·"} 不包含学号</div>
-                            <div className={passwordRules.matched ? "text-success" : "text-muted-foreground"}>{passwordRules.matched ? "✓" : "·"} 两次密码一致</div>
-                        </div>
-                        {error && (
-                            <div
-                                id="student-profile-password-error"
-                                role="alert"
-                                aria-atomic="true"
-                                className="rounded-control border border-destructive-border bg-destructive-muted px-3 py-2 text-label text-destructive"
-                            >
-                                {error}
+                            <div className="space-y-1.5">
+                                <Label htmlFor="newPassword" className="text-foreground">新密码</Label>
+                                <Input
+                                    id="newPassword"
+                                    type={passwordInputType}
+                                    value={passwordForm.newPassword}
+                                    disabled={saving}
+                                    onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                                    onKeyDown={handlePasswordKeyEvent}
+                                    onKeyUp={handlePasswordKeyEvent}
+                                    onBlur={() => setCapsLockOn(false)}
+                                    aria-invalid={error ? true : undefined}
+                                    aria-describedby={error ? "student-profile-password-error" : undefined}
+                                    autoComplete="new-password"
+                                    data-testid="student-profile-password-new"
+                                />
                             </div>
-                        )}
-                        {success && (
-                            <div
-                                role="status"
-                                aria-live="polite"
-                                className="flex items-center gap-2 rounded-control border border-success-border bg-success-muted px-3 py-2 text-label text-success"
-                            >
-                                <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
-                                密码已更新
+                            <div className="space-y-1.5">
+                                <Label htmlFor="confirmPassword" className="text-foreground">确认新密码</Label>
+                                <Input
+                                    id="confirmPassword"
+                                    type={passwordInputType}
+                                    value={passwordForm.confirmPassword}
+                                    disabled={saving}
+                                    onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                                    onKeyDown={handlePasswordKeyEvent}
+                                    onKeyUp={handlePasswordKeyEvent}
+                                    onBlur={() => setCapsLockOn(false)}
+                                    aria-invalid={error ? true : undefined}
+                                    aria-describedby={error ? "student-profile-password-error" : undefined}
+                                    autoComplete="new-password"
+                                    data-testid="student-profile-password-confirm"
+                                />
                             </div>
-                        )}
-                        <div className="flex justify-end pt-1">
-                            <Button
-                                variant="secondary"
-                                onClick={handleChangePassword}
-                                disabled={saving}
-                                aria-busy={saving}
-                                data-testid="student-profile-password-save"
-                            >
-                                {saving ? "保存中..." : "保存新密码"}
-                            </Button>
-                        </div>
+                            {capsLockOn ? (
+                                <div
+                                    role="status"
+                                    data-testid="student-profile-capslock-warning"
+                                    className="flex items-center gap-2 rounded-control border border-warning-border bg-warning-muted px-2.5 py-1.5 text-meta text-warning"
+                                >
+                                    <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0" />
+                                    <span>检测到已开启大写锁定（Caps Lock），请注意密码大小写</span>
+                                </div>
+                            ) : null}
+                            <div className="space-y-1.5 rounded-surface bg-muted p-3.5 text-meta">
+                                <div className="flex items-center justify-between text-muted-foreground">
+                                    <span>密码强度</span>
+                                    <span
+                                        data-testid="student-profile-password-strength"
+                                        className={
+                                            !hasNewPassword
+                                                ? "text-muted-foreground"
+                                                : strengthScore <= 2
+                                                    ? "font-medium text-destructive"
+                                                    : strengthScore <= 4
+                                                        ? "font-medium text-warning"
+                                                        : "font-medium text-success"
+                                        }
+                                    >
+                                        {hasNewPassword ? passwordStrengthLabel : "待输入"}
+                                    </span>
+                                </div>
+                                <div className={passwordRules.minLength ? "text-success" : "text-muted-foreground"}>{passwordRules.minLength ? "✓" : "·"} 至少 8 个字符</div>
+                                <div className={passwordRules.hasLetter ? "text-success" : "text-muted-foreground"}>{passwordRules.hasLetter ? "✓" : "·"} 包含字母</div>
+                                <div className={passwordRules.hasNumber ? "text-success" : "text-muted-foreground"}>{passwordRules.hasNumber ? "✓" : "·"} 包含数字</div>
+                                <div className={passwordRules.hasSpecial ? "text-success" : "text-muted-foreground"}>{passwordRules.hasSpecial ? "✓" : "·"} 包含特殊字符</div>
+                                <div
+                                    data-testid="student-profile-rule-no-student-id"
+                                    className={!hasNewPassword ? "text-muted-foreground" : passwordRules.noStudentId ? "text-success" : "text-destructive"}
+                                >
+                                    {!hasNewPassword ? "·" : passwordRules.noStudentId ? "✓" : "✗"} 不包含学号
+                                </div>
+                                <div className={passwordRules.matched ? "text-success" : "text-muted-foreground"}>{passwordRules.matched ? "✓" : "·"} 两次密码一致</div>
+                            </div>
+                            {error && (
+                                <div
+                                    id="student-profile-password-error"
+                                    role="alert"
+                                    aria-atomic="true"
+                                    className="rounded-control border border-destructive-border bg-destructive-muted px-3 py-2 text-label text-destructive"
+                                >
+                                    {error}
+                                </div>
+                            )}
+                            {success && (
+                                <div
+                                    role="status"
+                                    aria-live="polite"
+                                    className="flex items-center gap-2 rounded-control border border-success-border bg-success-muted px-3 py-2 text-label text-success"
+                                >
+                                    <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
+                                    密码已更新
+                                </div>
+                            )}
+                            <div className="flex justify-end pt-1">
+                                <Button
+                                    type="submit"
+                                    variant="secondary"
+                                    disabled={saving}
+                                    aria-busy={saving}
+                                    data-testid="student-profile-password-save"
+                                >
+                                    {saving ? "保存中..." : "保存新密码"}
+                                </Button>
+                            </div>
+                        </form>
                     </CardContent>
                 </Card>
             </div>

@@ -182,9 +182,14 @@ describe("Stage 3 FieldworkDiagnosticsStage unit formatting & blocker feedback",
         expect(ciPlot.textContent).toContain("±8.55万元");
         expect(ciPlot.textContent).toContain("[19.01, 36.11]万元");
 
-        // Before filling AdjustmentPlan, sticky CTA is disabled and explains why
+        // Before filling AdjustmentPlan, sticky CTA is disabled and explains why concisely on one row (UX-16)
         expect((view.getByTestId("student-diagnostics-complete") as HTMLButtonElement).disabled).toBe(true);
-        expect(view.getByTestId("student-diagnostics-blocker-hint").textContent).toContain("至少勾选 1 项");
+        const blockerHint = view.getByTestId("student-diagnostics-blocker-hint");
+        expect(blockerHint.textContent).toContain("至少勾选 1 项");
+        expect(blockerHint.textContent).not.toContain("智能提取首轮诊断要点");
+        expect(blockerHint.className).toContain("truncate");
+        expect(blockerHint.parentElement?.className).toContain("min-w-0");
+        expect(blockerHint.parentElement?.className).toContain("flex-1");
 
         // Partial manual input (< 15 chars) updates character countdown and blocker message
         fireEvent.click(view.getByTestId("student-adjustment-issue-unit_nonresponse_gap"));

@@ -162,6 +162,9 @@ test("graded result distinguishes component scores from their weights", async ()
     expect(view.queryByText("权重 40%") !== null).toBe(true);
     expect(view.queryByTestId("student-submission-scores") !== null).toBe(true);
     expect(Boolean(view.getByTestId("student-submission-feedback").compareDocumentPosition(view.getByTestId("student-submission-content")) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    // UX-25: no redundant stacked "返回任务" link and feedback prose capped at max-w-3xl
+    expect(view.queryByRole("link", { name: /返回任务/ })).toBeNull();
+    expect(view.getByTestId("student-submission-feedback").querySelector("p")?.className).toContain("max-w-3xl");
 });
 
 test("proportion submission forwards contract target to WaveLoopSnapshot for percentage formatting", async () => {

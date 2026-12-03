@@ -131,4 +131,8 @@ test("rejected task details surface actionable instructions and link to frozen s
     const banner = await view.findByTestId("student-task-rejection-banner");
     expect(banner.textContent).toContain("请区分分析单位与观测单位");
     expect(view.getByRole("link", { name: "查看上次提交快照" }).getAttribute("href")).toBe("/task/12/result");
+    // UX-25: no redundant stacked "返回实验大厅" back link and prose blocks capped at max-w-3xl
+    expect(view.queryByRole("link", { name: /返回实验大厅/ })).toBeNull();
+    const proseEl = view.container.querySelector(".prose");
+    expect(proseEl?.className).toContain("max-w-3xl");
 });

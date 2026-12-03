@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
     AlertCircle, ArrowDown, ArrowRight, ArrowUp, Calculator, CheckCircle2,
-    ChevronLeft, Coins, Edit2, FileEdit, Layers, Link2, Loader2, Play, Plus,
+    ChevronDown, ChevronLeft, Coins, Edit2, FileEdit, Layers, Link2, Loader2, Play, Plus,
     RefreshCw, Send, Trash2
 } from "lucide-react";
 import {
@@ -169,6 +169,8 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
     const [questionEditorOpen, setQuestionEditorOpen] = useState(false);
     const [questionToDelete, setQuestionToDelete] = useState<Question | null>(null);
     const [bindingQuestion, setBindingQuestion] = useState<Question | null>(null);
+    const [lastBindingQuestion, setLastBindingQuestion] = useState<Question | null>(null);
+    const [adjustmentBriefExpanded, setAdjustmentBriefExpanded] = useState(false);
     const [savingQuestionnaire, setSavingQuestionnaire] = useState(false);
     const addWaveQuestionBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -750,8 +752,12 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
         displayFormalSize * fieldworkConfig.contactCostPerUnit
         + expectedFormalCompletes * fieldworkConfig.incentiveCostPerComplete;
 
+    const identifiedIssues = experiment?.adjustmentPlan?.identifiedIssues ?? [];
+    const plannedActions = experiment?.adjustmentPlan?.plannedActions ?? [];
+    const hasAdjustmentBrief = identifiedIssues.length > 0 || plannedActions.length > 0 || Boolean(experiment?.adjustmentPlan?.rationale);
+
     return (
-        <div className="space-y-6" data-testid="student-stage-refinement">
+        <div className="space-y-4" data-testid="student-stage-refinement">
             {statsError && (
                 <div role="alert" className="flex items-center justify-between gap-3 rounded-surface border border-destructive-border bg-destructive-muted p-4 text-label text-destructive">
                     <span>{statsError}</span>
@@ -762,27 +768,36 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                 </div>
             )}
 
-            {/* Top Closed-Loop Adjustment Brief Banner */}
-            <section className="rounded-surface border border-border bg-card p-5">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <StatusBadge intent="primary">
-                                <Layers className="h-3.5 w-3.5" />
-                                当前执行：{activeWave?.label ?? `第 ${activeWaveNum} 轮 · 调优正式投放`}
-                            </StatusBadge>
-                            {experiment?.adjustmentPlan?.identifiedIssues.map((issue) => (
-                                <StatusBadge key={issue} intent="warning">
-                                    问题：{ADJUSTMENT_ISSUE_LABELS[issue] ?? issue}
-                                </StatusBadge>
-                            ))}
-                        </div>
-                        <p className="text-label text-foreground">
-                            <strong className="font-medium">本轮调优动作：</strong>
-                            {experiment?.adjustmentPlan?.plannedActions.map((a) => ADJUSTMENT_ACTION_LABELS[a] ?? a).join("；") || "结合首轮实测参数优化问卷、样本量与抽样策略"}
-                        </p>
+            {/* Top Closed-Loop Adjustment Brief Banner (compact 1-line disclosure bar) */}
+            <section className="rounded-surface border border-border bg-card px-4 py-2.5" data-testid="student-refinement-brief-bar">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <StatusBadge intent="primary">
+                            <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                            当前执行：{activeWave?.label ?? `第 ${activeWaveNum} 轮 · 调优正式投放`}
+                        </StatusBadge>
+                        {hasAdjustmentBrief ? (
+                            <button
+                                type="button"
+                                aria-expanded={adjustmentBriefExpanded}
+                                aria-controls="stage4-adjustment-brief-details"
+                                data-testid="student-refinement-adjustment-toggle"
+                                onClick={() => setAdjustmentBriefExpanded((prev) => !prev)}
+                                className="inline-flex items-center gap-1.5 rounded-pill border border-border bg-muted px-3 py-1 text-meta font-medium text-foreground outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                                <span>调优单：{identifiedIssues.length} 项问题 · {plannedActions.length} 项动作</span>
+                                <ChevronDown
+                                    className={`h-3.5 w-3.5 text-muted-foreground ${adjustmentBriefExpanded ? "rotate-180" : ""}`}
+                                    aria-hidden="true"
+                                />
+                            </button>
+                        ) : (
+                            <span className="text-meta text-muted-foreground">
+                                结合首轮实测参数优化问卷、样本量与抽样策略
+                            </span>
+                        )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
                         {formalWaves.length >= 2 && (
                             <div className="flex flex-wrap items-center gap-1 rounded-control bg-muted p-1" data-testid="student-refinement-wave-switcher">
                                 {formalWaves.map((fw) => {
@@ -823,6 +838,32 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                         )}
                     </div>
                 </div>
+                {adjustmentBriefExpanded && hasAdjustmentBrief && (
+                    <div
+                        id="stage4-adjustment-brief-details"
+                        data-testid="student-refinement-adjustment-details"
+                        className="mt-2.5 space-y-2 border-t border-border pt-2.5"
+                    >
+                        {identifiedIssues.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                {identifiedIssues.map((issue) => (
+                                    <StatusBadge key={issue} intent="warning">
+                                        问题：{ADJUSTMENT_ISSUE_LABELS[issue] ?? issue}
+                                    </StatusBadge>
+                                ))}
+                            </div>
+                        )}
+                        <p className="max-w-3xl text-label text-foreground">
+                            <strong className="font-medium">本轮调优动作：</strong>
+                            {plannedActions.map((a) => ADJUSTMENT_ACTION_LABELS[a] ?? a).join("；") || "结合首轮实测参数优化问卷、样本量与抽样策略"}
+                        </p>
+                        {experiment?.adjustmentPlan?.rationale && (
+                            <p className="max-w-3xl text-meta leading-relaxed text-muted-foreground">
+                                调优依据：{experiment.adjustmentPlan.rationale}
+                            </p>
+                        )}
+                    </div>
+                )}
             </section>
 
             {/* Live Wave 1 -> Active Wave Delta Scorecard when dispatched */}
@@ -835,20 +876,20 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                 <div
                     role="status"
                     data-testid="student-refinement-wave3-onboarding"
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-surface bg-muted px-4 py-3 text-label text-foreground"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-surface bg-muted px-3.5 py-2 text-meta text-foreground"
                 >
-                    <span>
-                        已进入<strong className="font-medium">第 {activeWave.waveNumber} 轮进阶微调工作台</strong>：已继承上一轮问卷与样本量基线。请按需调整问卷（步骤 1）或样本量（步骤 2），随后在步骤 3 重新执行抽样与问卷投放。
+                    <span className="min-w-0 flex-1">
+                        已进入<strong className="font-medium">第 {activeWave.waveNumber} 轮进阶微调</strong>（继承上一轮基线），按需调整问卷或样本量后重新抽样投放。
                     </span>
                     {formalWaves.length >= 2 && (
                         <Button
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="bg-card text-meta"
+                            className="h-7 shrink-0 bg-card px-2.5 text-meta"
                             onClick={() => setViewingWaveNum(formalWaves[formalWaves.length - 2]!.waveNumber)}
                         >
-                            对照查看 Wave {formalWaves[formalWaves.length - 2]!.waveNumber} 历史结果
+                            对照 Wave {formalWaves[formalWaves.length - 2]!.waveNumber} 结果
                         </Button>
                     )}
                 </div>
@@ -883,7 +924,7 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                 </Card>
             ) : (
             /* Three Studio Sub-Tabs */
-            <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as RefinementTab)} className="space-y-5">
+            <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as RefinementTab)} className="space-y-4">
                 <TabsList className="grid h-auto w-full grid-cols-3 gap-1 rounded-control bg-muted p-1">
                     <TabsTrigger value="questionnaire" className="gap-2 py-2.5 text-label" data-testid="student-refinement-tab-questionnaire">
                         <FileEdit className="h-4 w-4" />
@@ -1000,7 +1041,15 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                                     </div>
                                     <div className="flex shrink-0 items-center gap-1">
                                         {dictionary && (
-                                            <Button variant="ghost" size="sm" onClick={() => setBindingQuestion(q)}>
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                data-testid={`student-refinement-bind-${q.id}`}
+                                                onClick={() => {
+                                                    setLastBindingQuestion(q);
+                                                    setBindingQuestion(q);
+                                                }}
+                                            >
                                                 {q.variableBinding ? "改绑" : "关联变量"}
                                             </Button>
                                         )}
@@ -1115,8 +1164,8 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                                     当前表单初始沿用了首轮试投参数（n={wave1?.samplePlan?.finalSampleSize}）。建议点击右上角「一键代入首轮实测无回答率」并收紧正式轮目标误差限，随后点击底部「保存正式轮样本量并去抽样」。
                                 </p>
                             )}
-                            <div className="grid grid-cols-3 gap-4">
-                                <div className="space-y-2">
+                            <div className="grid grid-cols-3 items-end gap-4">
+                                <div className="min-w-0 space-y-2">
                                     <Label className="text-foreground">正式轮置信水平</Label>
                                     <Select
                                         value={confidenceLevel}
@@ -1125,7 +1174,7 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                                             setCustomFinalSizeInput(null);
                                         }}
                                     >
-                                        <SelectTrigger aria-label="选择正式轮置信水平" className="bg-card">
+                                        <SelectTrigger aria-label="选择正式轮置信水平" className="w-full min-w-0 bg-card [&>span]:truncate">
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -1181,8 +1230,8 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                             </div>
 
                             {estimationType === "mean" && (
-                                <div className="grid grid-cols-2 gap-4 rounded-surface bg-muted p-4">
-                                    <div className="space-y-2">
+                                <div className="grid grid-cols-2 items-end gap-4 rounded-surface bg-muted p-4">
+                                    <div className="min-w-0 space-y-2">
                                         <Label className="text-foreground">正式轮方差参数依据</Label>
                                         <Select
                                             value={varianceSource}
@@ -1191,7 +1240,7 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                                                 setCustomFinalSizeInput(null);
                                             }}
                                         >
-                                            <SelectTrigger aria-label="选择正式轮方差参数依据" className="bg-card">
+                                            <SelectTrigger aria-label="选择正式轮方差参数依据" className="w-full min-w-0 bg-card [&>span]:truncate">
                                                 <SelectValue />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -1726,23 +1775,27 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                 }}
             />
 
-            {bindingQuestion && dictionary && taskId && (
-                <VariableBindingDialog
-                    open
-                    onOpenChange={(open) => { if (!open) setBindingQuestion(null); }}
-                    question={bindingQuestion}
-                    dictionary={dictionary}
-                    taskId={taskId}
-                    otherBoundFields={new Map(
-                        qList.flatMap((item, idx) =>
-                            item.id === bindingQuestion.id
-                                ? []
-                                : resolveQuestionBoundFields(item).map((f) => [f, idx + 1] as const),
-                        ),
-                    )}
-                    onConfirm={(updated) => setQList((prev) => prev.map((item) => (item.id === updated.id ? updated : item)))}
-                />
-            )}
+            {(() => {
+                const activeBindingQuestion = bindingQuestion ?? lastBindingQuestion ?? qList[0] ?? null;
+                if (!activeBindingQuestion || !dictionary || !taskId) return null;
+                return (
+                    <VariableBindingDialog
+                        open={bindingQuestion !== null}
+                        onOpenChange={(open) => { if (!open) setBindingQuestion(null); }}
+                        question={activeBindingQuestion}
+                        dictionary={dictionary}
+                        taskId={taskId}
+                        otherBoundFields={new Map(
+                            qList.flatMap((item, idx) =>
+                                item.id === activeBindingQuestion.id
+                                    ? []
+                                    : resolveQuestionBoundFields(item).map((f) => [f, idx + 1] as const),
+                            ),
+                        )}
+                        onConfirm={(updated) => setQList((prev) => prev.map((item) => (item.id === updated.id ? updated : item)))}
+                    />
+                );
+            })()}
 
             <AlertDialog
                 open={questionToDelete !== null}

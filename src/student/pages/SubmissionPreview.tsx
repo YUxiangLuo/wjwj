@@ -2,7 +2,7 @@ import { StudentStatusPage } from "../components/StudentStatusPage";
 import { requireApiData, useAsyncLoad } from "@/hooks/useAsyncLoad";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, Link, Navigate } from "react-router-dom";
-import { ArrowLeft, Send, Loader2, AlertCircle, Maximize2 } from "lucide-react";
+import { Send, Loader2, AlertCircle, Maximize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -203,27 +203,23 @@ export function SubmissionPreview() {
 
     return (
         <div className="mx-auto max-w-4xl space-y-5" data-testid="student-submission-preview">
-            <div>
-                <Button asChild variant="ghost" size="sm" className="-ml-2.5 h-8 gap-1.5 px-2.5">
-                    <Link to={`/task/${task.id}/experiment`}>
-                        <ArrowLeft className="h-4 w-4" />
-                        返回修改
-                    </Link>
-                </Button>
-
-                <PageHeader border={false} className="mt-1.5">
-                    <div className="min-w-0">
-                        <h1 className="text-page-title font-medium text-foreground">提交前预览</h1>
-                        <p className="mt-1 text-label text-muted-foreground">
-                            实验课题：<span className="font-medium text-foreground">{task.name}</span>
-                        </p>
-                    </div>
+            <PageHeader border={false}>
+                <div className="min-w-0">
+                    <h1 className="text-page-title font-medium text-foreground">提交前预览</h1>
+                    <p className="mt-1 text-label text-muted-foreground">
+                        实验课题：<span className="font-medium text-foreground">{task.name}</span>
+                    </p>
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <Button asChild variant="outline" size="sm" data-testid="student-preview-return-edit">
+                        <Link to={`/task/${task.id}/experiment`}>返回修改</Link>
+                    </Button>
                     <Button variant="secondary" size="sm" onClick={() => setShowFullPreview(true)}>
                         <Maximize2 className="h-4 w-4" />
                         全屏预览
                     </Button>
-                </PageHeader>
-            </div>
+                </div>
+            </PageHeader>
 
             <section
                 data-testid="student-preview-submit-panel"
@@ -309,7 +305,7 @@ export function SubmissionPreview() {
                                     <div className="space-y-1 text-label text-foreground">
                                         <p>已完成波次数：共 {experiment.waves!.length} 轮（含首轮试投及正式调优投放）</p>
                                         {experiment.adjustmentPlan && (
-                                            <p className="text-muted-foreground">
+                                            <p className="max-w-3xl text-muted-foreground">
                                                 调优依据摘要：{experiment.adjustmentPlan.rationale}
                                             </p>
                                         )}
@@ -371,7 +367,7 @@ export function SubmissionPreview() {
                                     <div className="rounded-surface bg-muted p-5">
                                         <RichTextContent
                                             html={reportContent}
-                                            className="text-label leading-relaxed text-foreground"
+                                            className="max-w-3xl text-label leading-relaxed text-foreground"
                                         />
                                     </div>
                                 ) : (
@@ -403,7 +399,7 @@ export function SubmissionPreview() {
                                     <h3 className="mb-2 text-section-title font-medium text-foreground">{questionnaire.title || "未命名问卷"}</h3>
                                     <RichTextContent
                                         html={questionnaire.welcomeText ?? ""}
-                                        className="text-label text-muted-foreground"
+                                        className="max-w-3xl text-label text-muted-foreground"
                                     />
                                 </div>
 
@@ -420,7 +416,7 @@ export function SubmissionPreview() {
                                 <div className="mt-4 border-t border-border pt-4">
                                     <RichTextContent
                                         html={questionnaire.endingText ?? ""}
-                                        className="text-label text-muted-foreground"
+                                        className="max-w-3xl text-label text-muted-foreground"
                                     />
                                 </div>
                             </div>

@@ -431,7 +431,13 @@ export function TaskHall() {
                     <KpiStatCard
                         label="可执行调研课题"
                         value={hallMetrics.actionable}
-                        hint={hallMetrics.ongoing > 0 ? `其中 ${hallMetrics.ongoing} 项正在推进` : "点击课题卡片立项启动"}
+                        hint={
+                            hallMetrics.actionable === 0
+                                ? "当前暂无可启动或进行中的调研课题"
+                                : hallMetrics.ongoing > 0
+                                    ? `其中 ${hallMetrics.ongoing} 项正在推进`
+                                    : "点击课题卡片立项启动"
+                        }
                         icon={BriefcaseBusiness}
                         intent="neutral"
                     />

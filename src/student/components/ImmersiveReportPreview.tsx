@@ -280,7 +280,7 @@ function OverviewSection({
             </div>
 
             <div className="rounded-surface border border-border bg-card p-5">
-                <h3 className="text-label font-semibold text-foreground mb-4">样本量规划摘要</h3>
+                <h2 className="text-label font-semibold text-foreground mb-4">样本量规划摘要</h2>
                 {!samplePlan ? (
                     <div className="text-label text-muted-foreground">暂无样本量规划数据</div>
                 ) : (
@@ -296,7 +296,7 @@ function OverviewSection({
             </div>
 
             <div className="rounded-surface border border-border bg-card p-5">
-                <h3 className="text-label font-semibold text-foreground mb-4">抽样方法完成情况</h3>
+                <h2 className="text-label font-semibold text-foreground mb-4">抽样方法完成情况</h2>
                 <div className="space-y-3">
                     {methods.map((m) => (
                         <div key={m.label} className="flex items-center justify-between">

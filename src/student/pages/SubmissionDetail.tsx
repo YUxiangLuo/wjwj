@@ -1,7 +1,7 @@
 import { StudentStatusPage } from "../components/StudentStatusPage";
 import { requireApiData, useAsyncLoad } from "@/hooks/useAsyncLoad";
 import { useEffect, useState } from "react";
-import { AlertCircle, ArrowLeft, Calendar, CheckCircle2, Clock, User } from "lucide-react";
+import { AlertCircle, Calendar, CheckCircle2, Clock, User } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { StatusBadge, type StatusBadgeIntent } from "@/components/StatusBadge";
 import { RichTextContent } from "@/components/RichTextContent";
@@ -55,12 +55,6 @@ export function SubmissionDetailPage() {
 
     return (
         <div className="mx-auto max-w-4xl space-y-5" data-testid="student-submission-detail" data-submission-status={detail.status}>
-            <div className="flex items-center justify-between gap-4">
-                <Button asChild variant="ghost" size="sm" className="-ml-2.5 h-8 gap-1.5 px-2.5">
-                    <Link to={`/task/${detail.taskId}`}><ArrowLeft className="h-4 w-4" />返回任务</Link>
-                </Button>
-            </div>
-
             <div className="rounded-surface border border-border bg-card p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                     <h1 className="text-page-title font-medium text-foreground">{detail.topicName}</h1>
@@ -132,7 +126,7 @@ export function SubmissionDetailPage() {
                             <Link to={`/task/${detail.taskId}/experiment`}>继续修改</Link>
                         </Button>
                     </div>
-                    <p className="mt-3 whitespace-pre-line rounded-control bg-destructive-muted px-4 py-3 text-label leading-relaxed text-destructive">
+                    <p className="mt-3 max-w-3xl whitespace-pre-line rounded-control bg-destructive-muted px-4 py-3 text-label leading-relaxed text-destructive">
                         {detail.rejectReason}
                     </p>
                 </section>
@@ -144,7 +138,7 @@ export function SubmissionDetailPage() {
                     className="rounded-surface border border-border bg-card p-5"
                 >
                     <h2 className="mb-2 text-subheading font-medium text-foreground">教师评语</h2>
-                    <p className="whitespace-pre-line rounded-surface bg-muted p-4 text-label leading-relaxed text-foreground">
+                    <p className="max-w-3xl whitespace-pre-line rounded-surface bg-muted p-4 text-label leading-relaxed text-foreground">
                         {detail.teacherComment}
                     </p>
                 </section>
@@ -182,7 +176,7 @@ export function SubmissionDetailPage() {
                     </TabsList>
                     <TabsContent value="report" className="mt-5 space-y-6">
                         <div className="rounded-surface bg-muted p-5">
-                            <RichTextContent html={detail.snapshot.reportContent} className="text-label leading-relaxed text-foreground" emptyFallback="暂无报告内容" />
+                            <RichTextContent html={detail.snapshot.reportContent} className="max-w-3xl text-label leading-relaxed text-foreground" emptyFallback="暂无报告内容" />
                         </div>
                         {detail.snapshot.targetMetrics && <div><TargetMetricsPanel target={detail.snapshot.targetMetrics} /></div>}
                         <AnalysisAppendices records={detail.snapshot.analysisAppendices ?? []} />

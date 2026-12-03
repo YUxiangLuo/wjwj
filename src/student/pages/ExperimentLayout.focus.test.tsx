@@ -89,6 +89,14 @@ test("canceling stage reopen after inspect-dialog handoff restores focus to the 
     stage1Btn.focus();
     fireEvent.click(stage1Btn);
 
+    // UX-06: Inspect dialog scroll container is keyboard-focusable with accessible name & focus ring
+    const inspectScroll = await view.findByTestId("student-stage-inspect-scroll");
+    expect(inspectScroll.getAttribute("tabindex")).toBe("0");
+    expect(inspectScroll.getAttribute("aria-label")).toContain("商业问卷设计");
+    expect(inspectScroll.className).toContain("focus-visible:ring-2");
+    inspectScroll.focus();
+    expect(document.activeElement === inspectScroll).toBe(true);
+
     const reopenTrigger = await view.findByRole("button", { name: "重新编辑此阶段" });
     reopenTrigger.focus();
     fireEvent.click(reopenTrigger);

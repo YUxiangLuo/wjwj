@@ -106,6 +106,23 @@ describe("UnivariateWorkspace unbound variable notice & actionable weighted reco
         expect(view.container.querySelectorAll('[data-slot="button"][data-variant="default"]').length).toBe(0);
         expect(view.container.querySelectorAll('[data-slot="button"].w-full').length).toBe(0);
 
+        // UX-14: every SelectTrigger is w-full min-w-0 inside a min-w-0 grid wrapper so long labels never overlap adjacent controls
+        const triggers = view.container.querySelectorAll('[data-slot="select-trigger"]');
+        expect(triggers.length).toBeGreaterThanOrEqual(5);
+        for (const trigger of triggers) {
+            expect(trigger.className).toContain("w-full");
+            expect(trigger.className).toContain("min-w-0");
+            expect(trigger.parentElement?.className).toContain("min-w-0");
+        }
+
+        // UX-15: disclaimer reflects unified V-06 NFKC canonicalization without stale contradiction
+        const contractNotice = view.getByTestId("student-univariate-category-contract").textContent ?? "";
+        expect(contractNotice).toContain("统一的分类规范化口径");
+        expect(contractNotice).toContain("Unicode NFKC");
+        expect(contractNotice).not.toContain("数字 1 与文本“1”不同");
+        expect(contractNotice).toContain("有效分母排除声明的缺失编码");
+        expect(contractNotice).toContain("未绑定题目");
+
         fireEvent.change(view.container.querySelector("#analysis-question-input")!, {
             target: { value: "检验分层加权空层报错恢复交互" },
         });

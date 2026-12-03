@@ -326,7 +326,7 @@ export function SamplingMethodParamsPanel({
                         data-testid={`student-analysis-sampling-params-${key}`}
                     >
                         <div className="mb-3 flex items-center justify-between gap-2">
-                            <h4 className="text-label font-medium text-foreground">{meta.label}</h4>
+                            <h3 className="text-label font-medium text-foreground">{meta.label}</h3>
                             <div className="flex items-center gap-2">
                                 <span className={`rounded-control border px-2 py-0.5 text-meta font-medium ${policy.methods[key] === "required" ? "border-primary-border bg-primary-muted text-primary" : "border-border bg-muted text-muted-foreground"}`}>
                                     {policy.methods[key] === "required" ? "必做" : "选做"}

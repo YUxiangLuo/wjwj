@@ -140,6 +140,10 @@ test("submission previews distinguish selected, unselected, and disabled samplin
     await waitFor(() => expect(view.getByTestId("student-preview-sampling-pps").textContent).toContain("未选择"));
     expect(view.getByTestId("student-preview-sampling-simple").textContent).toContain("已完成");
     expect(view.getByTestId("student-preview-submit-panel").compareDocumentPosition(view.getByTestId("student-preview-tabs")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // UX-25: "返回修改" stays cleanly inside PageHeader without stacked top-left arrow above h1
+    const returnEditLink = view.getByTestId("student-preview-return-edit");
+    expect(returnEditLink.getAttribute("href")).toBe("/task/12/experiment");
+    expect(view.getByRole("heading", { level: 1 }).compareDocumentPosition(returnEditLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Disabled methods are not rendered as selectable rows.
     expect(view.queryByTestId("student-preview-sampling-stratified")).toBeNull();
 });

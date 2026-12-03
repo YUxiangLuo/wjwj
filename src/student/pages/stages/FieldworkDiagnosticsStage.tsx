@@ -279,6 +279,17 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
 
     const trimmedRationaleLen = rationale.trim().length;
     const meanUnitSuffix = unitLabel && !isPct ? ` ${unitLabel}` : "";
+    const compactFooterBlocker = !planValidationError
+        ? null
+        : identifiedIssues.length === 0
+            ? "至少勾选 1 项诊断问题"
+            : plannedActions.length === 0
+                ? "至少勾选 1 项调优动作"
+                : trimmedRationaleLen < 15
+                    ? `调优说明还差 ${15 - trimmedRationaleLen} 字（≥15 字）`
+                    : trimmedRationaleLen > 2000
+                        ? "调优说明已超 2000 字上限"
+                        : planValidationError;
 
     return (
         <div className="space-y-6" data-testid="student-stage-diagnostics">
@@ -728,14 +739,18 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
             </Card>
 
             <StageActions>
-                <Button variant="outline" onClick={onPrev} disabled={completing} data-testid="student-diagnostics-prev">
+                <Button variant="outline" onClick={onPrev} disabled={completing} data-testid="student-diagnostics-prev" className="shrink-0">
                     <ChevronLeft className="mr-1 h-4 w-4" />
                     查看首轮试投
                 </Button>
-                <div className="flex flex-wrap items-center justify-end gap-3">
-                    {planValidationError && (
-                        <span className="text-meta text-muted-foreground" data-testid="student-diagnostics-blocker-hint">
-                            待完成：{planValidationError}（可点击“智能提取首轮诊断要点”辅助起草）
+                <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
+                    {compactFooterBlocker && (
+                        <span
+                            title={planValidationError ?? undefined}
+                            className="min-w-0 truncate text-meta text-muted-foreground"
+                            data-testid="student-diagnostics-blocker-hint"
+                        >
+                            待完成：{compactFooterBlocker}
                         </span>
                     )}
                     <Button
@@ -744,6 +759,7 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
                         onClick={() => void handleComplete()}
                         disabled={!canComplete || completing || refreshRequired}
                         data-testid="student-diagnostics-complete"
+                        className="shrink-0"
                     >
                         {completing ? (
                             <><Loader2 className="h-4 w-4 animate-spin" />正在立项二轮投放…</>
