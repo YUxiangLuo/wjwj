@@ -143,7 +143,7 @@ try {
                 ? XLSX.utils.sheet_to_json<Row>(XLSX.read(bytes, { type: "string", raw: true }).Sheets.Sheet1!)[0]![target.field]
                 : profile.rows[0]![target.field];
             primary.missing.push(observedValue);
-            primary.categories = primary.categories.filter((c: any) => c.value !== observedValue);
+            primary.categories = primary.categories.filter((c: any) => key(c.value) !== key(observedValue));
             const missingError = await denied(teacher, `/api/teacher/topics/${id}/variables`, "PUT", { source: dictionary.source, observedRevision: dictionary.revision, dictionary: conflicting });
             assert.match(missingError.message, /研究目标变量.*缺失/);
             same((await api(teacher, `/api/teacher/topics/${id}/variables`)).revision, dictionary.revision);
@@ -258,15 +258,20 @@ try {
                     near(metrics.target.methods[method].estimate / profile.scale, estimate, `${label}/${n}/${method} estimate`);
                     near(metrics.target.methods[method].standardError / profile.scale, se, `${label}/${n}/${method} SE`);
                     near(metrics.target.methods[method].marginOfError / profile.scale, se * 1.96, `${label}/${n}/${method} halfwidth`);
-                    // Dictionary analyses use raw typed categories, intentionally not the main chart's NFKC groups.
+                    // Dictionary analyses share unified NFKC categorical canonicalization with main analysis (V-06 / O-STAT-01).
                     const saved = await api(student, `${prefix}/analyses`, "POST", { requestId: crypto.randomUUID(), observedVersion: exp.version, config: { question: "核对该抽样设计下的加权测量值", field: " 测量值 ", method, weighted: true, datasetMode: "full_invited" } });
                     const numericExpected = indices.reduce((sum, i, j) => sum + rawY[i]! / profile.scale * w[j]!, 0) / w.reduce((sum, value) => sum + value, 0);
                     near(saved.result.mean / profile.scale, numericExpected, `${label}/${method} saved weighted mean`); references.push(saved.id);
-                    const categorical = await api(student, `${prefix}/analyses`, "POST", { requestId: crypto.randomUUID(), observedVersion: exp.version, config: { question: "核对原始编码类别的加权比例", field: "类别", method, weighted: true, datasetMode: "full_invited" } });
+                    const categorical = await api(student, `${prefix}/analyses`, "POST", { requestId: crypto.randomUUID(), observedVersion: exp.version, config: { question: "核对规范化编码类别的加权比例", field: "类别", method, weighted: true, datasetMode: "full_invited" } });
                     for (const category of categorical.result.categories) {
-                        const positions = indices.flatMap((i, j) => profile.rows[i]!["类别"] === category.value ? [j] : []);
+                        const positions = indices.flatMap((i, j) => key(profile.rows[i]!["类别"]) === key(category.value) ? [j] : []);
                         same(category.count, positions.length);
-                        near(category.proportion, positions.reduce((sum, j) => sum + w[j]!, 0) / w.reduce((sum, value) => sum + value, 0), "typed weighted category");
+                        near(category.proportion, positions.reduce((sum, j) => sum + w[j]!, 0) / w.reduce((sum, value) => sum + value, 0), "canonical weighted category");
+                    }
+                    if (profile.kind === "proportion") {
+                        const targetCategory = categorical.result.categories.find((c: any) => key(c.value) === profile.target);
+                        assert.ok(targetCategory, `${label} target category present in dictionary analysis`);
+                        near(targetCategory.proportion, metrics.target.methods[method].estimate, `${label}/${n}/${method} main-vs-dictionary proportion parity`);
                     }
                     references.push(categorical.id);
                 }
