@@ -301,9 +301,11 @@ test("extending a task requires a date and cancelling resets the selection", asy
     expect(view.getByTestId("teacher-task-extend-deadline")).toBeTruthy();
     expect((view.getByTestId("teacher-task-extend-submit") as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(view.getByTestId("teacher-task-extend-deadline"));
-    fireEvent.change(view.getByLabelText("时（24 小时）"), { target: { value: "15" } });
-    expect((view.getByTestId("teacher-task-extend-submit") as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.keyDown(view.getByLabelText("时（24 小时）"), { key: "Escape" });
+    fireEvent.click(await view.findByRole("combobox", { name: "时（24 小时）" }));
+    fireEvent.click(within(await view.findByRole("listbox")).getByRole("option", { name: "15" }));
+    await waitFor(() => expect((view.getByTestId("teacher-task-extend-submit") as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(view.getByRole("button", { name: "确定" }));
+    await waitFor(() => expect(view.queryByRole("dialog", { name: "日期与时间选择器" })).toBeNull());
     fireEvent.click(view.getByRole("button", { name: "取消" }));
     fireEvent.click(view.getByTestId("teacher-task-extend-open-1"));
     expect((view.getByTestId("teacher-task-extend-submit") as HTMLButtonElement).disabled).toBe(true);

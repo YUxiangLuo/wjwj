@@ -98,7 +98,7 @@ describe("style guard", () => {
         expect(themeCss).toContain("cursor: not-allowed;");
         expect(themeCss).toContain("@custom-variant hover");
         expect(themeCss).toContain('&:hover:not(:disabled):not([aria-disabled="true"]):not([data-disabled])');
-        expect(richTextEditor).toContain('disabled && "cursor-not-allowed bg-muted text-muted-foreground"');
+        expect(richTextEditor).toContain('disabled && "cursor-not-allowed bg-transparent text-muted-foreground opacity-40 hover:bg-transparent hover:text-muted-foreground"');
         expect(richTextEditor).not.toContain('disabled && "opacity-40 pointer-events-none"');
     });
 
