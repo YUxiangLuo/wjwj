@@ -52,13 +52,43 @@ export function SubmissionDetailPage() {
         ["实验过程", detail.scoreProcess, detail.weights.process],
         ["实验报告", detail.scoreReport, detail.weights.report],
     ] as const;
+    const totalScoreTier =
+        detail.totalScore === null
+            ? "none"
+            : detail.totalScore >= 85
+                ? "high"
+                : detail.totalScore >= 60
+                    ? "pass"
+                    : "fail";
+    const totalScoreStyles = {
+        high: {
+            container: "border-success-border bg-success-muted",
+            label: "text-success",
+            value: "text-success",
+        },
+        pass: {
+            container: "border-primary-border bg-primary-muted",
+            label: "text-primary",
+            value: "text-primary",
+        },
+        fail: {
+            container: "border-destructive-border bg-destructive-muted",
+            label: "text-destructive",
+            value: "text-destructive",
+        },
+        none: {
+            container: "border-outline-variant bg-surface-container-low",
+            label: "text-muted-foreground",
+            value: "text-foreground",
+        },
+    }[totalScoreTier];
 
     return (
         <div className="mx-auto max-w-4xl space-y-5" data-testid="student-submission-detail" data-submission-status={detail.status}>
-            <div className="rounded-surface border border-border bg-card p-5">
+            <div className="rounded-surface border border-outline-variant bg-surface-container-lowest p-5 shadow-surface">
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                    <h1 className="text-page-title font-medium text-foreground">{detail.topicName}</h1>
-                    <StatusBadge intent={status.intent}>
+                    <h1 className="text-page-title font-semibold text-foreground">{detail.topicName}</h1>
+                    <StatusBadge intent={status.intent} dot>
                         {detail.status === "graded" ? (
                             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                         ) : detail.status === "rejected" ? (
@@ -69,7 +99,7 @@ export function SubmissionDetailPage() {
                         {status.label}
                     </StatusBadge>
                 </div>
-                <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 rounded-control bg-muted px-3.5 py-2 text-meta tabular-nums text-muted-foreground">
+                <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 rounded-control bg-surface-container-low px-3.5 py-2 text-meta tabular-nums text-muted-foreground">
                     <span className="flex items-center gap-1.5">
                         <Calendar className="h-3.5 w-3.5" aria-hidden="true" />提交：{formatDateTimeDisplay(detail.submittedAt, "-")}
                     </span>
@@ -90,20 +120,24 @@ export function SubmissionDetailPage() {
                 <section
                     data-testid="student-submission-scores"
                     aria-labelledby="submission-score-heading"
-                    className="rounded-surface border border-border bg-card p-5"
+                    className="rounded-surface border border-outline-variant bg-surface-container-lowest p-5 shadow-surface"
                 >
-                    <h2 id="submission-score-heading" className="mb-3.5 text-subheading font-medium text-foreground">批改成绩</h2>
+                    <h2 id="submission-score-heading" className="mb-3.5 text-subheading font-semibold text-foreground">批改成绩</h2>
                     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))] gap-3">
                         {scores.map(([label, value, weight]) => (
-                            <div key={label} className="rounded-surface bg-muted p-4">
+                            <div key={label} className="rounded-surface border border-outline-variant bg-surface-container-low p-4">
                                 <p className="text-meta text-muted-foreground">{label}</p>
-                                <p className="mt-1 text-page-title font-medium tabular-nums text-foreground">{value ?? "—"}</p>
+                                <p className="mt-1 text-page-title font-semibold tabular-nums text-foreground">{value ?? "—"}</p>
                                 <p className="mt-1 text-meta tabular-nums text-muted-foreground">权重 {weight}%</p>
                             </div>
                         ))}
-                        <div className="rounded-surface bg-muted p-4">
-                            <p className="text-meta font-medium text-muted-foreground">总分</p>
-                            <p className="mt-1 text-display font-medium tabular-nums text-primary">{detail.totalScore ?? "—"}</p>
+                        <div
+                            data-testid="student-submission-total-score"
+                            data-score-tier={totalScoreTier}
+                            className={`rounded-surface border p-4 ${totalScoreStyles.container}`}
+                        >
+                            <p className={`text-meta font-semibold ${totalScoreStyles.label}`}>总分</p>
+                            <p className={`mt-1 text-display font-semibold tabular-nums ${totalScoreStyles.value}`}>{detail.totalScore ?? "—"}</p>
                         </div>
                     </div>
                 </section>
@@ -112,21 +146,21 @@ export function SubmissionDetailPage() {
             {detail.rejectReason && (
                 <section
                     data-testid="student-submission-rejection"
-                    className="rounded-surface border border-destructive-border bg-card p-5"
+                    className="rounded-surface border border-destructive-border bg-destructive-muted p-5 shadow-surface"
                 >
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-2">
-                            <StatusBadge intent="destructive">
+                            <StatusBadge intent="destructive" dot>
                                 <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
                                 已驳回
                             </StatusBadge>
-                            <h2 className="text-subheading font-medium text-foreground">需要修改后重新提交</h2>
+                            <h2 className="text-subheading font-semibold text-foreground">需要修改后重新提交</h2>
                         </div>
                         <Button asChild variant="default" size="sm">
                             <Link to={`/task/${detail.taskId}/experiment`}>继续修改</Link>
                         </Button>
                     </div>
-                    <p className="mt-3 max-w-3xl whitespace-pre-line rounded-control bg-destructive-muted px-4 py-3 text-label leading-relaxed text-destructive">
+                    <p className="mt-3 max-w-3xl whitespace-pre-line rounded-control border border-destructive-border bg-surface-container-lowest px-4 py-3 text-label leading-relaxed text-destructive">
                         {detail.rejectReason}
                     </p>
                 </section>
@@ -135,10 +169,10 @@ export function SubmissionDetailPage() {
             {detail.teacherComment && (
                 <section
                     data-testid="student-submission-feedback"
-                    className="rounded-surface border border-border bg-card p-5"
+                    className="rounded-surface border border-outline-variant bg-surface-container-lowest p-5"
                 >
-                    <h2 className="mb-2 text-subheading font-medium text-foreground">教师评语</h2>
-                    <p className="max-w-3xl whitespace-pre-line rounded-surface bg-muted p-4 text-label leading-relaxed text-foreground">
+                    <h2 className="mb-2 text-subheading font-semibold text-foreground">教师评语</h2>
+                    <p className="max-w-3xl whitespace-pre-line rounded-surface border border-auxiliary-border border-l-[3px] border-l-auxiliary bg-auxiliary-muted p-4 text-label leading-relaxed text-foreground">
                         {detail.teacherComment}
                     </p>
                 </section>
@@ -147,21 +181,21 @@ export function SubmissionDetailPage() {
             {!detail.teacherComment && !detail.rejectReason && detail.status === "submitted" && (
                 <section
                     data-testid="student-submission-pending"
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-surface border border-border bg-card px-5 py-4"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-surface border border-warning-border bg-warning-muted px-5 py-4 shadow-surface"
                 >
                     <div className="space-y-1">
                         <div className="flex items-center gap-2">
-                            <h2 className="text-subheading font-medium text-foreground">已提交，等待教师批改</h2>
-                            <StatusBadge intent="warning">待批改</StatusBadge>
+                            <h2 className="text-subheading font-semibold text-foreground">已提交，等待教师批改</h2>
+                            <StatusBadge intent="warning" dot>待批改</StatusBadge>
                         </div>
                         <p className="text-label text-muted-foreground">批改后显示成绩和评语。</p>
                     </div>
                 </section>
             )}
 
-            <section data-testid="student-submission-content" className="rounded-surface border border-border bg-card p-5">
+            <section data-testid="student-submission-content" className="rounded-surface border border-outline-variant bg-surface-container-lowest p-5">
                 <div>
-                    <h2 className="text-subheading font-medium text-foreground">提交内容快照</h2>
+                    <h2 className="text-subheading font-semibold text-foreground">提交内容快照</h2>
                     <p className="mt-1 text-meta text-muted-foreground">以下为提交时的冻结版本，不受模板后续修改影响。</p>
                 </div>
                 <Tabs defaultValue="report" className="mt-4">
@@ -175,7 +209,7 @@ export function SubmissionDetailPage() {
                         <TabsTrigger value="sampling">正式轮抽样结果</TabsTrigger>
                     </TabsList>
                     <TabsContent value="report" className="mt-5 space-y-6">
-                        <div className="rounded-surface bg-muted p-5">
+                        <div className="rounded-surface border border-outline-variant bg-surface-container-low p-5">
                             <RichTextContent html={detail.snapshot.reportContent} className="max-w-3xl text-label leading-relaxed text-foreground" emptyFallback="暂无报告内容" />
                         </div>
                         {detail.snapshot.targetMetrics && <div><TargetMetricsPanel target={detail.snapshot.targetMetrics} /></div>}

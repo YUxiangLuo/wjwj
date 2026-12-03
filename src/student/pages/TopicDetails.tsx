@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { StatusBadge, type StatusBadgeIntent } from "@/components/StatusBadge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { RichTextContent } from "@/components/RichTextContent";
@@ -161,41 +162,45 @@ export function TopicDetails() {
     return (
         <div className="space-y-4 pb-4" data-testid="student-task-detail">
             <div>
-                <div className="flex items-start justify-between gap-5 rounded-surface border border-border bg-card px-5 py-4">
-                    <div className="min-w-0 flex-1 space-y-2">
-                        <div className="flex flex-wrap items-center gap-2.5">
-                            <h1 className="break-words text-page-title font-medium text-foreground">{task.name}</h1>
-                            <StatusBadge intent={effectiveStatus.intent}>{effectiveStatus.label}</StatusBadge>
-                            {task.activeWaveNumber && task.activeWaveNumber >= 1 && (task.status === "in_progress" || task.status === "rejected") && (
-                                <StatusBadge intent="neutral">当前第 {task.activeWaveNumber} 轮投放</StatusBadge>
+                <Card variant="elevated" className="gap-0 py-0" data-testid="student-task-hero-card">
+                    <CardContent className="flex items-start justify-between gap-5 px-5 py-4">
+                        <div className="min-w-0 flex-1 space-y-2">
+                            <div className="flex flex-wrap items-center gap-2.5">
+                                <h1 className="break-words text-page-title font-semibold text-foreground">{task.name}</h1>
+                                <StatusBadge intent={effectiveStatus.intent} dot={effectiveStatus.intent !== "neutral"}>{effectiveStatus.label}</StatusBadge>
+                                {task.activeWaveNumber && task.activeWaveNumber >= 1 && (task.status === "in_progress" || task.status === "rejected") && (
+                                    <StatusBadge intent={task.activeWaveNumber >= 2 ? "auxiliary" : "info"} dot>
+                                        当前第 {task.activeWaveNumber} 轮投放
+                                    </StatusBadge>
+                                )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta tabular-nums text-muted-foreground">
+                                <span className="flex items-center gap-1">
+                                    <Clock className="h-3.5 w-3.5" aria-hidden="true" /> {notOpenYet ? "开放于" : "发布于"} {formatDateTime(task.publishedAt)}（UTC+8）
+                                </span>
+                                <span>{task.deadline ? `截止于 ${formatDateTime(task.deadline)}（UTC+8）` : "未设置截止时间"}</span>
+                                <span>{notOpenYet ? getOpeningLabel(task.publishedAt) : getDeadlineLabel(task.deadline)}</span>
+                            </div>
+                        </div>
+                        <div className="shrink-0 space-y-1.5 text-right" data-testid="student-task-action">
+                            {task.status === "graded" && task.score !== undefined && (
+                                <p className="text-label font-semibold tabular-nums text-success">实验成绩：{task.score}</p>
+                            )}
+                            {action.link && !action.disabled ? (
+                                <Button asChild variant={task.status === "submitted" || task.status === "graded" ? "secondary" : "default"}>
+                                    <Link to={action.link}>
+                                        {action.text}
+                                        <ChevronRight className="h-4 w-4" />
+                                    </Link>
+                                </Button>
+                            ) : (
+                                <Button variant="outline" disabled>
+                                    {action.text}
+                                </Button>
                             )}
                         </div>
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta tabular-nums text-muted-foreground">
-                            <span className="flex items-center gap-1">
-                                <Clock className="h-3.5 w-3.5" aria-hidden="true" /> {notOpenYet ? "开放于" : "发布于"} {formatDateTime(task.publishedAt)}（UTC+8）
-                            </span>
-                            <span>{task.deadline ? `截止于 ${formatDateTime(task.deadline)}（UTC+8）` : "未设置截止时间"}</span>
-                            <span>{notOpenYet ? getOpeningLabel(task.publishedAt) : getDeadlineLabel(task.deadline)}</span>
-                        </div>
-                    </div>
-                    <div className="shrink-0 space-y-1.5 text-right" data-testid="student-task-action">
-                        {task.status === "graded" && task.score !== undefined && (
-                            <p className="text-label font-medium tabular-nums text-success">实验成绩：{task.score}</p>
-                        )}
-                        {action.link && !action.disabled ? (
-                            <Button asChild variant={task.status === "submitted" || task.status === "graded" ? "secondary" : "default"}>
-                                <Link to={action.link}>
-                                    {action.text}
-                                    <ChevronRight className="h-4 w-4" />
-                                </Link>
-                            </Button>
-                        ) : (
-                            <Button variant="outline" disabled>
-                                {action.text}
-                            </Button>
-                        )}
-                    </div>
-                </div>
+                    </CardContent>
+                </Card>
                 {shouldShowTaskAvailabilityHint(task.status, canStartExperiment) && (
                     <p className="mt-2 flex items-center gap-2 text-label text-destructive">
                         <AlertTriangle className="h-4 w-4" aria-hidden="true" />
@@ -205,7 +210,7 @@ export function TopicDetails() {
             </div>
 
             {/* 5-Stage Closed-Loop Milestone Stepper */}
-            <ol aria-label="实验进度概览" className="grid grid-cols-5 gap-2 rounded-surface border border-border bg-card p-2.5">
+            <ol aria-label="实验进度概览" className="grid grid-cols-5 gap-2 rounded-surface border border-outline-variant bg-surface-container-lowest p-2.5">
                 {stageNames.map((stage, index) => {
                     const completed = task.currentStage > index + 1 || task.status === "graded" || task.status === "submitted";
                     const current = !completed && task.status !== "not_started" && task.currentStage === index + 1;
@@ -213,18 +218,19 @@ export function TopicDetails() {
                         <li
                             key={stage}
                             aria-current={current ? "step" : undefined}
-                            className={`flex items-center gap-2 rounded-pill px-3 py-1.5 text-meta ${
+                            data-stage-state={current ? "active" : completed ? "completed" : "locked"}
+                            className={`flex items-center gap-2 rounded-pill border px-3 py-1.5 text-meta ${
                                 current
-                                    ? "bg-accent font-medium text-accent-foreground"
+                                    ? "border-primary-border bg-primary-container font-semibold text-primary-container-foreground"
                                     : completed
-                                        ? "bg-muted font-medium text-foreground"
-                                        : "bg-transparent text-muted-foreground"
+                                        ? "border-success-border bg-success-muted font-medium text-success"
+                                        : "border-transparent bg-surface-container text-muted-foreground"
                             }`}
                         >
                             {completed ? (
-                                <CheckCircle className="h-4 w-4 shrink-0 text-primary" aria-label="已完成" />
+                                <CheckCircle className="h-4 w-4 shrink-0 text-success" aria-label="已完成" />
                             ) : (
-                                <span className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-circle text-meta tabular-nums ${current ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
+                                <span className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-circle text-meta tabular-nums ${current ? "bg-primary font-semibold text-primary-foreground" : "bg-surface-container-high text-muted-foreground"}`}>
                                     {index + 1}
                                 </span>
                             )}
@@ -237,29 +243,29 @@ export function TopicDetails() {
             {task.status === "rejected" && task.rejectReason && (
                 <section className="flex flex-wrap items-start justify-between gap-4 rounded-surface border border-destructive-border bg-destructive-muted px-4 py-3" data-testid="student-task-rejection-banner">
                     <div className="min-w-0 flex-1 space-y-1">
-                        <h2 className="text-label font-medium text-destructive">退回重调理由</h2>
+                        <h2 className="text-label font-semibold text-destructive">退回重调理由</h2>
                         <p className="max-w-3xl break-words text-label leading-relaxed text-destructive">{task.rejectReason}</p>
                         <p className="max-w-3xl text-meta text-muted-foreground">
                             操作指引：点击右上角「继续修改」可进入实验工作台修订报告或回退重开前序阶段；也可先核对上次冻结的提交快照。
                         </p>
                     </div>
-                    <Button asChild variant="outline" size="sm" className="shrink-0">
+                    <Button asChild variant="outline" size="sm" className="shrink-0 bg-surface-container-lowest">
                         <Link to={`/task/${task.id}/result`}>查看上次提交快照</Link>
                     </Button>
                 </section>
             )}
 
-            {/* Business Decision Contract Summary */}
+            {/* Business Decision Contract Summary (3 borderless MD3 Filled Tonal cards, no double box) */}
             {contract && (
                 <section
                     aria-label="商业调研立项任务书"
-                    className="rounded-surface border border-border bg-card p-5"
+                    className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-4"
                     data-testid="student-task-study-contract"
                 >
-                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-3.5">
-                        <div className="space-y-1.5 rounded-surface bg-muted p-4">
-                            <div className="flex items-center gap-2 text-meta font-medium text-muted-foreground">
-                                <BriefcaseBusiness className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <Card variant="filled" className="gap-0 py-4">
+                        <CardContent className="space-y-1.5 px-4">
+                            <div className="flex items-center gap-2 text-meta font-semibold text-foreground">
+                                <BriefcaseBusiness className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                                 商业管理决策场景
                             </div>
                             <p className="text-label leading-relaxed text-foreground">
@@ -267,10 +273,12 @@ export function TopicDetails() {
                                     ? contract.businessDecision
                                     : contract.researchQuestion}
                             </p>
-                        </div>
-                        <div className="space-y-1.5 rounded-surface bg-muted p-4">
-                            <div className="flex items-center gap-2 text-meta font-medium text-muted-foreground">
-                                <Target className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        </CardContent>
+                    </Card>
+                    <Card variant="filled" className="gap-0 py-4">
+                        <CardContent className="space-y-1.5 px-4">
+                            <div className="flex items-center gap-2 text-meta font-semibold text-foreground">
+                                <Target className="h-4 w-4 shrink-0 text-info" aria-hidden="true" />
                                 核心估计指标与抽样总体
                             </div>
                             <p className="text-label leading-relaxed text-foreground">
@@ -280,12 +288,14 @@ export function TopicDetails() {
                             </p>
                             <p className="text-meta text-muted-foreground">
                                 <Users className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
-                                {contract.targetPopulation}（总体规模 N = {task.populationSize.toLocaleString()} · 每条记录代表：{contract.unitOfAnalysis}）
+                                {contract.targetPopulation}（总体规模 <span className="font-semibold tabular-nums text-foreground">N = {task.populationSize.toLocaleString()}</span> · 每条记录代表：{contract.unitOfAnalysis}）
                             </p>
-                        </div>
-                        <div className="space-y-1.5 rounded-surface bg-muted p-4">
-                            <div className="flex items-center gap-2 text-meta font-medium text-muted-foreground">
-                                <Coins className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        </CardContent>
+                    </Card>
+                    <Card variant="filled" className="gap-0 py-4">
+                        <CardContent className="space-y-1.5 px-4">
+                            <div className="flex items-center gap-2 text-meta font-semibold text-foreground">
+                                <Coins className="h-4 w-4 shrink-0 text-auxiliary-strong" aria-hidden="true" />
                                 虚拟发放环境与参考经费参数
                             </div>
                             <p className="text-label text-foreground">
@@ -294,27 +304,38 @@ export function TopicDetails() {
                             <p className="text-meta tabular-nums text-muted-foreground">
                                 触达 ¥{fieldworkConfig.contactCostPerUnit}/份（按发出名单计）· 完答礼金 ¥{fieldworkConfig.incentiveCostPerComplete}/份（按回收答卷计，仅作方案性价比评估，不设预算硬上限）
                             </p>
-                        </div>
-                    </div>
+                        </CardContent>
+                    </Card>
                 </section>
             )}
 
-            <div className="grid grid-cols-5 gap-6 rounded-surface border border-border bg-card p-5">
-                <section className="col-span-3 min-w-0">
-                    <h2 className="mb-3 text-subheading font-medium text-foreground">项目背景与实验要求</h2>
-                    <RichTextContent html={task.description ?? ""} className="prose max-w-3xl text-body text-foreground" emptyFallback="暂无描述" />
-                </section>
+            <div className="grid grid-cols-5 items-start gap-5">
+                <Card variant="outlined" className="col-span-3 min-w-0 gap-0 py-5">
+                    <CardContent className="px-5">
+                        <section className="min-w-0">
+                            <h2 className="mb-3 text-subheading font-semibold text-foreground">项目背景与实验要求</h2>
+                            <RichTextContent html={task.description ?? ""} className="prose max-w-3xl text-body text-foreground" emptyFallback="暂无描述" />
+                        </section>
+                    </CardContent>
+                </Card>
 
-                <div className="col-span-2 min-w-0 border-l border-border pl-6">
-                    <div className="sticky top-20 space-y-4">
+                <Card variant="filled" className="sticky top-20 col-span-2 min-w-0 gap-0 py-5" data-testid="student-task-reference-card">
+                    <CardContent className="space-y-4 px-5">
                         <section className="space-y-2.5" data-testid="student-task-sampling-policy">
-                            <h2 className="text-subheading font-medium text-foreground">正式轮抽样方法要求</h2>
+                            <h2 className="text-subheading font-semibold text-foreground">正式轮抽样方法要求</h2>
                             <p className="text-meta text-muted-foreground">首轮试投可快速探索任意方法；正式投放阶段须完成全部必做方法且至少完成两种启用方法进行效率对比。</p>
                             <div className="grid grid-cols-2 gap-2 pt-1">
                                 {SAMPLING_METHODS.map((method) => {
                                     const requirement = samplingPolicy.methods[method];
                                     return (
-                                        <div key={method} className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-muted px-3 py-2">
+                                        <div
+                                            key={method}
+                                            className={`flex flex-wrap items-center justify-between gap-2 rounded-control border px-3 py-2 ${
+                                                requirement === "required"
+                                                    ? "border-primary-border bg-primary-muted"
+                                                    : "border-outline-variant bg-surface-container-lowest"
+                                            }`}
+                                        >
                                             <span className="text-meta font-medium text-foreground">{samplingMethodLabels[method]}</span>
                                             <StatusBadge intent={requirement === "required" ? "primary" : "neutral"}>
                                                 {requirement === "required" ? "必做" : requirement === "optional" ? "选做" : "不适用"}
@@ -326,16 +347,16 @@ export function TopicDetails() {
                         </section>
 
                         {!hasQuestionnaireTemplateAttachment && (
-                            <section className="space-y-2 border-t border-border pt-3.5" data-testid="student-task-built-in-questionnaire-resource">
-                                <h2 className="text-subheading font-medium text-foreground">标准问卷设计资料</h2>
+                            <section className="space-y-2 border-t border-outline-variant pt-3.5" data-testid="student-task-built-in-questionnaire-resource">
+                                <h2 className="text-subheading font-semibold text-foreground">标准问卷设计资料</h2>
                                 <p className="text-label text-muted-foreground">调查问卷设计规范与模板</p>
                                 <div className="flex flex-wrap gap-2">
-                                    <Button asChild variant="outline" size="sm">
+                                    <Button asChild variant="outline" size="sm" className="bg-surface-container-lowest">
                                         <a href="/templates/调查问卷设计规范与模板.pdf" target="_blank" rel="noreferrer">
                                             预览 PDF
                                         </a>
                                     </Button>
-                                    <Button asChild variant="outline" size="sm">
+                                    <Button asChild variant="outline" size="sm" className="bg-surface-container-lowest">
                                         <a href="/templates/调查问卷设计规范与模板.docx" download>
                                             下载 DOCX
                                         </a>
@@ -345,9 +366,9 @@ export function TopicDetails() {
                         )}
 
                         {task.attachments.length > 0 && (
-                            <section className="space-y-2 border-t border-border pt-3.5">
-                                <h2 className="text-subheading font-medium text-foreground">相关资料 ({task.attachments.length})</h2>
-                                <div className="divide-y divide-border">
+                            <section className="space-y-2 border-t border-outline-variant pt-3.5">
+                                <h2 className="text-subheading font-semibold text-foreground">相关资料 ({task.attachments.length})</h2>
+                                <div className="divide-y divide-outline-variant">
                                     {task.attachments.map((file) => (
                                         <div key={file.id} className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
                                             <div className="flex min-w-0 items-center gap-2.5">
@@ -386,8 +407,8 @@ export function TopicDetails() {
                                 </div>
                             </section>
                         )}
-                    </div>
-                </div>
+                    </CardContent>
+                </Card>
             </div>
 
             <p className="max-w-3xl text-meta leading-relaxed text-muted-foreground">

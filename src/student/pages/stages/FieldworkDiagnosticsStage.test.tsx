@@ -205,4 +205,81 @@ describe("Stage 3 FieldworkDiagnosticsStage unit formatting & blocker feedback",
         expect(view.queryByTestId("student-diagnostics-blocker-hint") === null).toBe(true);
         expect((view.getByTestId("student-diagnostics-complete") as HTMLButtonElement).disabled).toBe(false);
     });
+
+    test("Phase P2: drives diagnostic KPI intents by real alarm thresholds and differentiates checked Problems (warning) vs Actions (primary)", () => {
+        const renderWithMetrics = (effectiveRatePct: number, empiricalNonResponseRatePct: number) => {
+            const baseWave = makeSaasWave1();
+            const diag = baseWave.diagnostics!.simple!;
+            const wave1: ExperimentWaveView = {
+                ...baseWave,
+                diagnostics: {
+                    simple: {
+                        ...diag,
+                        effectiveRatePct,
+                        empiricalNonResponseRatePct,
+                    },
+                },
+            };
+            mockContextValue = {
+                experiment: {
+                    id: 302,
+                    taskId: 3,
+                    version: 3,
+                    currentStage: 3,
+                    activeWaveNumber: 1,
+                    status: "in_progress",
+                    questionnaire: wave1.questionnaire,
+                    samplePlan: wave1.samplePlan,
+                    samplingResults: wave1.samplingResults,
+                    waves: [wave1],
+                    adjustmentPlan: null,
+                    reportContent: null,
+                    stage1CompletedAt: "2026-11-23T00:00:00Z",
+                    stage2CompletedAt: "2026-11-23T00:05:00Z",
+                    stage3CompletedAt: null,
+                    stage4CompletedAt: null,
+                    populationSize: 32,
+                    analysisTarget: { inferred: false, target: { kind: "mean", field: "年度增购预算" } },
+                },
+                populationSize: 32,
+                isSaving: false,
+                refreshRequired: false,
+                requireRefresh: () => undefined,
+                updateExperiment: () => undefined,
+                reloadExperiment: async () => undefined,
+                completeStage: async () => true,
+            };
+            return render(<FieldworkDiagnosticsStage onPrev={() => undefined} />);
+        };
+
+        // Alarm state: <50% effective & >35% nonresponse -> destructive + primary + auxiliary
+        const alarmView = renderWithMetrics(46.7, 50);
+        const alarmIntents = [...alarmView.getByTestId("student-diagnostics-kpis").querySelectorAll('[data-slot="kpi-stat-card"]')]
+            .map((el) => el.getAttribute("data-intent"));
+        expect(alarmIntents).toEqual(["destructive", "destructive", "primary", "auxiliary"]);
+
+        // Problems (Col 1) use warning tint when checked; Actions (Col 2) use primary tint when checked
+        const issueCheckbox = alarmView.getByTestId("student-adjustment-issue-unit_nonresponse_gap");
+        const actionCheckbox = alarmView.getByTestId("student-adjustment-action-recalibrate_sample_size");
+        fireEvent.click(issueCheckbox);
+        fireEvent.click(actionCheckbox);
+        expect(issueCheckbox.closest("label")?.className).toContain("bg-warning-muted");
+        expect(issueCheckbox.closest("label")?.className).toContain("border-warning-border");
+        expect(actionCheckbox.closest("label")?.className).toContain("bg-primary-muted");
+        expect(actionCheckbox.closest("label")?.className).toContain("border-primary-border");
+        alarmView.unmount();
+
+        // Moderate state: 60% effective & 25% nonresponse -> warning / warning
+        const warnView = renderWithMetrics(60, 25);
+        const warnIntents = [...warnView.getByTestId("student-diagnostics-kpis").querySelectorAll('[data-slot="kpi-stat-card"]')]
+            .map((el) => el.getAttribute("data-intent"));
+        expect(warnIntents).toEqual(["warning", "warning", "primary", "auxiliary"]);
+        warnView.unmount();
+
+        // Healthy state: 88% effective & 12% nonresponse -> success / success
+        const okView = renderWithMetrics(88, 12);
+        const okIntents = [...okView.getByTestId("student-diagnostics-kpis").querySelectorAll('[data-slot="kpi-stat-card"]')]
+            .map((el) => el.getAttribute("data-intent"));
+        expect(okIntents).toEqual(["success", "success", "primary", "auxiliary"]);
+    });
 });

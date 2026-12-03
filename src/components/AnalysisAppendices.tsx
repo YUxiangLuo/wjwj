@@ -43,27 +43,27 @@ export function AnalysisResultTable({ record }: { record: SavedAnalysisView }) {
             return (
                 <table className="w-full text-label">
                     {caption}
-                    <thead>
-                        <tr className="border-b border-border">
-                            <th className="p-2 text-left">{result.groupLabel}</th>
-                            <th className="p-2 text-right">有效样本数</th>
-                            <th className="p-2 text-right">{result.weighted ? "加权均值" : "组内均值"}</th>
-                            {!result.weighted && <th className="p-2 text-right">样本标准差（SD）</th>}
+                    <thead className="bg-surface-container text-foreground">
+                        <tr className="border-b border-outline-variant">
+                            <th scope="col" className="px-3 py-2.5 text-left font-semibold">{result.groupLabel}</th>
+                            <th scope="col" className="px-3 py-2.5 text-right font-semibold">有效样本数</th>
+                            <th scope="col" className="px-3 py-2.5 text-right font-semibold">{result.weighted ? "加权均值" : "组内均值"}</th>
+                            {!result.weighted && <th scope="col" className="px-3 py-2.5 text-right font-semibold">样本标准差（SD）</th>}
                         </tr>
                     </thead>
                     <tbody>
                         {result.groups.length === 0 ? (
-                            <tr className="border-b border-border">
+                            <tr className="border-b border-outline-variant">
                                 <td colSpan={result.weighted ? 3 : 4} className="p-4 text-center text-muted-foreground">
                                     当前分组维度下暂无有效交叉样本记录（请确认该分组变量与目标指标均已有效回收）
                                 </td>
                             </tr>
                         ) : result.groups.map((grp, idx) => (
-                            <tr className="border-b border-border" key={`${String(grp.groupValue)}-${idx}`}>
-                                <td className="p-2 font-medium">{grp.groupLabel}</td>
-                                <td className="p-2 text-right tabular-nums">{grp.validCount}</td>
-                                <td className="p-2 text-right tabular-nums">{value(grp.mean, 2)}</td>
-                                {!result.weighted && <td className="p-2 text-right tabular-nums">{value(grp.sampleStandardDeviation, 2)}</td>}
+                            <tr className="border-b border-outline-variant transition-colors duration-100 hover:bg-surface-container-low" key={`${String(grp.groupValue)}-${idx}`}>
+                                <td className="px-3 py-2 font-medium">{grp.groupLabel}</td>
+                                <td className="px-3 py-2 text-right tabular-nums">{grp.validCount}</td>
+                                <td className="px-3 py-2 text-right tabular-nums">{value(grp.mean, 2)}</td>
+                                {!result.weighted && <td className="px-3 py-2 text-right tabular-nums">{value(grp.sampleStandardDeviation, 2)}</td>}
                             </tr>
                         ))}
                     </tbody>
@@ -74,28 +74,28 @@ export function AnalysisResultTable({ record }: { record: SavedAnalysisView }) {
         return (
             <table className="w-full text-label">
                 {caption}
-                <thead>
-                    <tr className="border-b border-border">
-                        <th className="p-2 text-left">{result.groupLabel}</th>
-                        <th className="p-2 text-right">有效数</th>
+                <thead className="bg-surface-container text-foreground">
+                    <tr className="border-b border-outline-variant">
+                        <th scope="col" className="px-3 py-2.5 text-left font-semibold">{result.groupLabel}</th>
+                        <th scope="col" className="px-3 py-2.5 text-right font-semibold">有效数</th>
                         {headers.map((cat, idx) => (
-                            <th key={idx} className="p-2 text-right">{cat.label}</th>
+                            <th scope="col" key={idx} className="px-3 py-2.5 text-right font-semibold">{cat.label}</th>
                         ))}
                     </tr>
                 </thead>
                 <tbody>
                     {result.groups.length === 0 ? (
-                        <tr className="border-b border-border">
+                        <tr className="border-b border-outline-variant">
                             <td colSpan={2 + headers.length} className="p-4 text-center text-muted-foreground">
                                 当前分组维度下暂无有效交叉样本记录（请确认该分组变量与目标指标均已有效回收）
                             </td>
                         </tr>
                     ) : result.groups.map((grp, idx) => (
-                        <tr className="border-b border-border" key={`${String(grp.groupValue)}-${idx}`}>
-                            <td className="p-2 font-medium">{grp.groupLabel}</td>
-                            <td className="p-2 text-right tabular-nums">{grp.validCount}</td>
+                        <tr className="border-b border-outline-variant transition-colors duration-100 hover:bg-surface-container-low" key={`${String(grp.groupValue)}-${idx}`}>
+                            <td className="px-3 py-2 font-medium">{grp.groupLabel}</td>
+                            <td className="px-3 py-2 text-right tabular-nums">{grp.validCount}</td>
                             {(grp.categories ?? []).map((cat, cIdx) => (
-                                <td key={cIdx} className="p-2 text-right tabular-nums">
+                                <td key={cIdx} className="px-3 py-2 text-right tabular-nums">
                                     {cat.proportion == null ? "—" : `${value(cat.proportion * 100, 1)}%`}
                                 </td>
                             ))}
@@ -112,17 +112,55 @@ export function AnalysisResultTable({ record }: { record: SavedAnalysisView }) {
             ["样本标准差（SD）", result.sampleStandardDeviation], ["最小值", result.min],
             ["Q1（R7）", result.q1], ["中位数（R7）", result.median], ["Q3（R7）", result.q3], ["最大值", result.max],
         ] as const;
-        return <table className="w-full text-label">{caption}<tbody>{rows.map(([label, item]) => <tr className="border-b border-border" key={label}><th className="p-2 text-left font-medium">{label}</th><td className="p-2 text-right tabular-nums">{value(item)}</td></tr>)}</tbody></table>;
+        return (
+            <table className="w-full text-label">
+                {caption}
+                <thead className="bg-surface-container text-foreground">
+                    <tr className="border-b border-outline-variant">
+                        <th scope="col" className="px-3 py-2.5 text-left font-semibold">统计量</th>
+                        <th scope="col" className="px-3 py-2.5 text-right font-semibold">数值</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {rows.map(([label, item]) => (
+                        <tr className="border-b border-outline-variant transition-colors duration-100 hover:bg-surface-container-low" key={label}>
+                            <th scope="row" className="px-3 py-2 text-left font-medium text-foreground">{label}</th>
+                            <td className="px-3 py-2 text-right tabular-nums">{value(item)}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        );
     }
     const duplicateLabels = new Set(result.categories.filter((item, index, categories) => categories.some((other, otherIndex) => otherIndex !== index && other.label === item.label)).map(item => item.label));
-    return <table className="w-full text-label">{caption}<thead><tr className="border-b border-border"><th className="p-2 text-left">类别</th><th className="p-2 text-right">原始频数</th><th className="p-2 text-right">{result.weighted ? "加权比例" : "样本比例"}</th></tr></thead><tbody>{result.categories.map((item, index) => <tr className="border-b border-border" key={`${String(item.value)}-${index}`}><td className="p-2">{item.label}{duplicateLabels.has(item.label) && <span className="ml-1 text-meta text-muted-foreground">（原值：{rawCategoryValue(item.value)}）</span>}</td><td className="p-2 text-right tabular-nums">{item.count}</td><td className="p-2 text-right tabular-nums">{item.proportion == null ? "—" : `${value(item.proportion * 100, 2)}%`}</td></tr>)}</tbody></table>;
+    return (
+        <table className="w-full text-label">
+            {caption}
+            <thead className="bg-surface-container text-foreground">
+                <tr className="border-b border-outline-variant">
+                    <th scope="col" className="px-3 py-2.5 text-left font-semibold">类别</th>
+                    <th scope="col" className="px-3 py-2.5 text-right font-semibold">原始频数</th>
+                    <th scope="col" className="px-3 py-2.5 text-right font-semibold">{result.weighted ? "加权比例" : "样本比例"}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {result.categories.map((item, index) => (
+                    <tr className="border-b border-outline-variant transition-colors duration-100 hover:bg-surface-container-low" key={`${String(item.value)}-${index}`}>
+                        <td className="px-3 py-2">{item.label}{duplicateLabels.has(item.label) && <span className="ml-1 text-meta text-muted-foreground">（原值：{rawCategoryValue(item.value)}）</span>}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{item.count}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{item.proportion == null ? "—" : `${value(item.proportion * 100, 2)}%`}</td>
+                    </tr>
+                ))}
+            </tbody>
+        </table>
+    );
 }
 
 export function AnalysisAppendices({ records }: { records: SavedAnalysisView[] }) {
     if (!records.length) return null;
-    return <section className="mt-8 space-y-5 border-t border-border pt-6" aria-label="分析附录" data-testid="analysis-appendices">
+    return <section className="mt-8 space-y-5 border-t border-outline-variant pt-6" aria-label="分析附录" data-testid="analysis-appendices">
         <div><h2 className="text-section-title font-semibold">分析附录</h2><p className="text-meta text-muted-foreground">附录位于正文之后，不计入报告正文字数。</p></div>
-        {records.map((record, index) => <article className="rounded-surface border border-border bg-card p-4" key={record.id}>
+        {records.map((record, index) => <article className="rounded-surface border border-outline-variant bg-surface-container-lowest p-4" key={record.id}>
             <h3 className="text-subheading font-semibold">附录 {index + 1}：{record.config.question}</h3>
             <p className="mt-1 text-meta text-muted-foreground">
                 {record.variable.label}（{record.variable.field}）
@@ -142,7 +180,7 @@ export function AnalysisAppendices({ records }: { records: SavedAnalysisView[] }
                 role="region"
                 aria-label={`附录 ${index + 1} 数据表`}
                 tabIndex={0}
-                className="mt-3 overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="mt-3 overflow-x-auto rounded-control border border-outline-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
                 <AnalysisResultTable record={record} />
             </div>

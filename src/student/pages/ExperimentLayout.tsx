@@ -266,7 +266,8 @@ function ExperimentWorkspace() {
         ?? (experiment.waves ?? []).filter((w) => w.waveNumber >= 2).at(-1)
         ?? null;
 
-    const waveBadgeLabel = experiment.activeWaveNumber && experiment.activeWaveNumber >= 2
+    const isFormalWave = Boolean(experiment.activeWaveNumber && experiment.activeWaveNumber >= 2);
+    const waveBadgeLabel = isFormalWave
         ? `第 ${experiment.activeWaveNumber} 轮 · 正式调优轮`
         : "第 1 轮 · 首轮试投轮";
 
@@ -282,8 +283,8 @@ function ExperimentWorkspace() {
             completeStage,
         }}>
             <div className="pb-6" data-testid="student-experiment-layout">
-                <div className="sticky top-16 z-40 -mt-4 border-b border-border bg-background" data-testid="student-experiment-navigation">
-                    <div className="space-y-1 py-1.5">
+                <div className="sticky top-16 z-40 -mt-4 border-b border-outline-variant bg-surface-container-low shadow-surface" data-testid="student-experiment-navigation">
+                    <div className="space-y-1.5 py-2">
                         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                             <div className="flex min-w-0 flex-1 items-center gap-2">
                                 <Button asChild variant="ghost" size="sm" className="h-7 shrink-0 gap-1.5 px-2">
@@ -292,16 +293,21 @@ function ExperimentWorkspace() {
                                         课题书
                                     </Link>
                                 </Button>
-                                <h1 ref={headingFocusRef} tabIndex={-1} title={taskName} className="min-w-0 truncate text-label font-medium text-foreground outline-none">
+                                <h1 ref={headingFocusRef} tabIndex={-1} title={taskName} className="min-w-0 truncate text-label font-semibold text-foreground outline-none">
                                     {taskName}
                                 </h1>
-                                <StatusBadge intent="neutral" className="shrink-0">
+                                <StatusBadge
+                                    intent={isFormalWave ? "auxiliary" : "info"}
+                                    dot
+                                    className="shrink-0"
+                                    data-testid="student-experiment-wave-badge"
+                                >
                                     <Layers className="h-3 w-3" aria-hidden="true" />
                                     {waveBadgeLabel}
                                 </StatusBadge>
                             </div>
                             {deadlineInfo && (
-                                <span className={`flex shrink-0 items-center gap-1 text-meta tabular-nums ${deadlineInfo.urgent ? "font-medium text-destructive" : "text-muted-foreground"}`}>
+                                <span className={`flex shrink-0 items-center gap-1 text-meta tabular-nums ${deadlineInfo.urgent ? "font-semibold text-destructive" : "text-muted-foreground"}`}>
                                     {deadlineInfo.urgent ? <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" /> : <Clock className="h-3.5 w-3.5" aria-hidden="true" />}
                                     {deadlineInfo.text}
                                 </span>
@@ -314,6 +320,7 @@ function ExperimentWorkspace() {
                                 const isCurrent = number === currentStage;
                                 const isCompleted = completed[index] !== null && completed[index] !== undefined;
                                 const canInspect = number < currentStage && isCompleted;
+                                const prevCompleted = index > 0 && completed[index - 1] !== null && completed[index - 1] !== undefined && index < currentStage;
                                 const Icon = stage.icon;
                                 const tooltip = isCurrent
                                     ? `当前所在阶段：${stage.name}`
@@ -322,25 +329,31 @@ function ExperimentWorkspace() {
                                         : `需先完成「${stages[currentStage - 1]!.name}」后按顺序解锁`;
                                 return (
                                     <span key={stage.name} className="flex items-center gap-1" title={tooltip}>
-                                        {index > 0 && <ChevronRight className="h-3 w-3 text-muted-foreground" aria-hidden="true" />}
+                                        {index > 0 && (
+                                            <ChevronRight
+                                                className={`h-3 w-3 ${prevCompleted ? "text-success" : "text-muted-foreground"}`}
+                                                aria-hidden="true"
+                                            />
+                                        )}
                                         <button
                                             type="button"
                                             aria-current={isCurrent ? "step" : undefined}
                                             aria-label={`${isCurrent ? "当前阶段" : canInspect ? "查看已完成阶段" : "未完成阶段"} ${number}：${stage.name}`}
+                                            data-stage-state={isCurrent ? "active" : canInspect ? "completed" : "locked"}
                                             disabled={!canInspect}
                                             onClick={() => openInspectStage(number)}
-                                            className={`flex items-center gap-1.5 whitespace-nowrap rounded-pill px-2.5 py-0.5 text-meta font-medium outline-none transition-none focus-visible:ring-2 focus-visible:ring-ring ${
+                                            className={`flex items-center gap-1.5 whitespace-nowrap rounded-pill border px-2.5 py-0.5 text-meta outline-none transition-colors duration-100 focus-visible:ring-2 focus-visible:ring-ring ${
                                                 isCurrent
-                                                    ? "bg-accent text-accent-foreground"
+                                                    ? "border-primary-border bg-primary-container font-semibold text-primary-container-foreground"
                                                     : canInspect
-                                                        ? "bg-muted text-foreground hover:bg-secondary"
-                                                        : "bg-transparent text-muted-foreground"
+                                                        ? "border-success-border bg-success-muted font-medium text-success hover:border-success"
+                                                        : "border-transparent bg-surface-container font-medium text-muted-foreground"
                                             }`}
                                         >
                                             {canInspect ? (
-                                                <CheckCircle2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                                                <CheckCircle2 className="h-3.5 w-3.5 text-success" aria-hidden="true" />
                                             ) : (
-                                                <Icon className={`h-3.5 w-3.5 ${isCurrent ? "text-primary" : ""}`} aria-hidden="true" />
+                                                <Icon className={`h-3.5 w-3.5 ${isCurrent ? "text-primary-container-foreground" : "text-muted-foreground"}`} aria-hidden="true" />
                                             )}
                                             <span>{stage.name}</span>
                                         </button>
@@ -375,16 +388,16 @@ function ExperimentWorkspace() {
 
                 <PageHeader border={false} className="my-4 flex-wrap items-baseline">
                     <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1.5">
-                        <h2 className="text-page-title font-medium text-foreground">{stages[currentStage - 1]!.name}</h2>
+                        <h2 className="text-page-title font-semibold text-foreground">{stages[currentStage - 1]!.name}</h2>
                         <p className="text-label text-muted-foreground">{stages[currentStage - 1]!.description}。</p>
                     </div>
-                    <span className="shrink-0 rounded-pill bg-muted px-3 py-1 text-meta font-medium tabular-nums text-muted-foreground">
+                    <span className="shrink-0 rounded-pill bg-surface-container-high px-3 py-1 text-meta font-semibold tabular-nums text-foreground">
                         阶段 {currentStage} / 5
                     </span>
                 </PageHeader>
 
-                <details className="mb-4 rounded-surface border border-border bg-muted px-4 py-2.5" data-testid="student-study-context">
-                    <summary className="cursor-pointer text-label font-medium text-foreground">
+                <details className="mb-4 rounded-surface border border-primary-border border-l-[3px] border-l-primary bg-primary-muted px-4 py-2.5" data-testid="student-study-context">
+                    <summary className="cursor-pointer text-label font-semibold text-foreground">
                         商业研究立项书：{experiment.studyContract?.contract.businessDecision ?? experiment.studyContract?.contract.researchQuestion ?? "查看本次实验的研究目标与约定"}
                     </summary>
                     <p className="mt-2.5 max-w-3xl text-label leading-relaxed text-muted-foreground" data-testid="student-analysis-target-summary">

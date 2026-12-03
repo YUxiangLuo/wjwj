@@ -126,7 +126,7 @@ function StudentAppContent() {
                             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-surface bg-navigation-active text-navigation-active-foreground">
                                 <BarChart3 className="h-5 w-5" aria-hidden="true" />
                             </span>
-                            <span className="truncate text-subheading font-medium text-navigation-foreground">
+                            <span className="truncate text-subheading font-semibold text-navigation-foreground">
                                 商务统计虚拟仿真系统
                             </span>
                         </Link>
@@ -136,9 +136,9 @@ function StudentAppContent() {
                                 end
                                 className={({ isActive }) =>
                                     cn(
-                                        "inline-flex h-9 items-center rounded-pill px-4 text-label font-medium outline-none transition-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-navigation",
+                                        "inline-flex h-9 items-center rounded-pill px-4 text-label font-medium outline-none transition-colors duration-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-navigation",
                                         isActive
-                                            ? "bg-navigation-active text-navigation-active-foreground"
+                                            ? "bg-navigation-active font-semibold text-navigation-active-foreground"
                                             : "text-navigation-muted hover:bg-navigation-hover hover:text-navigation-hover-foreground",
                                     )
                                 }
@@ -149,9 +149,9 @@ function StudentAppContent() {
                                 to="/profile"
                                 className={({ isActive }) =>
                                     cn(
-                                        "inline-flex h-9 items-center rounded-pill px-4 text-label font-medium outline-none transition-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-navigation",
+                                        "inline-flex h-9 items-center rounded-pill px-4 text-label font-medium outline-none transition-colors duration-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-navigation",
                                         isActive
-                                            ? "bg-navigation-active text-navigation-active-foreground"
+                                            ? "bg-navigation-active font-semibold text-navigation-active-foreground"
                                             : "text-navigation-muted hover:bg-navigation-hover hover:text-navigation-hover-foreground",
                                     )
                                 }

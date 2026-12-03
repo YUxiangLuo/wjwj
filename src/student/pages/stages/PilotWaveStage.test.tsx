@@ -136,6 +136,14 @@ describe("PilotWaveStage dogfood UX & server-contract alignment", () => {
 
         // Step 3 shows explicit locked hint when no plan/sample exists yet
         expect(view.queryByTestId("student-pilot-dispatch-locked-hint") !== null).toBe(true);
+        // Phase P2: MD3 3-card split — elevated interactive steps vs filled right guidance rail + auxiliary cost tile
+        expect(view.getByTestId("student-pilot-plan-card").getAttribute("data-variant")).toBe("elevated");
+        expect(view.getByTestId("student-pilot-sampling-card").getAttribute("data-variant")).toBe("elevated");
+        expect(view.getByTestId("student-pilot-dispatch-card").getAttribute("data-variant")).toBe("elevated");
+        expect(view.getByTestId("student-pilot-checklist-card").getAttribute("data-variant")).toBe("filled");
+        expect(view.getByTestId("student-pilot-tips-card").getAttribute("data-variant")).toBe("filled");
+        expect(view.getByTestId("student-pilot-cost-tile").className).toContain("bg-auxiliary-muted");
+        expect(view.getByTestId("student-pilot-cost-tile").className).toContain("border-auxiliary-border");
         expect(view.getByTestId("student-pilot-stage-hint").textContent).toContain("保存首轮试投样本量方案");
         expect(view.getByTestId("student-pilot-save-plan").getAttribute("data-variant")).toBe("default");
         expect(view.getByTestId("student-pilot-dispatch").getAttribute("data-variant")).toBe("outline");

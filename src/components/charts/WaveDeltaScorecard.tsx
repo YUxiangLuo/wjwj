@@ -27,6 +27,14 @@ export interface WaveSnapshotMetric {
     unitLabel?: string;
 }
 
+type DeltaTone = "improved" | "regressed" | "neutral";
+
+const DELTA_TILE_TONES: Record<DeltaTone, string> = {
+    improved: "border-success-border bg-success-muted",
+    regressed: "border-warning-border bg-warning-muted",
+    neutral: "border-outline-variant bg-surface-container-low",
+};
+
 function clampScore(value: number): number {
     return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
 }
@@ -316,26 +324,35 @@ export function WaveDeltaScorecard({
         };
     }, [dimensionMeta, firstSeriesName, finalSeriesName]);
 
+    const validTone: DeltaTone = finalValid > firstValid ? "improved" : finalValid < firstValid ? "regressed" : "neutral";
+    const rateTone: DeltaTone = rateDelta > 0 ? "improved" : rateDelta < 0 ? "regressed" : "neutral";
+    const biasTone: DeltaTone = biasDelta === null || biasDelta === 0 ? "neutral" : biasDelta < 0 ? "improved" : "regressed";
+    const seTone: DeltaTone = seDeltaPct === null || seDeltaPct === 0 ? "neutral" : seDeltaPct < 0 ? "improved" : "regressed";
+
     return (
-        <div className="rounded-surface border border-border bg-card p-5" data-testid="wave-delta-scorecard">
+        <div className="rounded-surface border border-outline-variant bg-surface-container-lowest p-5 shadow-surface" data-testid="wave-delta-scorecard">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                     <CheckCircle2 className="h-5 w-5 shrink-0 text-primary" />
-                    <h3 className="text-subheading font-medium text-foreground">
+                    <h3 className="text-subheading font-semibold text-foreground">
                         多轮调研调优演进对比（Wave {firstWave.waveNumber} 试投 → Wave {finalWave.waveNumber} 正式投放）
                     </h3>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 rounded-pill bg-muted px-3 py-1 text-meta font-medium text-foreground">
+                <div className="flex flex-wrap items-center gap-2 rounded-pill border border-auxiliary-border bg-auxiliary-muted px-3 py-1 text-meta font-medium text-auxiliary-strong">
                     <span>{firstWave.methodLabel}</span>
-                    <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <ArrowRight className="h-4 w-4 shrink-0 text-auxiliary-strong" />
                     <span>{finalWave.methodLabel}</span>
                 </div>
             </div>
 
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10.5rem),1fr))] gap-3">
-                <div className="min-w-0 rounded-surface bg-muted p-3.5">
+                <div
+                    className={`min-w-0 rounded-surface border p-3.5 ${DELTA_TILE_TONES[validTone]}`}
+                    data-testid="wave-delta-tile-valid"
+                    data-delta-tone={validTone}
+                >
                     <p className="text-meta text-muted-foreground">质检后有效样本量</p>
-                    <p className="mt-1.5 break-words text-section-title font-medium tabular-nums text-foreground">
+                    <p className="mt-1.5 break-words text-section-title font-semibold tabular-nums text-foreground">
                         {firstValid} <span className="text-meta font-normal text-muted-foreground">→</span> {finalValid} 份
                     </p>
                     <p className="mt-1 text-meta tabular-nums text-muted-foreground">
@@ -343,11 +360,15 @@ export function WaveDeltaScorecard({
                     </p>
                 </div>
 
-                <div className="min-w-0 rounded-surface bg-muted p-3.5">
+                <div
+                    className={`min-w-0 rounded-surface border p-3.5 ${DELTA_TILE_TONES[rateTone]}`}
+                    data-testid="wave-delta-tile-rate"
+                    data-delta-tone={rateTone}
+                >
                     <p className="text-meta text-muted-foreground">有效答卷转化率</p>
                     <div className="mt-1.5 flex flex-wrap items-baseline gap-2 tabular-nums">
-                        <span className="text-section-title font-medium text-foreground">{formatStatistic(finalRate, 1)}%</span>
-                        <StatusBadge intent={rateDelta >= 0 ? "success" : "warning"}>
+                        <span className="text-section-title font-semibold text-foreground">{formatStatistic(finalRate, 1)}%</span>
+                        <StatusBadge intent={rateDelta > 0 ? "success" : rateDelta < 0 ? "warning" : "neutral"}>
                             {rateDelta >= 0 ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}
                             {rateDelta >= 0 ? "+" : ""}{formatStatistic(rateDelta, 1)} pp
                         </StatusBadge>
@@ -355,14 +376,18 @@ export function WaveDeltaScorecard({
                     <p className="mt-1 text-meta tabular-nums text-muted-foreground">首轮 {formatStatistic(firstRate, 1)}%</p>
                 </div>
 
-                <div className="min-w-0 rounded-surface bg-muted p-3.5">
+                <div
+                    className={`min-w-0 rounded-surface border p-3.5 ${DELTA_TILE_TONES[biasTone]}`}
+                    data-testid="wave-delta-tile-bias"
+                    data-delta-tone={biasTone}
+                >
                     <p className="text-meta text-muted-foreground">最大客群结构偏差</p>
                     <div className="mt-1.5 flex flex-wrap items-baseline gap-2 tabular-nums">
-                        <span className="text-section-title font-medium text-foreground">
+                        <span className="text-section-title font-semibold text-foreground">
                             {finalBias !== null ? `${formatStatistic(finalBias, 1)} pp` : "—"}
                         </span>
                         {biasDelta !== null && (
-                            <StatusBadge intent={biasDelta <= 0 ? "success" : "warning"}>
+                            <StatusBadge intent={biasDelta < 0 ? "success" : biasDelta > 0 ? "warning" : "neutral"}>
                                 {biasDelta > 0 ? "+" : ""}{formatStatistic(biasDelta, 1)} pp
                             </StatusBadge>
                         )}
@@ -372,14 +397,18 @@ export function WaveDeltaScorecard({
                     </p>
                 </div>
 
-                <div className="min-w-0 rounded-surface bg-muted p-3.5">
+                <div
+                    className={`min-w-0 rounded-surface border p-3.5 ${DELTA_TILE_TONES[seTone]}`}
+                    data-testid="wave-delta-tile-se"
+                    data-delta-tone={seTone}
+                >
                     <p className="text-meta text-muted-foreground">主指标估计标准误 SE</p>
                     <div className="mt-1.5 flex flex-wrap items-baseline gap-2 tabular-nums">
-                        <span className="break-words text-section-title font-medium text-foreground">
+                        <span className="break-words text-section-title font-semibold text-foreground">
                             {finalSe !== null ? formatSeWithUnit(finalSe, finalWave.unitLabel) : "—"}
                         </span>
                         {seDeltaPct !== null && (
-                            <StatusBadge intent={seDeltaPct <= 0 ? "success" : "warning"}>
+                            <StatusBadge intent={seDeltaPct < 0 ? "success" : seDeltaPct > 0 ? "warning" : "neutral"}>
                                 {seDeltaPct > 0 ? "+" : ""}{formatStatistic(seDeltaPct, 0)}%
                             </StatusBadge>
                         )}

@@ -275,3 +275,75 @@ test("UX-25: TaskHall shows a truthful empty hint under actionable KPI when acti
     expect(kpiStrip.textContent).toContain("当前暂无可启动或进行中的调研课题");
     expect(kpiStrip.textContent).not.toContain("点击课题卡片立项启动");
 });
+
+test("Phase P2: TaskHall wires distinct data-task-tone values across 5 demo cases, semantic KPI intents, elevated spotlight states, and graded success tint", async () => {
+    const farDeadline = new Date(Date.now() + 30 * 86_400_000).toISOString();
+    const nearDeadline = new Date(Date.now() + 2 * 86_400_000).toISOString();
+
+    installFetch([
+        buildTask({ id: 1, topicId: 1, status: "in_progress", name: "茶饮新品定价调研", progress: 40, currentStage: 2, activeWaveNumber: 1, deadline: farDeadline }),
+        buildTask({ id: 2, topicId: 2, status: "not_started", name: "B2B SaaS 增购预算调研", progress: 0, currentStage: 0, deadline: farDeadline }),
+        buildTask({ id: 3, topicId: 3, status: "submitted", name: "电商付费会员续费率调研", progress: 100, currentStage: 5, deadline: farDeadline }),
+        buildTask({ id: 4, topicId: 4, status: "graded", name: "生鲜超市晚高峰履约调研", progress: 100, currentStage: 5, score: 91, deadline: farDeadline }),
+        buildTask({ id: 5, topicId: 5, status: "not_started", name: "新能源试驾潜客转化调研", progress: 0, currentStage: 0, deadline: farDeadline }),
+    ]);
+
+    const view = renderTaskHall();
+    await waitFor(() => expect(view.getByTestId("student-task-card-5")).toBeTruthy());
+
+    // All 5 demo cases receive 5 distinct deterministic tones (0..4) and elevated .task-card class
+    const tones = [1, 2, 3, 4, 5].map((id) => {
+        const card = view.getByTestId(`student-task-card-${id}`);
+        expect(card.className).toContain("task-card");
+        expect(card.getAttribute("data-variant")).toBe("elevated");
+        return card.getAttribute("data-task-tone");
+    });
+    expect(tones).toEqual(["0", "1", "2", "3", "4"]);
+
+    // 4 KPI cards activate primary / warning / success / auxiliary intents
+    const kpiCards = view.getByTestId("student-hall-kpis").querySelectorAll('[data-slot="kpi-stat-card"]');
+    expect([...kpiCards].map((el) => el.getAttribute("data-intent"))).toEqual([
+        "primary",
+        "warning",
+        "success",
+        "auxiliary",
+    ]);
+
+    // Normal spotlight uses MD3 primary-muted elevated hero
+    const spotlight = view.getByTestId("student-hall-spotlight");
+    expect(spotlight.getAttribute("data-spotlight-tone")).toBe("primary");
+    expect(spotlight.className).toContain("bg-primary-muted");
+    expect(spotlight.className).toContain("border-primary-border");
+    expect(spotlight.className).toContain("shadow-surface");
+
+    // 100% progress bar switches to success intent and graded score strip tints success-muted
+    const submittedProgress = view.getByTestId("student-task-card-3").querySelector('[data-slot="progress"]');
+    expect(submittedProgress?.getAttribute("data-intent")).toBe("success");
+    const gradedScoreStrip = view.getByTestId("student-task-score-4");
+    expect(gradedScoreStrip.className).toContain("bg-success-muted");
+    expect(gradedScoreStrip.className).toContain("border-success-border");
+
+    cleanup();
+
+    // Near-deadline spotlight switches to warning-muted hero
+    installFetch([
+        buildTask({ id: 11, topicId: 1, status: "in_progress", name: "临近截止课题", progress: 60, currentStage: 3, deadline: nearDeadline }),
+    ]);
+    const warningView = renderTaskHall();
+    const warningSpotlight = await warningView.findByTestId("student-hall-spotlight");
+    expect(warningSpotlight.getAttribute("data-spotlight-tone")).toBe("warning");
+    expect(warningSpotlight.className).toContain("bg-warning-muted");
+    expect(warningSpotlight.className).toContain("border-warning-border");
+
+    cleanup();
+
+    // Rejected spotlight switches to destructive-muted hero
+    installFetch([
+        buildTask({ id: 12, topicId: 2, status: "rejected", name: "退回重调课题", progress: 100, currentStage: 5, rejectReason: "请补全分析", deadline: farDeadline }),
+    ]);
+    const rejectedView = renderTaskHall();
+    const rejectedSpotlight = await rejectedView.findByTestId("student-hall-spotlight");
+    expect(rejectedSpotlight.getAttribute("data-spotlight-tone")).toBe("destructive");
+    expect(rejectedSpotlight.className).toContain("bg-destructive-muted");
+    expect(rejectedSpotlight.className).toContain("border-destructive-border");
+});

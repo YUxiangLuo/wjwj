@@ -436,7 +436,7 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
                 {/* Left Studio Canvas: 3 Sequential Pilot Steps */}
                 <div className="min-w-0 space-y-5">
                     {/* Step 1: Pilot Sample Size & Reference Cost */}
-                    <Card className="rounded-surface border-border bg-card" data-testid="student-pilot-plan-card">
+                    <Card variant="elevated" data-testid="student-pilot-plan-card">
                         <CardHeader className="border-b border-border pb-4">
                             <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div>
@@ -635,13 +635,13 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
                                     )}
                                 </div>
 
-                                <div className="flex flex-col justify-between rounded-control border border-border bg-card p-3">
-                                    <div className="flex items-center justify-between text-meta font-medium text-foreground">
+                                <div className="flex flex-col justify-between rounded-control border border-auxiliary-border bg-auxiliary-muted p-3.5" data-testid="student-pilot-cost-tile">
+                                    <div className="flex items-center justify-between gap-2 text-meta font-medium text-auxiliary-strong">
                                         <span className="flex items-center gap-1.5">
-                                            <Coins className="h-4 w-4 text-muted-foreground" />
+                                            <Coins className="h-4 w-4 text-auxiliary-strong" aria-hidden="true" />
                                             首轮参考调研经费估算
                                         </span>
-                                        <span className="tabular-nums">¥{formatStatistic(estimatedPilotCost, 0)}</span>
+                                        <span className="text-section-title font-semibold tabular-nums text-auxiliary-strong">¥{formatStatistic(estimatedPilotCost, 0)}</span>
                                     </div>
                                     <p className="mt-1 text-meta text-muted-foreground tabular-nums">
                                         触达 ¥{fieldworkConfig.contactCostPerUnit}×{displaySizeForCost} + 预期完答礼金 ¥{fieldworkConfig.incentiveCostPerComplete}×{expectedCompletes}
@@ -695,7 +695,7 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
                     </Card>
 
                     {/* Step 2: Pilot Respondent Sampling */}
-                    <Card className="rounded-surface border-border bg-card" data-testid="student-pilot-sampling-card">
+                    <Card variant="elevated" data-testid="student-pilot-sampling-card">
                         <CardHeader className="border-b border-border pb-4">
                             <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div>
@@ -756,7 +756,7 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
                                         </div>
                                     )}
                                 <Tabs value={activeMethod} onValueChange={(v) => setActiveMethod(v as MethodKey)} className="space-y-4">
-                                    <TabsList className="h-auto flex-wrap gap-1 rounded-control bg-muted p-1">
+                                    <TabsList variant="segmented" className="h-auto flex-wrap gap-1">
                                         {enabledMethods.map((method) => (
                                             <TabsTrigger key={method} value={method} className="gap-1.5 px-3.5 py-2 text-label" data-testid={`student-pilot-tab-${method}`}>
                                                 <span>{METHOD_LABELS[method]}</span>
@@ -897,7 +897,7 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
 
                     {/* Step 3: Virtual Questionnaire Dispatch */}
                     <Card
-                        className="rounded-surface border border-border bg-card"
+                        variant="elevated"
                         data-testid="student-pilot-dispatch-card"
                     >
                         <CardHeader className="border-b border-border pb-4">
@@ -1047,8 +1047,8 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
 
                 {/* Right Sticky Inspector: Pilot Readiness Checklist */}
                 <aside className="sticky top-40 space-y-4">
-                    <Card className="rounded-surface border-border bg-card">
-                        <CardHeader className="border-b border-border pb-3">
+                    <Card variant="filled" data-testid="student-pilot-checklist-card">
+                        <CardHeader className="border-b border-outline-variant pb-3">
                             <CardTitle className="text-subheading text-foreground">首轮试投通关清单</CardTitle>
                             <CardDescription>完成三步闭环即可进入阶段三质检台</CardDescription>
                         </CardHeader>
@@ -1059,31 +1059,31 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
                                 const step3Done = allPilotMethodsDispatched;
                                 return (
                                     <>
-                                        <div className={`flex items-center gap-2.5 rounded-control p-3 ${step1Done ? "bg-muted text-foreground" : isPlanDirty ? "border border-warning-border bg-warning-muted text-warning" : "bg-muted text-muted-foreground"}`}>
+                                        <div className={`flex items-center gap-2.5 rounded-control border p-3 ${step1Done ? "border-success-border bg-success-muted font-medium text-success" : isPlanDirty ? "border-warning-border bg-warning-muted font-medium text-warning" : "border-outline-variant bg-surface-container-lowest text-muted-foreground"}`}>
                                             {step1Done ? (
                                                 <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
                                             ) : isPlanDirty ? (
                                                 <AlertCircle className="h-4 w-4 shrink-0" />
                                             ) : (
-                                                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-circle border border-border bg-card font-mono text-meta">1</span>
+                                                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-circle border border-outline-variant bg-surface-container-low font-mono text-meta">1</span>
                                             )}
                                             <span>{step1Done ? `1. 保存试投样本量规划（${planSavedSize} 份）` : isPlanDirty ? "1. 参数已改动，需更新方案" : "1. 保存试投样本量规划"}</span>
                                         </div>
-                                        <div className={`flex items-center gap-2.5 rounded-control p-3 ${step2Done ? "bg-muted text-foreground" : "bg-muted text-muted-foreground"}`}>
+                                        <div className={`flex items-center gap-2.5 rounded-control border p-3 ${step2Done ? "border-success-border bg-success-muted font-medium text-success" : "border-outline-variant bg-surface-container-lowest text-muted-foreground"}`}>
                                             {step2Done ? (
                                                 <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
                                             ) : (
-                                                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-circle border border-border bg-card font-mono text-meta">2</span>
+                                                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-circle border border-outline-variant bg-surface-container-low font-mono text-meta">2</span>
                                             )}
                                             <span>2. 抽取首轮受访者名单{step2Done ? "（已就绪）" : ""}</span>
                                         </div>
-                                        <div className={`flex items-center gap-2.5 rounded-control p-3 ${step3Done ? "bg-muted text-foreground" : hasStalePilotSampling ? "border border-warning-border bg-warning-muted text-warning" : "bg-muted text-muted-foreground"}`}>
+                                        <div className={`flex items-center gap-2.5 rounded-control border p-3 ${step3Done ? "border-success-border bg-success-muted font-medium text-success" : hasStalePilotSampling ? "border-warning-border bg-warning-muted font-medium text-warning" : "border-outline-variant bg-surface-container-lowest text-muted-foreground"}`}>
                                             {step3Done ? (
                                                 <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
                                             ) : hasStalePilotSampling ? (
                                                 <AlertCircle className="h-4 w-4 shrink-0" />
                                             ) : (
-                                                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-circle border border-border bg-card font-mono text-meta">3</span>
+                                                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-circle border border-outline-variant bg-surface-container-low font-mono text-meta">3</span>
                                             )}
                                             <span>
                                                 3. {hasStalePilotSampling ? "名单已更新，需重新发放问卷" : `发放问卷并回收试投答卷${pilotDiag && step3Done ? `（有效 ${pilotDiag.cleanedValidCount} 份）` : ""}`}
@@ -1095,9 +1095,9 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
                         </CardContent>
                     </Card>
 
-                    <Card className="rounded-surface border-border bg-card">
+                    <Card variant="filled" data-testid="student-pilot-tips-card">
                         <CardHeader className="pb-2">
-                            <CardTitle className="text-label font-medium text-foreground">为什么商业调研必须先试投？</CardTitle>
+                            <CardTitle className="text-label font-semibold text-foreground">为什么商业调研必须先试投？</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-2 text-meta leading-relaxed text-muted-foreground">
                             <p>1. 检验问卷长度与题序是否引发受访者中途弃答或闪电敷衍作答。</p>

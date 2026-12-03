@@ -205,7 +205,7 @@ export function SubmissionPreview() {
         <div className="mx-auto max-w-4xl space-y-5" data-testid="student-submission-preview">
             <PageHeader border={false}>
                 <div className="min-w-0">
-                    <h1 className="text-page-title font-medium text-foreground">提交前预览</h1>
+                    <h1 className="text-page-title font-semibold text-foreground">提交前预览</h1>
                     <p className="mt-1 text-label text-muted-foreground">
                         实验课题：<span className="font-medium text-foreground">{task.name}</span>
                     </p>
@@ -224,19 +224,19 @@ export function SubmissionPreview() {
             <section
                 data-testid="student-preview-submit-panel"
                 aria-labelledby="preview-submit-heading"
-                className="flex flex-wrap items-center justify-between gap-4 rounded-surface border border-border bg-card p-5"
+                className="flex flex-wrap items-center justify-between gap-4 rounded-surface border border-primary-border bg-primary-muted p-5 shadow-surface"
             >
                 <div className="min-w-0 flex-1">
-                    <h2 id="preview-submit-heading" className="text-subheading font-medium text-foreground">确认内容并提交</h2>
+                    <h2 id="preview-submit-heading" className="text-subheading font-semibold text-foreground">确认内容并提交</h2>
                     <p className="mt-1 text-label text-muted-foreground">提交后内容冻结；教师驳回后，可重开阶段修改。</p>
                     {!canSubmit && (
-                        <div className="mt-2.5 flex items-center gap-2 text-label text-destructive">
+                        <div className="mt-2.5 flex items-center gap-2 rounded-control border border-destructive-border bg-destructive-muted px-3 py-2 text-label text-destructive">
                             <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                             <span>{submitBlocker}</span>
                         </div>
                     )}
                     {error && (
-                        <div role="alert" data-testid="student-preview-submit-error" className="mt-2.5 text-label text-destructive">
+                        <div role="alert" data-testid="student-preview-submit-error" className="mt-2.5 rounded-control border border-destructive-border bg-destructive-muted px-3 py-2 text-label text-destructive">
                             {error}
                         </div>
                     )}
@@ -262,9 +262,9 @@ export function SubmissionPreview() {
                 </Button>
             </section>
 
-            <section aria-labelledby="preview-content-heading" className="rounded-surface border border-border bg-card p-5">
+            <section aria-labelledby="preview-content-heading" className="rounded-surface border border-outline-variant bg-surface-container-lowest p-5">
                 <div>
-                    <h2 id="preview-content-heading" className="text-subheading font-medium text-foreground">提交内容</h2>
+                    <h2 id="preview-content-heading" className="text-subheading font-semibold text-foreground">提交内容</h2>
                     <p className="mt-1 text-label text-muted-foreground">报告为主要提交内容，问卷与波次轨迹供核对。</p>
                 </div>
 
@@ -364,7 +364,7 @@ export function SubmissionPreview() {
                                     阶段五：商务分析与决策报告
                                 </h3>
                                 {reportContent ? (
-                                    <div className="rounded-surface bg-muted p-5">
+                                    <div className="rounded-surface border border-outline-variant bg-surface-container-low p-5">
                                         <RichTextContent
                                             html={reportContent}
                                             className="max-w-3xl text-label leading-relaxed text-foreground"

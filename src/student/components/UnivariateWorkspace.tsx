@@ -312,8 +312,8 @@ export function UnivariateWorkspace({
                     教师尚未提供变量字典，暂不能运行深度分析。
                 </p>
             ) : (
-                <Card className="rounded-surface border-border bg-card">
-                    <CardHeader className="border-b border-border pb-4">
+                <Card variant="elevated" data-testid="student-univariate-builder-card">
+                    <CardHeader className="border-b border-outline-variant pb-4">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                             <div>
                                 <CardTitle className="flex items-center gap-2 text-section-title text-foreground">
@@ -537,27 +537,41 @@ export function UnivariateWorkspace({
             )}
 
             <section className="space-y-3">
-                <h2 className="text-section-title font-medium text-foreground">
+                <h2 className="text-section-title font-semibold text-foreground">
                     已保存实证分析卡片（{records.length}/{capacity}）
                 </h2>
                 {records.length === 0 ? (
-                    <div className="rounded-surface border border-dashed border-border bg-card py-10 text-center text-label text-muted-foreground">
+                    <div className="rounded-surface border border-dashed border-outline-variant bg-surface-container-lowest py-10 text-center text-label text-muted-foreground">
                         尚未保存分析记录。在上方输入商业子问题并选择目标变量（及可选客群维度）后点击「执行并保存分析卡片」。
                     </div>
                 ) : (
                     records.map(record => {
                         const isReferenced = references.includes(record.id);
+                        const cardState = record.stale ? "stale" : isReferenced ? "cited" : "active";
+                        const leftAccentClass =
+                            cardState === "stale"
+                                ? "border-l-[3px] border-l-warning"
+                                : cardState === "cited"
+                                    ? "border-l-[3px] border-l-success"
+                                    : "border-l-[3px] border-l-primary";
                         return (
-                            <article key={record.id} className="rounded-surface border border-border bg-card p-5">
-                                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-3">
+                            <article
+                                key={record.id}
+                                data-testid={`student-univariate-card-${record.id}`}
+                                data-card-state={cardState}
+                                className={`rounded-surface border border-outline-variant bg-surface-container-lowest p-5 shadow-surface ${leftAccentClass}`}
+                            >
+                                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-outline-variant pb-3">
                                     <div className="min-w-0 flex-1 space-y-1.5">
                                         <div className="flex flex-wrap items-center gap-2">
-                                            <h3 className="text-subheading font-medium text-foreground">{record.config.question}</h3>
+                                            <h3 className="text-subheading font-semibold text-foreground">{record.config.question}</h3>
                                             {record.result.kind === "crosstab" && (
                                                 <StatusBadge intent="primary">客群交叉对比</StatusBadge>
                                             )}
                                             {record.waveNumber && (
-                                                <StatusBadge intent="neutral">Wave {record.waveNumber}</StatusBadge>
+                                                <StatusBadge intent={record.waveNumber >= 2 ? "auxiliary" : "info"}>
+                                                    Wave {record.waveNumber}
+                                                </StatusBadge>
                                             )}
                                             {isReferenced && (
                                                 <StatusBadge intent="success">

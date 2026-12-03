@@ -47,3 +47,13 @@ test("labels z times design SE as a normal approximation rather than a validated
     expect(html).toContain("它不表示覆盖率已经验证，也不是正式置信区间");
     expect(html).toContain("不能单独证明无偏、代表性或某种方法更好");
 });
+
+test("promotes 虚拟总体真值 into an auxiliary tonal benchmark tile and tonal table header", () => {
+    const html = renderToStaticMarkup(<TargetMetricsPanel target={target} methods={["simple"]} />);
+
+    expect(html).toContain('data-testid="student-target-population-tile"');
+    expect(html).toContain("bg-auxiliary-muted");
+    expect(html).toContain("border-auxiliary-border");
+    expect(html).toContain("text-auxiliary-strong");
+    expect(html).toContain("bg-surface-container");
+});

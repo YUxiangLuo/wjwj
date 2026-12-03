@@ -331,10 +331,14 @@ describe("Stage 4 AdaptiveRefinementStage step-flow, proportion validation & dis
         view.rerender(<AdaptiveRefinementStage onPrev={() => undefined} />);
 
         // Undispatched Wave 3 shows onboarding instead of stale Wave 2 scorecard, while historical Wave 2 view shows WaveDeltaScorecard
+        expect(view.getByTestId("student-refinement-wave-badge").getAttribute("data-intent")).toBe("auxiliary");
         expect(view.queryByTestId("student-refinement-wave3-onboarding") !== null).toBe(true);
         expect(view.queryByTestId("wave-delta-scorecard") === null).toBe(true);
         fireEvent.click(view.getByTestId("student-refinement-switch-wave-2"));
-        expect(view.queryByTestId("student-refinement-prior-wave-view") !== null).toBe(true);
+        const priorWaveView = view.getByTestId("student-refinement-prior-wave-view");
+        expect(priorWaveView.getAttribute("data-variant")).toBe("filled");
+        expect(priorWaveView.className).toContain("bg-surface-container-low");
+        expect(priorWaveView.textContent).toContain("只读历史档案");
         expect(view.queryByTestId("wave-delta-scorecard") !== null).toBe(true);
     });
 

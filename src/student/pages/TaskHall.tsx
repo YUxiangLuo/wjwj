@@ -133,6 +133,11 @@ function DeadlineDisplay({ deadline, status, notOpenYet }: { deadline: string | 
     return <span className="text-meta font-medium text-muted-foreground">还剩 {remaining.calendarDays} 天</span>;
 }
 
+export function getTaskTone(task: Pick<StudentTask, "id" | "topicId">): number {
+    const seed = task.topicId > 0 ? task.topicId : task.id;
+    return (((seed - 1) % 6) + 6) % 6;
+}
+
 interface TaskCardProps {
     task: StudentTask;
 }
@@ -190,18 +195,22 @@ function TaskCard({ task }: TaskCardProps) {
         }
     };
 
-    const waveLabel = task.activeWaveNumber && task.activeWaveNumber >= 2
+    const isFormalWave = Boolean(task.activeWaveNumber && task.activeWaveNumber >= 2);
+    const waveLabel = isFormalWave
         ? `第 ${task.activeWaveNumber} 轮正式投`
         : "第 1 轮试投";
 
     return (
         <Card
-            className="flex h-full flex-col gap-3.5 rounded-surface border border-border bg-card py-4 transition-none hover:border-primary-border"
+            variant="elevated"
+            interactive
+            data-task-tone={getTaskTone(task)}
+            className="task-card h-full gap-3.5 py-4"
             data-testid={`student-task-card-${task.id}`}
         >
             <CardHeader className="pb-0 text-foreground">
                 <div className="flex items-start justify-between gap-2.5">
-                    <CardTitle className="min-w-0 flex-1 text-subheading font-medium text-foreground">
+                    <CardTitle className="min-w-0 flex-1 text-subheading font-semibold text-foreground">
                         <Link
                             to={`/task/${task.id}`}
                             title={task.name}
@@ -211,7 +220,7 @@ function TaskCard({ task }: TaskCardProps) {
                             <span className="line-clamp-2 break-words">{task.name}</span>
                         </Link>
                     </CardTitle>
-                    <StatusBadge intent={status.intent} className="whitespace-nowrap">{status.label}</StatusBadge>
+                    <StatusBadge intent={status.intent} dot={status.intent !== "neutral"} className="whitespace-nowrap">{status.label}</StatusBadge>
                 </div>
                 <CardDescription className="line-clamp-2 text-muted-foreground">
                     {task.description ? getRichTextPlainText(task.description) : "围绕商业管理问题完成试投质检、抽样调优与统计推断闭环。"}
@@ -225,17 +234,28 @@ function TaskCard({ task }: TaskCardProps) {
                                 <span className="text-muted-foreground">闭环完成度</span>
                                 <div className="flex items-center gap-2">
                                     {task.activeWaveNumber && task.activeWaveNumber >= 1 && task.status === "in_progress" && (
-                                        <span className="rounded-pill bg-muted px-2.5 py-0.5 text-meta font-medium text-muted-foreground">
+                                        <span
+                                            className={`rounded-pill border px-2.5 py-0.5 text-meta font-medium ${
+                                                isFormalWave
+                                                    ? "border-auxiliary-border bg-auxiliary-muted text-auxiliary-strong"
+                                                    : "border-info-border bg-info-muted text-info"
+                                            }`}
+                                        >
                                             {waveLabel}
                                         </span>
                                     )}
-                                    <span className="font-medium tabular-nums text-foreground">{task.progress}%</span>
+                                    <span className="font-semibold tabular-nums text-foreground">{task.progress}%</span>
                                 </div>
                             </div>
-                            <Progress aria-label={`${task.name}实验进度`} value={task.progress} className="h-1.5 bg-muted [&>div]:bg-primary" />
+                            <Progress
+                                aria-label={`${task.name}实验进度`}
+                                value={task.progress}
+                                intent={task.progress >= 100 ? "success" : "primary"}
+                                className="h-1.5"
+                            />
                             {task.status === "in_progress" && task.currentStage > 0 && task.currentStage <= stageNames.length && (
                                 <p className="flex items-center gap-1.5 text-meta text-muted-foreground">
-                                    <span className="h-1.5 w-1.5 rounded-circle bg-primary" aria-hidden="true" />
+                                    <span className="task-tone-dot h-1.5 w-1.5 rounded-circle" aria-hidden="true" />
                                     阶段 {task.currentStage}/5：{stageNames[task.currentStage - 1]}
                                 </p>
                             )}
@@ -243,9 +263,12 @@ function TaskCard({ task }: TaskCardProps) {
                     )}
 
                     {task.status === "graded" && task.score !== undefined && (
-                        <div className="flex items-center justify-between rounded-surface bg-muted px-3.5 py-2.5">
-                            <span className="text-meta text-muted-foreground">综合结项评分</span>
-                            <span className="text-section-title font-medium tabular-nums text-success">{task.score}</span>
+                        <div
+                            className="flex items-center justify-between rounded-surface border border-success-border bg-success-muted px-3.5 py-2.5"
+                            data-testid={`student-task-score-${task.id}`}
+                        >
+                            <span className="text-meta font-medium text-success">综合结项评分</span>
+                            <span className="text-section-title font-semibold tabular-nums text-success">{task.score}</span>
                         </div>
                     )}
 
@@ -388,6 +411,15 @@ export function TaskHall() {
     }, [tasks]);
 
     const spotlightTask = useMemo(() => getNextActionableTask(tasks), [tasks]);
+    const spotlightRemaining = useMemo(
+        () => (spotlightTask ? getRemainingDeadlineSummary(spotlightTask.deadline) : null),
+        [spotlightTask],
+    );
+    const spotlightTone: "destructive" | "warning" | "primary" = spotlightTask?.status === "rejected"
+        ? "destructive"
+        : spotlightRemaining && !spotlightRemaining.passed && spotlightRemaining.remainingMs <= 7 * DAY_MS
+            ? "warning"
+            : "primary";
 
     if (loading) {
         return <LoadingStatus className="py-24" iconClassName="h-10 w-10" label="正在加载商业统计实验任务" />;
@@ -397,24 +429,24 @@ export function TaskHall() {
         <div className="space-y-5">
             <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
-                    <h1 className="text-page-title font-medium text-foreground">商业调研实验大厅</h1>
+                    <h1 className="text-page-title font-semibold text-foreground">商业调研实验大厅</h1>
                     <p className="mt-1 text-label text-muted-foreground">
                         完整体验「商业问卷设计 → 首轮试投 → 回收质检诊断 → 抽样调优二轮投放 → 商务决策报告」五阶段闭环（UTC+8）
                     </p>
                 </div>
                 {latestAnnouncement && (
-                    <div className="flex items-center gap-2.5 rounded-pill border border-border bg-muted py-1.5 pr-2 pl-3.5">
+                    <div className="flex items-center gap-2.5 rounded-pill border border-primary-border bg-primary-muted py-1.5 pr-2 pl-3.5">
                         <Info className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                         <span className="max-w-xs truncate text-meta font-medium text-foreground">{latestAnnouncement.title}</span>
                         {announcements.length > 1 && (
-                            <span className="rounded-pill bg-card px-2 py-0.5 text-meta tabular-nums text-muted-foreground">
+                            <span className="rounded-pill bg-surface-container-lowest px-2 py-0.5 text-meta tabular-nums text-muted-foreground">
                                 共 {announcements.length} 条
                             </span>
                         )}
                         <Button
                             variant="ghost"
                             size="sm"
-                            className="h-7 px-2.5 text-meta font-medium text-primary hover:bg-primary-muted hover:text-primary"
+                            className="h-7 px-2.5 text-meta font-medium text-primary hover:bg-primary-container hover:text-primary-container-foreground"
                             onClick={() => {
                                 setSelectedAnnouncement(latestAnnouncement);
                                 setShowAnnouncements(true);
@@ -439,28 +471,28 @@ export function TaskHall() {
                                     : "点击课题卡片立项启动"
                         }
                         icon={BriefcaseBusiness}
-                        intent="neutral"
+                        intent={hallMetrics.actionable > 0 ? "primary" : "neutral"}
                     />
                     <KpiStatCard
                         label="待教师批改"
                         value={hallMetrics.submitted}
                         hint="已完成多轮投放并冻结快照"
                         icon={Layers}
-                        intent="neutral"
+                        intent={hallMetrics.submitted > 0 ? "warning" : "neutral"}
                     />
                     <KpiStatCard
                         label="已获评结项"
                         value={hallMetrics.gradedCount}
                         hint="可随时复盘历史实验快照"
                         icon={CheckCircle2}
-                        intent="neutral"
+                        intent={hallMetrics.gradedCount > 0 ? "success" : "neutral"}
                     />
                     <KpiStatCard
                         label="已结项平均分"
                         value={hallMetrics.avgScore}
                         hint="综合问卷、抽样闭环与报告"
                         icon={Trophy}
-                        intent="neutral"
+                        intent={hallMetrics.avgScore !== "—" ? "auxiliary" : "neutral"}
                     />
                 </div>
             )}
@@ -468,32 +500,37 @@ export function TaskHall() {
             {spotlightTask && (
                 <section
                     aria-label="当前优先推进课题"
-                    className={`flex flex-wrap items-center justify-between gap-5 rounded-surface border px-5 py-4 ${
-                        spotlightTask.status === "rejected"
-                            ? "border-destructive-border bg-card"
-                            : "border-border bg-muted"
+                    data-spotlight-tone={spotlightTone}
+                    className={`flex flex-wrap items-center justify-between gap-5 rounded-surface border px-5 py-4 shadow-surface ${
+                        spotlightTone === "destructive"
+                            ? "border-destructive-border bg-destructive-muted"
+                            : spotlightTone === "warning"
+                                ? "border-warning-border bg-warning-muted"
+                                : "border-primary-border bg-primary-muted"
                     }`}
                     data-testid="student-hall-spotlight"
                 >
                     <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
-                            {spotlightTask.status === "rejected" ? (
-                                <StatusBadge intent="destructive">需按退回意见重调</StatusBadge>
+                            {spotlightTone === "destructive" ? (
+                                <StatusBadge intent="destructive" dot>需按退回意见重调</StatusBadge>
+                            ) : spotlightTone === "warning" ? (
+                                <StatusBadge intent="warning" dot>临近截止 · 优先推进</StatusBadge>
                             ) : (
-                                <span className="rounded-pill bg-accent px-3 py-0.5 text-meta font-medium text-accent-foreground">
+                                <span className="rounded-pill bg-primary px-3 py-0.5 text-meta font-medium text-primary-foreground">
                                     推荐优先推进
                                 </span>
                             )}
                             {(spotlightTask.status === "in_progress" || spotlightTask.status === "rejected") && spotlightTask.currentStage >= 1 && spotlightTask.currentStage <= 5 && (
-                                <span className={`text-meta font-medium ${spotlightTask.status === "rejected" ? "text-destructive" : "text-muted-foreground"}`}>
+                                <span className={`text-meta font-medium ${spotlightTone === "destructive" ? "text-destructive" : spotlightTone === "warning" ? "text-warning" : "text-primary"}`}>
                                     当前位于第 {spotlightTask.currentStage} 阶段 · {stageNames[spotlightTask.currentStage - 1]}
                                 </span>
                             )}
                         </div>
-                        <h2 className="text-section-title font-medium text-foreground">{spotlightTask.name}</h2>
+                        <h2 className="text-section-title font-semibold text-foreground">{spotlightTask.name}</h2>
                         {spotlightTask.status === "rejected" && spotlightTask.rejectReason ? (
                             <p className="text-label leading-relaxed text-destructive" data-testid="student-hall-spotlight-rejection">
-                                <span className="font-medium">教师退回意见：</span>
+                                <span className="font-semibold">教师退回意见：</span>
                                 {spotlightTask.rejectReason}
                             </p>
                         ) : (
@@ -505,11 +542,11 @@ export function TaskHall() {
                         )}
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-                        <Button asChild variant="outline">
+                        <Button asChild variant="outline" className="bg-surface-container-lowest">
                             <Link to={`/task/${spotlightTask.id}`}>课题任务书</Link>
                         </Button>
                         {spotlightTask.status === "rejected" && (
-                            <Button asChild variant="outline">
+                            <Button asChild variant="outline" className="bg-surface-container-lowest">
                                 <Link to={`/task/${spotlightTask.id}/result`}>查看批改详情</Link>
                             </Button>
                         )}
@@ -528,17 +565,17 @@ export function TaskHall() {
             )}
 
             {/* Filter Header */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-                <h2 className="text-section-title font-medium text-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-outline-variant pb-4">
+                <h2 className="text-section-title font-semibold text-foreground">
                     全部商业统计课题
                 </h2>
-                <div className="flex rounded-pill border border-border bg-muted p-1">
+                <div className="flex rounded-pill border border-outline-variant bg-surface-container p-1">
                     <button
                         type="button"
                         onClick={() => setFilter("all")}
                         data-testid="student-filter-all"
                         aria-pressed={filter === "all"}
-                        className={`rounded-pill px-4 py-1.5 text-label font-medium transition-none outline-none focus-visible:ring-2 focus-visible:ring-ring ${filter === "all" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                        className={`rounded-pill px-4 py-1.5 text-label font-medium transition-colors duration-100 outline-none focus-visible:ring-2 focus-visible:ring-ring ${filter === "all" ? "bg-surface-container-lowest font-semibold text-foreground shadow-surface" : "text-muted-foreground hover:text-foreground"}`}
                     >
                         全部 <span className="text-meta tabular-nums">({tasks.length})</span>
                     </button>
@@ -547,7 +584,7 @@ export function TaskHall() {
                         onClick={() => setFilter("in_progress")}
                         data-testid="student-filter-in-progress"
                         aria-pressed={filter === "in_progress"}
-                        className={`rounded-pill px-4 py-1.5 text-label font-medium transition-none outline-none focus-visible:ring-2 focus-visible:ring-ring ${filter === "in_progress" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                        className={`rounded-pill px-4 py-1.5 text-label font-medium transition-colors duration-100 outline-none focus-visible:ring-2 focus-visible:ring-ring ${filter === "in_progress" ? "bg-surface-container-lowest font-semibold text-foreground shadow-surface" : "text-muted-foreground hover:text-foreground"}`}
                     >
                         进行中 <span className="text-meta tabular-nums">({hallMetrics.ongoing})</span>
                     </button>
@@ -556,7 +593,7 @@ export function TaskHall() {
                         onClick={() => setFilter("submitted")}
                         data-testid="student-filter-submitted"
                         aria-pressed={filter === "submitted"}
-                        className={`rounded-pill px-4 py-1.5 text-label font-medium transition-none outline-none focus-visible:ring-2 focus-visible:ring-ring ${filter === "submitted" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                        className={`rounded-pill px-4 py-1.5 text-label font-medium transition-colors duration-100 outline-none focus-visible:ring-2 focus-visible:ring-ring ${filter === "submitted" ? "bg-surface-container-lowest font-semibold text-foreground shadow-surface" : "text-muted-foreground hover:text-foreground"}`}
                     >
                         已提交 <span className="text-meta tabular-nums">({hallMetrics.submitted})</span>
                     </button>
@@ -565,7 +602,7 @@ export function TaskHall() {
                         onClick={() => setFilter("graded")}
                         data-testid="student-filter-graded"
                         aria-pressed={filter === "graded"}
-                        className={`rounded-pill px-4 py-1.5 text-label font-medium transition-none outline-none focus-visible:ring-2 focus-visible:ring-ring ${filter === "graded" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                        className={`rounded-pill px-4 py-1.5 text-label font-medium transition-colors duration-100 outline-none focus-visible:ring-2 focus-visible:ring-ring ${filter === "graded" ? "bg-surface-container-lowest font-semibold text-foreground shadow-surface" : "text-muted-foreground hover:text-foreground"}`}
                     >
                         已批改 <span className="text-meta tabular-nums">({hallMetrics.gradedCount})</span>
                     </button>
@@ -639,10 +676,10 @@ export function TaskHall() {
                                     <button
                                         key={announcement.id}
                                         type="button"
-                                        className={`w-full rounded-surface border p-3.5 text-left transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                                        className={`w-full rounded-surface border p-3.5 text-left transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                                             isSelected
-                                                ? "border-transparent bg-accent text-accent-foreground"
-                                                : "border-border bg-card text-foreground hover:bg-muted"
+                                                ? "border-primary-border bg-primary-container font-semibold text-primary-container-foreground"
+                                                : "border-outline-variant bg-surface-container-lowest text-foreground hover:bg-surface-container-low"
                                         }`}
                                         onClick={() => handleOpenAnnouncement(announcement)}
                                     >

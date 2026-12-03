@@ -164,7 +164,65 @@ test("graded result distinguishes component scores from their weights", async ()
     expect(Boolean(view.getByTestId("student-submission-feedback").compareDocumentPosition(view.getByTestId("student-submission-content")) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     // UX-25: no redundant stacked "返回任务" link and feedback prose capped at max-w-3xl
     expect(view.queryByRole("link", { name: /返回任务/ })).toBeNull();
-    expect(view.getByTestId("student-submission-feedback").querySelector("p")?.className).toContain("max-w-3xl");
+    const feedbackProse = view.getByTestId("student-submission-feedback").querySelector("p");
+    expect(feedbackProse?.className).toContain("max-w-3xl");
+    // Phase P2: featured total score tier (>=85 success) and auxiliary teacher-comment quote accent
+    const totalScoreTile = view.getByTestId("student-submission-total-score");
+    expect(totalScoreTile.getAttribute("data-score-tier")).toBe("high");
+    expect(totalScoreTile.className).toContain("bg-success-muted");
+    expect(totalScoreTile.className).toContain("border-success-border");
+    expect(feedbackProse?.className).toContain("border-l-[3px]");
+    expect(feedbackProse?.className).toContain("border-l-auxiliary");
+    expect(feedbackProse?.className).toContain("bg-auxiliary-muted");
+});
+
+test.each([
+    { totalScore: 76, expectedTier: "pass", expectedBg: "bg-primary-muted", expectedBorder: "border-primary-border" },
+    { totalScore: 52, expectedTier: "fail", expectedBg: "bg-destructive-muted", expectedBorder: "border-destructive-border" },
+] as const)("Phase P2: SubmissionDetail maps total score $totalScore to semantic tier $expectedTier", async ({ totalScore, expectedTier, expectedBg, expectedBorder }) => {
+    globalThis.fetch = mock(async () => Response.json({
+        success: true,
+        data: {
+            id: 503,
+            taskId: 40,
+            version: 15,
+            topicId: 12,
+            topicName: "分档总分测试",
+            submittedAt: "2026-03-08T08:00:00.000Z",
+            status: "graded",
+            scoreQuestionnaire: totalScore,
+            scoreProcess: totalScore,
+            scoreReport: totalScore,
+            totalScore,
+            teacherComment: null,
+            rejectReason: null,
+            gradedAt: "2026-03-08T10:00:00.000Z",
+            graderName: "王老师",
+            weights: { questionnaire: 30, process: 30, report: 40 },
+            snapshot: {
+                topicName: "分档总分测试",
+                studentName: "学生",
+                populationSize: 100,
+                questionnaire: null,
+                samplePlan: null,
+                samplingResults: null,
+                samplingPolicy: { version: 1, methods: {} },
+                reportContent: "",
+            },
+        },
+    })) as unknown as typeof fetch;
+
+    const view = render(
+        <MemoryRouter initialEntries={["/task/40/result"]}>
+            <Routes><Route path="/task/:taskId/result" element={<SubmissionDetailPage />} /></Routes>
+        </MemoryRouter>,
+    );
+
+    const tile = await view.findByTestId("student-submission-total-score");
+    expect(tile.getAttribute("data-score-tier")).toBe(expectedTier);
+    expect(tile.className).toContain(expectedBg);
+    expect(tile.className).toContain(expectedBorder);
+    expect(tile.innerHTML).toContain("text-display font-semibold");
 });
 
 test("proportion submission forwards contract target to WaveLoopSnapshot for percentage formatting", async () => {

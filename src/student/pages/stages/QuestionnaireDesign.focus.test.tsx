@@ -212,8 +212,19 @@ test("Stage 1 imports a 22-category recommended target question, auto-binds it, 
     await waitFor(() => expect(view.getByText(/已关联变量：cat22（主指标）/)).toBeTruthy());
     expect((view.getByTestId("student-questionnaire-next") as HTMLButtonElement).disabled).toBe(false);
 
+    // Phase P2: primary-target bound question row carries 3px left primary accent and filled right rail
+    const primaryItem = view.container.querySelector('[data-primary-target="true"]');
+    expect(primaryItem).not.toBeNull();
+    expect(primaryItem?.className).toContain("border-l-[3px]");
+    expect(primaryItem?.className).toContain("border-l-primary");
+    expect(primaryItem?.className).toContain("bg-primary-muted");
+    const filledGuides = view.getByTestId("student-questionnaire-reference").querySelectorAll('[data-slot="card"][data-variant="filled"]');
+    expect(filledGuides).toHaveLength(2);
+
     fireEvent.click(view.getByTestId("student-questionnaire-step-4"));
     await waitFor(() => expect(view.getByText("作答配置：配置有效")).toBeTruthy());
+    expect(view.getByTestId("student-questionnaire-dryrun-card").className).toContain("bg-primary-muted");
+    expect(view.getByTestId("student-questionnaire-structure").getAttribute("data-variant")).toBe("filled");
     expect(view.getByTestId("student-questionnaire-structure").textContent).toContain("100 / 100");
     expect((view.getByTestId("student-questionnaire-start-preview") as HTMLButtonElement).disabled).toBe(false);
 });

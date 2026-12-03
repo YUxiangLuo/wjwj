@@ -43,29 +43,32 @@ export function TargetMetricsPanel({ target, methods = availableTargetMethods(ta
                 <h2 className="text-section-title font-semibold text-foreground">研究目标结果</h2>
                 <p className="text-label text-muted-foreground">{target.plannedMarginOfError !== null ? <>本次规划误差半宽：<strong className="font-semibold text-foreground">{formatMargin(target.plannedMarginOfError)}</strong></> : "本次尚未设置可比较的规划误差半宽"}</p>
             </div>
-            <div className="min-w-0 border-l border-border pl-4">
-                <p className="text-meta text-muted-foreground">虚拟总体真值 · 用于教学对照</p>
-                <p className="mt-1 text-label font-medium tabular-nums text-foreground" data-testid="student-target-population-value">{formatEstimate(target.populationValue)}</p>
+            <div
+                className="min-w-0 rounded-surface border border-auxiliary-border bg-auxiliary-muted px-4 py-2.5"
+                data-testid="student-target-population-tile"
+            >
+                <p className="text-meta font-medium text-auxiliary-strong">虚拟总体真值 · 用于教学对照</p>
+                <p className="mt-1 text-section-title font-semibold tabular-nums text-auxiliary-strong" data-testid="student-target-population-value">{formatEstimate(target.populationValue)}</p>
             </div>
         </PageHeader>
-        <div role="region" aria-label="研究目标结果表，可横向滚动" tabIndex={0} className="max-w-full overflow-auto rounded-surface border border-border outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <div role="region" aria-label="研究目标结果表，可横向滚动" tabIndex={0} className="max-w-full overflow-auto rounded-surface border border-outline-variant outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <table className="w-full min-w-[42rem] text-left text-label">
                 <caption className="sr-only">已完成抽样方法的目标估计与规划精度比较</caption>
-                <thead className="bg-muted text-muted-foreground">
+                <thead className="bg-surface-container text-foreground">
                     <tr>
-                        <th scope="col" className="px-4 py-3 font-medium">抽样方法</th>
-                        <th scope="col" className="px-4 py-3 font-medium">实际入样量</th>
-                        <th scope="col" className="px-4 py-3 font-medium">目标估计</th>
-                        <th scope="col" className="px-4 py-3 font-medium">{target.confidenceLevel}% 正态近似教学半宽</th>
-                        <th scope="col" className="px-4 py-3 font-medium">与规划半宽比较</th>
+                        <th scope="col" className="px-4 py-3 font-semibold">抽样方法</th>
+                        <th scope="col" className="px-4 py-3 font-semibold">实际入样量</th>
+                        <th scope="col" className="px-4 py-3 font-semibold">目标估计</th>
+                        <th scope="col" className="px-4 py-3 font-semibold">{target.confidenceLevel}% 正态近似教学半宽</th>
+                        <th scope="col" className="px-4 py-3 font-semibold">与规划半宽比较</th>
                     </tr>
                 </thead>
-                <tbody className="divide-y divide-border bg-card">
+                <tbody className="divide-y divide-outline-variant bg-surface-container-lowest">
                     {methods.map(method => {
                         const metrics = target.methods[method];
                         const comparable = metrics.marginOfError !== null && target.plannedMarginOfError !== null;
                         const meetsTarget = comparable && metrics.marginOfError! <= target.plannedMarginOfError! * (1 + 1e-9);
-                        return <tr key={method} data-testid={`student-target-method-${method}`}>
+                        return <tr key={method} data-testid={`student-target-method-${method}`} className="transition-colors duration-100 hover:bg-surface-container-low">
                             <th scope="row" className="px-4 py-3 font-medium text-foreground">{METHOD_META[method].label}</th>
                             <td className="px-4 py-3 tabular-nums">{metrics.sampleSize?.toLocaleString() ?? "—"}</td>
                             <td className="px-4 py-3 font-semibold tabular-nums">{formatEstimate(metrics.estimate)}</td>
@@ -88,7 +91,7 @@ export function TargetMetricsPanel({ target, methods = availableTargetMethods(ta
                         : metrics.reliability.status === "ok"
                             ? metrics.standardError === 0 ? "已知设计下估计不随抽样变化" : "未触发筛查提示；区间覆盖率尚未验证"
                             : metrics.reliability.status === "census" ? "覆盖完整虚拟总体" : "暂无可用的近似条件评估。";
-                    return <section key={method} className="space-y-3 rounded-surface bg-muted p-4">
+                    return <section key={method} className="space-y-3 rounded-surface border border-outline-variant bg-surface-container-low p-4">
                         <h3 className="text-label font-medium">{METHOD_META[method].label}</h3>
                         <dl className="grid grid-cols-2 gap-3 text-meta">
                             <div><dt className="text-muted-foreground">{kind === "proportion" ? "设计 SE（百分点）" : `设计 SE${target.unit ? `（${target.unit}）` : ""}`}</dt><dd className="mt-1 font-medium tabular-nums">{metrics.standardError === null ? "—" : formatStatistic(kind === "proportion" ? metrics.standardError * 100 : metrics.standardError)}</dd></div>

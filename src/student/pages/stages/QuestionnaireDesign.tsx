@@ -527,7 +527,7 @@ export function QuestionnaireDesign() {
             case 1:
                 return (
                     <div className="flex flex-wrap items-start gap-5">
-                        <Card className="min-w-0 flex-[3_1_36rem] rounded-surface border-border bg-card">
+                        <Card variant="elevated" className="min-w-0 flex-[3_1_36rem]">
                             <CardHeader>
                                 <CardTitle className="flex items-center gap-2 text-foreground">
                                     <MessageSquare className="w-5 h-5 text-primary" />
@@ -575,10 +575,10 @@ export function QuestionnaireDesign() {
                                 </div>
                             </CardContent>
                         </Card>
-                        <Card className="min-w-0 flex-[1_1_18rem] h-fit border-0 bg-muted" data-testid="student-questionnaire-opening-reference">
+                        <Card variant="filled" className="min-w-0 flex-[1_1_18rem] h-fit" data-testid="student-questionnaire-opening-reference">
                             <CardHeader>
                                 <CardTitle className="flex items-center gap-2 text-body text-foreground">
-                                    <HelpCircle className="w-4 h-4 text-muted-foreground" />
+                                    <HelpCircle className="w-4 h-4 text-primary" />
                                     欢迎语写法
                                 </CardTitle>
                                 <CardDescription className="text-muted-foreground">让受访者知道为什么填写、如何作答。</CardDescription>
@@ -586,7 +586,7 @@ export function QuestionnaireDesign() {
                             <CardContent className="space-y-4 text-label leading-relaxed text-muted-foreground">
                                 <p>建议说明调查目的、预计用时与隐私保护方式。</p>
                                 <p>保持简洁友好，最好控制在 200 字以内。</p>
-                                <div className="border-t border-border pt-4 text-meta">
+                                <div className="border-t border-outline-variant pt-4 text-meta">
                                     <span className="font-semibold block mb-1 text-foreground">示例：</span>
                                     感谢参与本次调查，本问卷约 3 分钟完成，数据仅用于教学分析。
                                 </div>
@@ -599,8 +599,8 @@ export function QuestionnaireDesign() {
                 return (
                     <div className="flex flex-wrap items-start gap-5">
                         <div className="min-w-0 flex-[3_1_36rem] space-y-4">
-                            <Card className="rounded-surface border-border bg-card ">
-                                <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+                            <Card variant="elevated">
+                                <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 border-b border-outline-variant pb-4">
                                     <div>
                                         <CardTitle className="text-foreground flex items-center gap-2">
                                             <List className="w-5 h-5 text-primary" />
@@ -625,19 +625,26 @@ export function QuestionnaireDesign() {
                                 </CardHeader>
                                 <CardContent className="space-y-4 pt-6" data-testid="student-questionnaire-list">
                                     {questions.length === 0 ? (
-                                        <div className="text-center py-16 text-muted-foreground bg-muted rounded-surface border border-dashed border-border">
+                                        <div className="text-center py-16 text-muted-foreground bg-surface-container-low rounded-surface border border-dashed border-outline-variant">
                                             <p>暂无题目，请先添加题目</p>
                                         </div>
                                     ) : (
-                                        <div className="divide-y divide-border">
-                                            {questions.map((q, index) => (
+                                        <div className="divide-y divide-outline-variant">
+                                            {questions.map((q, index) => {
+                                                const boundFields = q.variableBinding ? resolveQuestionBoundFields(q) : [];
+                                                const isPrimaryTarget = Boolean(primaryTargetField && boundFields.includes(primaryTargetField));
+                                                return (
                                                 <div
                                                     key={q.id}
                                                     data-testid={`student-questionnaire-item-${q.id}`}
-                                                    className={`flex flex-wrap items-start gap-3 px-2 py-5 transition-none group hover:bg-muted ${dragOverId === q.id && draggingId !== q.id
-                                                        ? "ring-1 ring-ring bg-primary-muted"
-                                                        : "bg-card"
-                                                        } ${draggingId === q.id ? "opacity-50" : ""}`}
+                                                    data-primary-target={isPrimaryTarget ? "true" : undefined}
+                                                    className={`flex flex-wrap items-start gap-3 px-3 py-5 transition-colors duration-100 group ${
+                                                        dragOverId === q.id && draggingId !== q.id
+                                                            ? "ring-1 ring-ring bg-primary-muted"
+                                                            : isPrimaryTarget
+                                                                ? "border-l-[3px] border-l-primary bg-primary-muted"
+                                                                : "bg-surface-container-lowest hover:bg-surface-container-low"
+                                                    } ${draggingId === q.id ? "opacity-50" : ""}`}
                                                     draggable
                                                     onDragStart={handleDragStart(q.id)}
                                                     onDragOver={handleDragOver(q.id)}
@@ -646,23 +653,26 @@ export function QuestionnaireDesign() {
                                                     onDragEnd={handleDragEnd}
                                                 >
                                                     <GripVertical className="mt-1 h-4 w-4 shrink-0 cursor-grab text-muted-foreground" aria-label="拖动可调整题目顺序"/>
-                                                    <span className="mt-0.5 w-8 shrink-0 text-label font-semibold text-muted-foreground">Q{index + 1}</span>
+                                                    <span className={`mt-0.5 w-8 shrink-0 text-label font-semibold ${isPrimaryTarget ? "text-primary" : "text-muted-foreground"}`}>Q{index + 1}</span>
                                                     <div className="min-w-0 flex-[1_1_24rem] space-y-2">
                                                         <button type="button" onClick={() => handleEditQuestion(q)} className="w-full break-words text-left text-body font-semibold text-foreground hover:text-primary">{q.content}</button>
                                                         <div className="flex flex-wrap gap-2">
                                                             <Badge variant="outline" className={`${questionTypeColors[q.type]} px-2 py-0.5 text-meta whitespace-nowrap`}>
                                                                 {questionTypeLabels[q.type]}
                                                             </Badge>
-                                                            {q.variableBinding && (() => {
-                                                                const fields = resolveQuestionBoundFields(q);
-                                                                const isPrimary = Boolean(primaryTargetField && fields.includes(primaryTargetField));
-                                                                return (
-                                                                    <Badge variant="outline" className="border-success-border bg-success-muted text-success">
-                                                                        已关联变量{fields.length > 0 ? `：${fields.join("、")}` : ""}{isPrimary ? "（主指标）" : ""}
-                                                                    </Badge>
-                                                                );
-                                                            })()}
-                                                            <Badge variant="outline" className="whitespace-nowrap border-border bg-card px-2 py-0.5 text-meta text-muted-foreground">
+                                                            {q.variableBinding && (
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    className={
+                                                                        isPrimaryTarget
+                                                                            ? "border-primary-border bg-primary-container text-primary-container-foreground font-medium"
+                                                                            : "border-success-border bg-success-muted text-success"
+                                                                    }
+                                                                >
+                                                                    已关联变量{boundFields.length > 0 ? `：${boundFields.join("、")}` : ""}{isPrimaryTarget ? "（主指标）" : ""}
+                                                                </Badge>
+                                                            )}
+                                                            <Badge variant="outline" className="whitespace-nowrap border-outline-variant bg-surface-container-lowest px-2 py-0.5 text-meta text-muted-foreground">
                                                                 {QUESTION_SECTION_LABELS[q.section ?? "main"]}
                                                             </Badge>
                                                         </div>
@@ -753,7 +763,8 @@ export function QuestionnaireDesign() {
                                                         </Button>
                                                     </div>
                                                 </div>
-                                            ))}
+                                                );
+                                            })}
                                         </div>
                                     )}
                                 </CardContent>
@@ -766,8 +777,8 @@ export function QuestionnaireDesign() {
                                 </div>
                             )}
                         </div>
-                        <div className="min-w-0 flex-[1_1_18rem] space-y-6" data-testid="student-questionnaire-reference">
-                            <Card className="border-0 bg-muted">
+                        <div className="min-w-0 flex-[1_1_18rem] space-y-5" data-testid="student-questionnaire-reference">
+                            <Card variant="filled">
                                 <CardHeader
                                     role="button"
                                     tabIndex={0}
@@ -843,7 +854,7 @@ export function QuestionnaireDesign() {
                                     </CardContent>
                                 )}
                             </Card>
-                            <Card className="border-0 border-t border-border rounded-none bg-transparent">
+                            <Card variant="filled">
                                 <CardHeader>
                                     <CardTitle className="text-body text-foreground">设计建议</CardTitle>
                                 </CardHeader>
@@ -861,7 +872,7 @@ export function QuestionnaireDesign() {
             case 3:
                 return (
                     <div className="min-w-0">
-                        <Card className="w-full rounded-surface border-border bg-card ">
+                        <Card variant="elevated" className="w-full">
                             <CardHeader>
                                 <CardTitle className="text-foreground">结束语设置</CardTitle>
                                 <CardDescription className="text-muted-foreground">填写致谢和必要的后续说明</CardDescription>
@@ -904,16 +915,24 @@ export function QuestionnaireDesign() {
                 return (
                     <div className="space-y-6">
                         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-4">
-                        <Card className="rounded-surface border-border bg-card overflow-hidden h-fit">
+                        <Card
+                            variant="elevated"
+                            data-testid="student-questionnaire-dryrun-card"
+                            className={`h-fit overflow-hidden ${
+                                isPreviewValid
+                                    ? "border-success-border bg-success-muted"
+                                    : "border-primary-border bg-primary-muted"
+                            }`}
+                        >
                             {isPreviewValid ? (
                                 <CardContent className="py-5">
                                     <div className="flex flex-wrap items-center justify-between gap-4">
                                         <div className="flex items-center gap-3">
-                                            <div className="w-10 h-10 rounded-surface bg-success-muted flex items-center justify-center shrink-0">
-                                                <CheckCircle className="w-5 h-5 text-success" />
+                                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-surface bg-surface-container-lowest">
+                                                <CheckCircle className="h-5 w-5 text-success" />
                                             </div>
                                             <div>
-                                                <h3 className="text-body font-medium text-foreground">受访者视角试填已完成</h3>
+                                                <h3 className="text-body font-semibold text-foreground">受访者视角试填已完成</h3>
                                                 <p className="text-label text-muted-foreground">已完成交互自检；这不代表已验证题意、信度或效度。正式认知预试还需邀请目标人群代表，记录理解偏差与修订依据。</p>
                                             </div>
                                         </div>
@@ -924,7 +943,7 @@ export function QuestionnaireDesign() {
                                             size="sm"
                                             onClick={() => setPreviewOpen(true)}
                                             data-testid="student-questionnaire-redo-preview"
-                                            className="shrink-0 px-4"
+                                            className="shrink-0 bg-surface-container-lowest px-4"
                                         >
                                             <RotateCcw className="w-4 h-4" />
                                             重新预试
@@ -933,14 +952,14 @@ export function QuestionnaireDesign() {
                                 </CardContent>
                             ) : (
                                 <div>
-                                    <div className="border-b border-border px-6 py-4">
+                                    <div className="border-b border-primary-border px-6 py-4">
                                         <div className="flex items-center gap-3">
-                                            <div className="w-10 h-10 rounded-surface bg-muted flex items-center justify-center">
-                                                <Play className="w-5 h-5 text-primary" />
+                                            <div className="flex h-10 w-10 items-center justify-center rounded-surface bg-surface-container-lowest">
+                                                <Play className="h-5 w-5 text-primary" />
                                             </div>
                                             <div>
-                                                <h3 className="text-subheading font-medium text-foreground">受访者视角试填</h3>
-                                                <p className="text-meta text-muted-foreground mt-0.5">以受访者身份完整填写一次问卷</p>
+                                                <h3 className="text-subheading font-semibold text-foreground">受访者视角试填</h3>
+                                                <p className="mt-0.5 text-meta text-muted-foreground">以受访者身份完整填写一次问卷</p>
                                             </div>
                                         </div>
                                     </div>
@@ -974,13 +993,13 @@ export function QuestionnaireDesign() {
                             )}
                         </Card>
 
-                        <Card className="rounded-surface border-border bg-card h-fit">
+                        <Card variant="outlined" className="h-fit">
                             <CardHeader className="pb-2">
                                 <CardTitle className="text-label text-foreground">校验清单</CardTitle>
                                 <CardDescription className="text-muted-foreground">完成以下项目后可进入下一阶段</CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-3">
-                                <div className="divide-y divide-border rounded-surface bg-muted px-3.5">
+                                <div className="divide-y divide-outline-variant rounded-surface bg-surface-container-low px-3.5">
                                     <div className="flex items-center justify-between gap-2.5 py-2.5">
                                         <div className="flex items-center gap-2.5">
                                             {validation.title ? (
@@ -1115,7 +1134,7 @@ export function QuestionnaireDesign() {
                         </Card>
                         </div>
 
-                        <Card className="border-0 bg-muted h-fit" data-testid="student-questionnaire-structure">
+                        <Card variant="filled" className="h-fit" data-testid="student-questionnaire-structure">
                             <CardHeader className="pb-2">
                                 <CardTitle className="text-label text-foreground">结构完整度检查</CardTitle>
                                 <CardDescription className="text-muted-foreground">仅检查可机械验证的格式，满分100分</CardDescription>
@@ -1175,7 +1194,13 @@ export function QuestionnaireDesign() {
                         const isCompleted = canAdvanceQuestionnaireStep(s.num as 1 | 2 | 3 | 4, validation);
                         return <button key={s.num} type="button" onClick={() => setStep(s.num as 1 | 2 | 3 | 4)}
                             data-testid={`student-questionnaire-step-${s.num}`} aria-current={isCurrent ? "step" : undefined} aria-label={`第 ${s.num} 步: ${s.title}`}
-                            className={`flex min-h-10 items-center gap-2 rounded-pill border px-4 text-label font-medium ${isCurrent ? "border-transparent bg-accent text-accent-foreground" : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
+                            className={`flex min-h-10 items-center gap-2 rounded-pill border px-4 text-label transition-colors duration-100 ${
+                                isCurrent
+                                    ? "border-primary-border bg-primary-container font-semibold text-primary-container-foreground"
+                                    : isCompleted
+                                        ? "border-success-border bg-success-muted font-medium text-success hover:border-success"
+                                        : "border-outline-variant bg-surface-container-lowest font-medium text-muted-foreground hover:bg-surface-container hover:text-foreground"
+                            }`}>
                             {isCompleted ? <CheckCircle className="h-4 w-4 text-success"/> : <span className="tabular-nums">{s.num}</span>}{s.title}
                         </button>;
                     })}

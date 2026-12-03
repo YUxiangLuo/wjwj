@@ -106,24 +106,24 @@ export function Profile() {
         <div className="mx-auto max-w-5xl space-y-6">
             <PageHeader border={false}>
                 <div>
-                    <h1 className="text-page-title font-medium text-foreground">
+                    <h1 className="text-page-title font-semibold text-foreground">
                         个人信息
                     </h1>
                     <p className="mt-1 text-label text-muted-foreground">查看你的个人信息与账号安全设置</p>
                 </div>
             </PageHeader>
 
-            <div className="grid grid-cols-3 gap-6">
-                <Card className="col-span-2 border-border bg-card">
-                    <CardHeader className="border-b border-border pb-4">
+            <div className="grid grid-cols-3 items-start gap-6">
+                <Card variant="filled" className="col-span-2" data-testid="student-profile-info-card">
+                    <CardHeader className="border-b border-outline-variant pb-4">
                         <div className="flex items-center gap-3.5">
                             <Avatar className="h-12 w-12">
-                                <AvatarFallback className="bg-muted text-subheading font-medium text-foreground">
+                                <AvatarFallback className="bg-primary-muted text-subheading font-semibold text-primary">
                                     {currentUser?.name?.charAt(0) ?? "学"}
                                 </AvatarFallback>
                             </Avatar>
                             <div>
-                                <CardTitle className="text-subheading font-medium text-foreground">
+                                <CardTitle className="text-subheading font-semibold text-foreground">
                                     基础资料
                                 </CardTitle>
                                 <CardDescription className="text-muted-foreground">
@@ -133,7 +133,7 @@ export function Profile() {
                         </div>
                     </CardHeader>
                     <CardContent className="space-y-5 pt-2">
-                        <dl className="divide-y divide-border">
+                        <dl className="divide-y divide-outline-variant">
                             <div className="flex items-center justify-between gap-4 py-3.5">
                                 <dt className="w-28 shrink-0 text-label text-muted-foreground">姓名</dt>
                                 <dd className="min-w-0 flex-1 text-label font-medium text-foreground" data-testid="student-profile-name">
@@ -154,15 +154,15 @@ export function Profile() {
                             </div>
                         </dl>
 
-                        <p className="rounded-surface bg-muted px-4 py-3 text-meta leading-relaxed text-muted-foreground">
+                        <p className="rounded-surface border border-outline-variant bg-surface-container-low px-4 py-3 text-meta leading-relaxed text-muted-foreground">
                             如需变更姓名或班级归属，请联系任课教师或系统管理员协助处理。
                         </p>
                     </CardContent>
                 </Card>
 
-                <Card className="border-border bg-card">
-                    <CardHeader className="border-b border-border pb-4">
-                        <CardTitle className="text-subheading font-medium text-foreground">
+                <Card variant="elevated" data-testid="student-profile-password-card">
+                    <CardHeader className="border-b border-outline-variant pb-4">
+                        <CardTitle className="text-subheading font-semibold text-foreground">
                             修改密码
                         </CardTitle>
                         <CardDescription className="text-muted-foreground">建议定期更新密码以保护账号安全。</CardDescription>
@@ -252,7 +252,7 @@ export function Profile() {
                                     <span>检测到已开启大写锁定（Caps Lock），请注意密码大小写</span>
                                 </div>
                             ) : null}
-                            <div className="space-y-1.5 rounded-surface bg-muted p-3.5 text-meta">
+                            <div className="space-y-1.5 rounded-surface border border-outline-variant bg-surface-container-low p-3.5 text-meta">
                                 <div className="flex items-center justify-between text-muted-foreground">
                                     <span>密码强度</span>
                                     <span
@@ -261,14 +261,28 @@ export function Profile() {
                                             !hasNewPassword
                                                 ? "text-muted-foreground"
                                                 : strengthScore <= 2
-                                                    ? "font-medium text-destructive"
+                                                    ? "font-semibold text-destructive"
                                                     : strengthScore <= 4
-                                                        ? "font-medium text-warning"
-                                                        : "font-medium text-success"
+                                                        ? "font-semibold text-warning"
+                                                        : "font-semibold text-success"
                                         }
                                     >
                                         {hasNewPassword ? passwordStrengthLabel : "待输入"}
                                     </span>
+                                </div>
+                                <div className="flex gap-1.5 pb-1" aria-hidden="true">
+                                    {[1, 2, 3].map((segment) => {
+                                        const activeSegments = !hasNewPassword ? 0 : strengthScore <= 2 ? 1 : strengthScore <= 4 ? 2 : 3;
+                                        const activeColor = strengthScore <= 2 ? "bg-destructive" : strengthScore <= 4 ? "bg-warning" : "bg-success";
+                                        return (
+                                            <span
+                                                key={segment}
+                                                className={`h-1.5 flex-1 rounded-pill transition-colors duration-100 ${
+                                                    segment <= activeSegments ? activeColor : "bg-surface-container-highest"
+                                                }`}
+                                            />
+                                        );
+                                    })}
                                 </div>
                                 <div className={passwordRules.minLength ? "text-success" : "text-muted-foreground"}>{passwordRules.minLength ? "✓" : "·"} 至少 8 个字符</div>
                                 <div className={passwordRules.hasLetter ? "text-success" : "text-muted-foreground"}>{passwordRules.hasLetter ? "✓" : "·"} 包含字母</div>

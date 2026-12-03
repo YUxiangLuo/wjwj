@@ -145,4 +145,76 @@ describe("UnivariateWorkspace unbound variable notice & actionable weighted reco
         expect(weightedSwitch.getAttribute("aria-checked")).toBe("false");
         expect(view.queryByRole("alert") === null).toBe(true);
     });
+
+    test("Phase P2: elevates active query workbench and applies 3px semantic left borders for cited, stale, and active saved analysis cards", async () => {
+        const makeRecord = (id: number, stale: boolean) => ({
+            id,
+            waveNumber: id === 1 ? 1 : 2,
+            config: { question: `商业子问题 ${id}`, method: "stratified" as const, field: "spend", weighted: false },
+            variable: dictionary.variables[0]!,
+            result: {
+                kind: "numeric" as const,
+                weighted: false,
+                sampleCount: 10,
+                validCount: 10,
+                missingCount: 0,
+                mean: 20,
+                sampleStandardDeviation: 3,
+                min: 14,
+                max: 26,
+                q1: 18,
+                median: 20,
+                q3: 22,
+            },
+            source: "dict-hash",
+            dictionaryRevision: 1,
+            samplingGeneration: 1,
+            algorithmVersion: "v2",
+            createdAt: "2026-12-03T00:00:00Z",
+            stale,
+        });
+
+        globalThis.fetch = mock(async (input: RequestInfo | URL) => {
+            const url = String(input);
+            if (url.endsWith("/variables")) return Response.json({ success: true, data: { dictionary } });
+            if (url.endsWith("/analyses")) {
+                return Response.json({
+                    success: true,
+                    data: {
+                        records: [makeRecord(1, false), makeRecord(2, true), makeRecord(3, false)],
+                        capacity: 20,
+                    },
+                });
+            }
+            return Response.json({ success: true, data: {} });
+        }) as unknown as typeof fetch;
+
+        const view = render(
+            <UnivariateWorkspace
+                taskId={3}
+                observedVersion={5}
+                completedMethods={["stratified"]}
+                waves={[wave2]}
+                activeWaveNumber={2}
+                references={[1]}
+                refreshRequired={false}
+                onReferencesChange={() => undefined}
+                onRefreshRequired={() => undefined}
+            />,
+        );
+
+        const builderCard = await view.findByTestId("student-univariate-builder-card");
+        expect(builderCard.getAttribute("data-variant")).toBe("elevated");
+
+        const citedCard = view.getByTestId("student-univariate-card-1");
+        const staleCard = view.getByTestId("student-univariate-card-2");
+        const activeCard = view.getByTestId("student-univariate-card-3");
+
+        expect(citedCard.getAttribute("data-card-state")).toBe("cited");
+        expect(citedCard.className).toContain("border-l-success");
+        expect(staleCard.getAttribute("data-card-state")).toBe("stale");
+        expect(staleCard.className).toContain("border-l-warning");
+        expect(activeCard.getAttribute("data-card-state")).toBe("active");
+        expect(activeCard.className).toContain("border-l-primary");
+    });
 });

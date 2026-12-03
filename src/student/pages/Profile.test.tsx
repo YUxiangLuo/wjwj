@@ -106,5 +106,9 @@ test("UX-24: blank password form shows neutral pending state, supports visibilit
     fireEvent.blur(newInput);
     expect(view.queryByTestId("student-profile-capslock-warning")).toBeNull();
 
+    // Phase P2: MD3 card hierarchy — filled read-only identity pane vs elevated password-change card
+    expect(view.getByTestId("student-profile-info-card").getAttribute("data-variant")).toBe("filled");
+    expect(view.getByTestId("student-profile-password-card").getAttribute("data-variant")).toBe("elevated");
+
     router.dispose();
 });

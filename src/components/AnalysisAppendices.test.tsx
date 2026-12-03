@@ -138,3 +138,46 @@ test("appendix uses the same user-facing sampling method names as the analysis U
     expect(html).toContain("简单随机抽样");
     expect(html).not.toContain(" · simple · ");
 });
+
+test("MD3 tonal table headers apply bg-surface-container and font-semibold across all analysis result kinds", () => {
+    const cases: SavedAnalysisView[] = [
+        {
+            ...base,
+            result: {
+                kind: "numeric", weighted: false, sampleCount: 4, validCount: 4, missingCount: 0,
+                mean: 12, sampleStandardDeviation: 2, min: 9, max: 15, q1: 10, median: 12, q3: 14,
+            },
+        },
+        {
+            ...base,
+            result: {
+                kind: "categorical", weighted: false, sampleCount: 4, validCount: 4, missingCount: 0,
+                categories: [{ value: "A", label: "A", count: 4, proportion: 1 }],
+            },
+        },
+        {
+            ...base,
+            result: {
+                kind: "crosstab", targetKind: "numeric", groupField: "tier", groupLabel: "会员等级",
+                weighted: false, sampleCount: 4, validCount: 4, missingCount: 0,
+                groups: [{ groupValue: "黑金", groupLabel: "黑金", validCount: 4, mean: 22, sampleStandardDeviation: 3 }],
+            },
+        },
+        {
+            ...base,
+            result: {
+                kind: "crosstab", targetKind: "categorical", groupField: "tier", groupLabel: "会员等级",
+                weighted: false, sampleCount: 4, validCount: 4, missingCount: 0,
+                groups: [{ groupValue: "黑金", groupLabel: "黑金", validCount: 4, categories: [{ value: "是", label: "是", count: 3, proportion: 0.75 }] }],
+            },
+        },
+    ];
+
+    for (const record of cases) {
+        const html = renderToStaticMarkup(<AnalysisAppendices records={[record]} />);
+        expect(html).toContain("<thead class=\"bg-surface-container text-foreground\">");
+        expect(html).toContain("font-semibold");
+        expect(html).toContain("scope=\"col\"");
+        expect(html).toContain("rounded-control border border-outline-variant");
+    }
+});

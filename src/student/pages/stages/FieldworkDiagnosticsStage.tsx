@@ -11,7 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/StatusBadge";
-import { KpiStatCard } from "@/components/KpiStatCard";
+import { KpiStatCard, type KpiStatIntent } from "@/components/KpiStatCard";
 import { FieldworkFunnelChart } from "@/components/charts/FieldworkFunnelChart";
 import { StratumComparisonChart } from "@/components/charts/StratumComparisonChart";
 import { ConfidenceIntervalPlot } from "@/components/charts/ConfidenceIntervalPlot";
@@ -291,12 +291,28 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
                         ? "调优说明已超 2000 字上限"
                         : planValidationError;
 
+    const effectiveRateIntent: KpiStatIntent =
+        diag.effectiveRatePct < 50 ? "destructive" : diag.effectiveRatePct < 75 ? "warning" : "success";
+    const nonResponseIntent: KpiStatIntent =
+        diag.empiricalNonResponseRatePct > 35 ? "destructive" : diag.empiricalNonResponseRatePct > 15 ? "warning" : "success";
+    const spreadIntent: KpiStatIntent =
+        diag.empiricalTargetStdDev != null
+            ? "primary"
+            : diag.maxStratumBiasPp != null
+                ? diag.maxStratumBiasPp >= 8
+                    ? "warning"
+                    : diag.maxStratumBiasPp >= 4
+                        ? "info"
+                        : "success"
+                : "neutral";
+    const costIntent: KpiStatIntent = diag.unitEffectiveCost != null ? "auxiliary" : "neutral";
+
     return (
         <div className="space-y-6" data-testid="student-stage-diagnostics">
             {availableMethods.length > 1 && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-surface border border-border bg-card px-4 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-surface border border-outline-variant bg-surface-container-lowest px-4 py-2.5">
                     <span className="text-label font-medium text-foreground">切换查看首轮试投方法：</span>
-                    <div role="group" aria-label="切换查看首轮试投方法" className="inline-flex flex-wrap gap-1 rounded-control bg-muted p-1">
+                    <div role="group" aria-label="切换查看首轮试投方法" className="inline-flex flex-wrap gap-1 rounded-pill bg-surface-container p-1">
                         {availableMethods.map((m) => (
                             <Button
                                 key={m}
@@ -315,18 +331,22 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
             )}
 
             {/* Top Diagnostic KPI Strip */}
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-4">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-4" data-testid="student-diagnostics-kpis">
                 <KpiStatCard
                     label="质检后有效回收率"
                     value={`${formatStatistic(diag.effectiveRatePct, 1)}%`}
                     hint={`有效 ${diag.cleanedValidCount} / 发放 ${diag.invitedCount} 份`}
                     icon={CheckCircle2}
+                    intent={effectiveRateIntent}
+                    testId="student-diag-kpi-effective-rate"
                 />
                 <KpiStatCard
                     label="实测总无回答与废卷率"
                     value={`${diag.empiricalNonResponseRatePct}%`}
                     hint="可直接代入二轮样本量公式"
                     icon={ShieldAlert}
+                    intent={nonResponseIntent}
+                    testId="student-diag-kpi-nonresponse"
                 />
                 <KpiStatCard
                     label={diag.empiricalTargetStdDev != null ? "清洗后实测样本标准差 s" : "客群最大结构偏倚"}
@@ -343,12 +363,16 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
                             : "抽样框占比 vs 有效回收占比最大差"
                     }
                     icon={Users}
+                    intent={spreadIntent}
+                    testId="student-diag-kpi-spread"
                 />
                 <KpiStatCard
                     label="首轮单份有效样本成本"
                     value={diag.unitEffectiveCost != null ? `¥${formatStatistic(diag.unitEffectiveCost, 1)}` : "—"}
                     hint={`参考总成本 ¥${formatStatistic(diag.totalEstimatedCost, 0)}`}
                     icon={Coins}
+                    intent={costIntent}
+                    testId="student-diag-kpi-cost"
                 />
             </div>
 
@@ -391,8 +415,8 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
 
             {/* Interactive QC Cleaning Workbench + Multi-Layer Forest Comparison */}
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,26rem),1fr))] gap-5">
-                <Card className="scroll-mt-36 rounded-surface border-border bg-card" data-testid="student-diagnostics-cleaning-card">
-                    <CardHeader className="border-b border-border pb-4">
+                <Card variant="elevated" className="scroll-mt-36 overflow-hidden pt-0" data-testid="student-diagnostics-cleaning-card">
+                    <CardHeader className="border-b border-primary-border bg-primary-muted py-4">
                         <div className="flex items-start justify-between gap-3">
                             <div>
                                 <CardTitle className="flex items-center gap-2 text-subheading text-foreground">
@@ -478,7 +502,7 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
                                     className="max-h-56 overflow-auto rounded-surface border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 >
                                     <table className="w-full caption-bottom text-meta" aria-label="异常样本抽检日志表">
-                                        <TableHeader className="bg-muted">
+                                        <TableHeader>
                                             <TableRow>
                                                 <TableHead>受访单元</TableHead>
                                                 <TableHead>状态分类</TableHead>
@@ -538,8 +562,8 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
             )}
 
             {/* Question-by-Question Diagnostics Table */}
-            <Card className="scroll-mt-36 rounded-surface border-border bg-card">
-                <CardHeader className="border-b border-border pb-3">
+            <Card variant="outlined" className="scroll-mt-36">
+                <CardHeader className="border-b border-outline-variant pb-3">
                     <CardTitle className="text-subheading text-foreground">逐题填答完答率、弃答点与量程截断诊断</CardTitle>
                     <CardDescription>检查是否存在未绑定变量、中途弃答集中题或数值范围拦截真实客户值的问题</CardDescription>
                 </CardHeader>
@@ -548,10 +572,10 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
                         role="region"
                         aria-label="逐题填答质量诊断区域"
                         tabIndex={0}
-                        className="overflow-x-auto rounded-control border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="overflow-x-auto rounded-control border border-outline-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                         <table aria-label="逐题填答质量诊断表" className="w-full caption-bottom text-meta">
-                            <TableHeader className="bg-muted">
+                            <TableHeader>
                                 <TableRow>
                                     <TableHead className="w-16">题号</TableHead>
                                     <TableHead>题目内容</TableHead>
@@ -604,8 +628,8 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
             </Card>
 
             {/* Stage 3 Structured Adjustment Decision Form */}
-            <Card className="scroll-mt-36 rounded-surface border-border bg-card" data-testid="student-adjustment-plan-form">
-                <CardHeader className="border-b border-border pb-4">
+            <Card variant="elevated" className="scroll-mt-36" data-testid="student-adjustment-plan-form">
+                <CardHeader className="border-b border-outline-variant pb-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
                             <CardTitle className="flex items-center gap-2 text-section-title text-foreground">
@@ -633,8 +657,8 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
                     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-6">
                         <div className="space-y-2.5">
                             <div className="flex items-center justify-between gap-2">
-                                <Label className="text-foreground font-medium">1. 首轮试投识别的数据与抽样问题（至少勾选 1 项）</Label>
-                                <StatusBadge intent={identifiedIssues.length > 0 ? "success" : "neutral"}>
+                                <Label className="text-foreground font-semibold">1. 首轮试投识别的数据与抽样问题（至少勾选 1 项）</Label>
+                                <StatusBadge intent={identifiedIssues.length > 0 ? "warning" : "neutral"}>
                                     已选 {identifiedIssues.length} 项
                                 </StatusBadge>
                             </div>
@@ -644,10 +668,10 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
                                     return (
                                         <label
                                             key={issue}
-                                            className={`flex cursor-pointer items-start gap-2.5 rounded-control border p-3 text-label ${
+                                            className={`flex cursor-pointer items-start gap-2.5 rounded-control border p-3 text-label transition-colors duration-100 ${
                                                 checked
-                                                    ? "border-primary-border bg-primary-muted text-foreground"
-                                                    : "border-border bg-card text-foreground hover:bg-muted"
+                                                    ? "border-warning-border bg-warning-muted text-foreground"
+                                                    : "border-outline-variant bg-surface-container-lowest text-foreground hover:bg-surface-container-low"
                                             }`}
                                         >
                                             <input
@@ -655,7 +679,7 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
                                                 checked={checked}
                                                 onChange={() => toggleIssue(issue)}
                                                 data-testid={`student-adjustment-issue-${issue}`}
-                                                className="mt-1 accent-primary"
+                                                className="mt-1 accent-warning"
                                             />
                                             <span>{ADJUSTMENT_ISSUE_LABELS[issue]}</span>
                                         </label>
@@ -666,8 +690,8 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
 
                         <div className="space-y-2.5">
                             <div className="flex items-center justify-between gap-2">
-                                <Label className="text-foreground font-medium">2. 二轮正式投放拟采取的调优动作（至少勾选 1 项）</Label>
-                                <StatusBadge intent={plannedActions.length > 0 ? "success" : "neutral"}>
+                                <Label className="text-foreground font-semibold">2. 二轮正式投放拟采取的调优动作（至少勾选 1 项）</Label>
+                                <StatusBadge intent={plannedActions.length > 0 ? "primary" : "neutral"}>
                                     已选 {plannedActions.length} 项
                                 </StatusBadge>
                             </div>
@@ -677,10 +701,10 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
                                     return (
                                         <label
                                             key={action}
-                                            className={`flex cursor-pointer items-start gap-2.5 rounded-control border p-3 text-label ${
+                                            className={`flex cursor-pointer items-start gap-2.5 rounded-control border p-3 text-label transition-colors duration-100 ${
                                                 checked
                                                     ? "border-primary-border bg-primary-muted text-foreground"
-                                                    : "border-border bg-card text-foreground hover:bg-muted"
+                                                    : "border-outline-variant bg-surface-container-lowest text-foreground hover:bg-surface-container-low"
                                             }`}
                                         >
                                             <input

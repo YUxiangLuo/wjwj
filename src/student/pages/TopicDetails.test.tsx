@@ -136,3 +136,60 @@ test("rejected task details surface actionable instructions and link to frozen s
     const proseEl = view.container.querySelector(".prose");
     expect(proseEl?.className).toContain("max-w-3xl");
 });
+
+test("Phase P2: TopicDetails elevates hero action panel and uses borderless filled cards for study contract and passive metadata without double-boxing", async () => {
+    const task: TaskDetail = {
+        id: 12,
+        topicId: 1,
+        name: "茶饮新品定价调研",
+        description: "<p>任务说明</p>",
+        publishedAt: "2026-01-01T00:00:00.000Z",
+        deadline: null,
+        status: "in_progress",
+        currentStage: 3,
+        activeWaveNumber: 2,
+        populationSize: 240,
+        attachments: [],
+        recommendQuestions: [],
+        studyContract: {
+            inferred: false,
+            contract: {
+                version: 1,
+                businessDecision: "评估新品单杯最高支付意愿并制定分层优惠策略",
+                researchQuestion: "会员最高支付意愿均值是多少？",
+                targetPopulation: "240 名注册茶饮会员",
+                unitOfAnalysis: "一名注册会员",
+                target: { kind: "mean", field: "最高支付意愿" },
+            },
+        },
+    };
+    globalThis.fetch = mock(async () => Response.json({ success: true, data: task })) as unknown as typeof fetch;
+
+    const view = render(
+        <MemoryRouter initialEntries={["/task/12"]}>
+            <Routes><Route path="/task/:taskId" element={<TopicDetails />} /></Routes>
+        </MemoryRouter>,
+    );
+
+    const heroCard = await view.findByTestId("student-task-hero-card");
+    expect(heroCard.getAttribute("data-variant")).toBe("elevated");
+
+    const contractSection = view.getByTestId("student-task-study-contract");
+    expect(contractSection.className).not.toContain("bg-card");
+    const filledContractCards = contractSection.querySelectorAll('[data-slot="card"][data-variant="filled"]');
+    expect(filledContractCards).toHaveLength(3);
+
+    expect(view.getByTestId("student-task-reference-card").getAttribute("data-variant")).toBe("filled");
+
+    const stepperItems = [...view.getByRole("list", { name: "实验进度概览" }).querySelectorAll("li")];
+    expect(stepperItems.map((el) => el.getAttribute("data-stage-state"))).toEqual([
+        "completed",
+        "completed",
+        "active",
+        "locked",
+        "locked",
+    ]);
+    expect(stepperItems[0]!.className).toContain("bg-success-muted");
+    expect(stepperItems[2]!.className).toContain("bg-primary-container");
+    expect(stepperItems[4]!.className).toContain("bg-surface-container");
+});

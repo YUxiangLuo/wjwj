@@ -142,6 +142,11 @@ test("switching workspace tabs keeps an unexecuted analysis config and never aut
     // 切到报告再切回：配置必须保留
     activate(view, "student-analysis-workspace-report");
     await waitFor(() => expect(panelOf(view).dataset.state).toBe("inactive"));
+    // Phase P2: Stage 5 report editor is elevated while right-hand reference rail is borderless filled tonal
+    expect(view.getByTestId("student-report-editor-card").getAttribute("data-variant")).toBe("elevated");
+    const refRail = view.getByTestId("student-report-reference-rail");
+    expect(refRail.className).toContain("bg-surface-container");
+    expect(refRail.className).not.toContain("border-border");
     activate(view, "student-analysis-workspace-univariate");
     await waitFor(() => expect(panelOf(view).dataset.state).toBe("active"));
     expect((workspace.querySelector("textarea") as HTMLTextAreaElement).value).toBe("这个变量的平均水平是多少？");

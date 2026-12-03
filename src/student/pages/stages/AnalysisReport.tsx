@@ -1697,8 +1697,9 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
             <Tabs value={workspace} onValueChange={switchWorkspace} className="min-w-0 space-y-5">
                 <div ref={workspaceNavigationRef} className="scroll-mt-36 flex flex-wrap items-center justify-between gap-2">
                     <TabsList
+                        variant="segmented"
                         aria-label="分析与报告工作区"
-                        className="flex h-auto flex-wrap gap-1 rounded-control bg-muted p-1"
+                        className="flex h-auto flex-wrap gap-1"
                         data-testid="student-analysis-workspace-tabs"
                     >
                         <TabsTrigger value="overview" className="min-h-10 px-2.5 text-label" data-testid="student-analysis-workspace-overview">
@@ -1765,7 +1766,7 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
                 )}
 
                 <TabsContent value="overview" className="min-w-0 space-y-5">
-                    <Card className="min-w-0 gap-0 rounded-surface border-border bg-card py-0">
+                    <Card variant="elevated" className="min-w-0 gap-0 py-0">
                         <CardContent className="p-5">
                             {target ? (
                                 <TargetMetricsPanel target={target} methods={completedAnalysisMethods} />
@@ -1820,7 +1821,7 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
                 </TabsContent>
 
                 <TabsContent value="charts" className="min-w-0">
-                    <Card className="min-w-0 rounded-surface border-border bg-card">
+                    <Card variant="elevated" className="min-w-0">
                         <CardHeader>
                             <CardTitle>
                                 <h2 className="text-section-title font-semibold">从不同角度比较样本</h2>
@@ -1830,7 +1831,8 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
                         <CardContent className="min-w-0">
                             <Tabs value={chartTab} onValueChange={setChartTab}>
                                 <TabsList
-                                    className="flex h-auto w-full gap-1 rounded-control bg-muted p-1"
+                                    variant="segmented"
+                                    className="flex h-auto w-full gap-1"
                                     data-testid="student-analysis-tabs"
                                 >
                                     <TabsTrigger
@@ -1997,7 +1999,7 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
                             <p className="text-label text-muted-foreground">查看已保存的样本量参数和抽样记录。</p>
                         </div>
                     </PageHeader>
-                    <details open className="rounded-surface border border-border bg-card p-5">
+                    <details open className="rounded-surface border border-outline-variant bg-surface-container-low p-5">
                         <summary className="cursor-pointer text-label font-semibold" data-testid="student-analysis-section-tab-plan">
                             样本量规划
                         </summary>
@@ -2005,7 +2007,7 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
                             <SamplePlanDecisionPanel samplePlan={experiment?.samplePlan ?? null} populationSize={populationSize} />
                         </div>
                     </details>
-                    <details className="rounded-surface border border-border bg-card p-5">
+                    <details className="rounded-surface border border-outline-variant bg-surface-container-low p-5">
                         <summary className="cursor-pointer text-label font-semibold" data-testid="student-analysis-section-tab-sampling">
                             抽样执行记录
                         </summary>
@@ -2039,7 +2041,7 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
 
                 <TabsContent value="report" forceMount className="min-w-0 data-[state=inactive]:hidden">
                     <div className="flex flex-wrap items-start gap-5">
-                        <Card className="min-w-0 flex-[3_1_36rem] gap-0 rounded-surface border-border bg-card py-0">
+                        <Card variant="elevated" className="min-w-0 flex-[3_1_36rem] gap-0 py-0" data-testid="student-report-editor-card">
                             <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 p-5">
                                 <div>
                                     <CardTitle>
@@ -2078,15 +2080,19 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
                                 />
                             </CardContent>
                         </Card>
-                        <aside className="min-w-0 flex-[1_1_18rem] space-y-6 rounded-surface border border-border bg-card p-5" aria-label="报告写作参考">
+                        <aside
+                            className="min-w-0 flex-[1_1_18rem] space-y-6 rounded-surface bg-surface-container p-5"
+                            aria-label="报告写作参考"
+                            data-testid="student-report-reference-rail"
+                        >
                             {target && (
                                 <section className="space-y-3">
                                     <h3 className="text-subheading font-semibold">结果速查</h3>
                                     <p className="text-meta text-muted-foreground">{target.contract.contract.researchQuestion}</p>
                                     {completedAnalysisMethods.map((method) => (
-                                        <div key={method} className="border-t border-border pt-3 text-label">
-                                            <p className="font-medium">{METHOD_META[method].label}</p>
-                                            <p className="mt-1 tabular-nums">
+                                        <div key={method} className="border-t border-outline-variant pt-3 text-label">
+                                            <p className="font-medium text-foreground">{METHOD_META[method].label}</p>
+                                            <p className="mt-1 font-semibold tabular-nums text-primary">
                                                 估计 {formatTargetEstimate(target.methods[method].estimate, target.contract.contract.target.kind, target.unit)}
                                             </p>
                                             <p className="mt-1 text-meta text-muted-foreground">
@@ -2094,12 +2100,12 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
                                             </p>
                                         </div>
                                     ))}
-                                    <Button type="button" variant="outline" size="sm" onClick={() => setWorkspace("overview")}>
+                                    <Button type="button" variant="outline" size="sm" className="bg-surface-container-lowest" onClick={() => setWorkspace("overview")}>
                                         查看完整结果与条件
                                     </Button>
                                 </section>
                             )}
-                            <section className="border-t border-border pt-5 space-y-3">
+                            <section className="space-y-3 border-t border-outline-variant pt-5">
                                 <h3 className="text-subheading font-semibold">写作提纲</h3>
                                 <ol className="list-decimal space-y-3 pl-5 text-label leading-relaxed text-muted-foreground">
                                     <li>
