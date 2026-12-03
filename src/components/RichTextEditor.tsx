@@ -24,6 +24,8 @@ interface RichTextEditorProps {
     editorTestId?: string;
     id?: string;
     ariaLabel?: string;
+    ariaLabelledBy?: string;
+    "aria-labelledby"?: string;
     showWordCount?: boolean;
     value: string;
     onChange: (value: string) => void;
@@ -59,10 +61,11 @@ function ToolbarButton({
             onMouseDown={(e) => e.preventDefault()}
             onClick={onClick}
             className={cn(
-                "flex h-9 w-9 items-center justify-center rounded-control transition-none",
-                "text-muted-foreground hover:text-foreground hover:bg-muted",
-                active && "bg-muted text-foreground",
-                disabled && "cursor-not-allowed bg-muted text-muted-foreground",
+                "flex h-9 w-9 items-center justify-center rounded-control transition-none outline-none",
+                "text-muted-foreground hover:bg-muted hover:text-foreground",
+                "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+                active && "bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground",
+                disabled && "cursor-not-allowed bg-transparent text-muted-foreground opacity-40 hover:bg-transparent hover:text-muted-foreground",
             )}
         >
             {children}
@@ -82,7 +85,9 @@ export function RichTextEditor({
     dataTestId,
     editorTestId,
     id,
-    ariaLabel = "文本编辑器",
+    ariaLabel,
+    ariaLabelledBy,
+    "aria-labelledby": ariaLabelledByProp,
     showWordCount = true,
     value,
     onChange,
@@ -90,6 +95,9 @@ export function RichTextEditor({
     className,
     editorClassName,
 }: RichTextEditorProps) {
+    const resolvedAriaLabelledBy = ariaLabelledBy ?? ariaLabelledByProp;
+    const resolvedAriaLabel = ariaLabel ?? (resolvedAriaLabelledBy ? undefined : "文本编辑器");
+
     const editor = useEditor({
         extensions: [
             StarterKit.configure({
@@ -107,7 +115,8 @@ export function RichTextEditor({
             attributes: {
                 "data-testid": editorTestId ?? "",
                 role: "textbox",
-                "aria-label": ariaLabel,
+                ...(resolvedAriaLabelledBy ? { "aria-labelledby": resolvedAriaLabelledBy } : {}),
+                ...(resolvedAriaLabel ? { "aria-label": resolvedAriaLabel } : {}),
                 "aria-multiline": "true",
                 ...(id ? { id } : {}),
                 class: cn(
@@ -122,6 +131,35 @@ export function RichTextEditor({
             },
         },
     });
+
+    // Keep dynamic ARIA / id attributes synchronized and allow clicking external `<Label htmlFor={id}>`
+    // to focus the contenteditable ProseMirror surface (native `<label for>` only targets form controls).
+    useEffect(() => {
+        if (!editor || editor.isDestroyed) return;
+        const dom = editor.view?.dom;
+        if (dom) {
+            if (id) dom.setAttribute("id", id);
+            else dom.removeAttribute("id");
+            if (resolvedAriaLabelledBy) dom.setAttribute("aria-labelledby", resolvedAriaLabelledBy);
+            else dom.removeAttribute("aria-labelledby");
+            if (resolvedAriaLabel) dom.setAttribute("aria-label", resolvedAriaLabel);
+            else dom.removeAttribute("aria-label");
+        }
+    }, [editor, id, resolvedAriaLabel, resolvedAriaLabelledBy]);
+
+    useEffect(() => {
+        if (!id || !editor || editor.isDestroyed || typeof document === "undefined") return;
+        const escapedId = typeof CSS !== "undefined" && typeof CSS.escape === "function"
+            ? CSS.escape(id)
+            : id.replace(/["\\]/g, "\\$&");
+        const handleDocumentClick = (event: MouseEvent) => {
+            const target = event.target instanceof Element ? event.target : null;
+            if (!target?.closest(`label[for="${escapedId}"]`)) return;
+            editor.commands.focus();
+        };
+        document.addEventListener("click", handleDocumentClick);
+        return () => document.removeEventListener("click", handleDocumentClick);
+    }, [id, editor]);
 
     // Sync external value changes, such as switching the edited record.
     useEffect(() => {
@@ -147,13 +185,14 @@ export function RichTextEditor({
     if (!editor) return null;
 
     return (
-        <div
-            className={cn(
-                "min-w-0 rounded-surface border border-input bg-background overflow-hidden focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2",
-                className,
-            )}
-            data-testid={dataTestId}
-        >
+        <div className="min-w-0 p-1">
+            <div
+                className={cn(
+                    "min-w-0 overflow-hidden rounded-surface border border-input bg-background focus-within:border-ring focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 focus-within:ring-offset-background",
+                    className,
+                )}
+                data-testid={dataTestId}
+            >
             {/* Toolbar */}
             <div className="flex flex-wrap items-center gap-0.5 border-b border-border px-2 py-1.5">
                 <ToolbarButton
@@ -256,6 +295,7 @@ export function RichTextEditor({
 
             {/* Editor */}
             <EditorContent editor={editor} />
+            </div>
         </div>
     );
 }

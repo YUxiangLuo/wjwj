@@ -19,21 +19,27 @@ for (const [question, field, value] of [
     [{ id: "numeric", type: "numeric", content: "时长", numericMin: 0 }, "numeric-min", "-2"],
     [{ id: "boolean", type: "boolean", content: "是否参加" }, "content", "是否愿意参加"],
 ] as [Question, string, string][]) {
-    test(`${question.type}: dismissing discard keeps raw input; accepting closes without saving`, () => {
+    test(`${question.type}: dismissing discard keeps raw input; accepting closes without saving`, async () => {
         const close = mock(() => {});
         const save = mock(() => {});
-        const confirm = mock(() => false);
+        const confirm = mock(() => true);
         window.confirm = confirm;
         const view = render(<QuestionEditor open question={question} onOpenChange={close} onSave={save} />);
         const input = view.getByTestId(`student-question-${field}`) as HTMLInputElement;
         fireEvent.change(input, { target: { value } });
         fireEvent.click(view.getByTestId("student-question-cancel"));
-        expect(confirm).toHaveBeenCalledTimes(1);
+        expect(confirm).not.toHaveBeenCalled();
+        expect(await view.findByTestId("question-editor-discard-dialog")).toBeTruthy();
+        fireEvent.click(view.getByTestId("question-editor-discard-cancel"));
+        await waitFor(() => expect(view.queryByTestId("question-editor-discard-dialog")).toBeNull());
         expect(close).not.toHaveBeenCalled();
         expect(input.value).toBe(value);
-        confirm.mockReturnValue(true);
+
         fireEvent.click(view.getByRole("button", { name: "关闭" }));
-        expect(close).toHaveBeenCalledWith(false);
+        expect(await view.findByTestId("question-editor-discard-dialog")).toBeTruthy();
+        fireEvent.click(view.getByTestId("question-editor-discard-confirm"));
+        await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+        expect(confirm).not.toHaveBeenCalled();
         expect(save).not.toHaveBeenCalled();
     });
 }
@@ -308,4 +314,47 @@ test("dictionary-aware QuestionEditor populates and saves 22-category single que
     expect(save11).toHaveBeenCalledWith(expect.objectContaining({
         options: [...Array.from({ length: 10 }, (_, i) => `渠道${i + 1}`), "近期未使用"],
     }));
+});
+
+test("UX-04/UX-13/UX-22: QuestionEditor pins header/footer, uses 2-column scale presets, tonal active type tab, and does not false-dirty on blank tab switching", async () => {
+    const close = mock(() => {});
+    const confirm = mock(() => true);
+    window.confirm = confirm;
+
+    const view = render(<QuestionEditor open onOpenChange={close} onSave={() => {}} />);
+
+    // UX-04: Pinned flex-col dialog with scrollable body and shrink-0 bordered footer.
+    const dialog = view.getByTestId("student-question-editor");
+    expect(dialog.className).toContain("flex");
+    expect(dialog.className).toContain("flex-col");
+    expect(dialog.className).toContain("overflow-hidden");
+    const body = view.getByTestId("student-question-editor-body");
+    expect(body.className).toContain("min-h-0");
+    expect(body.className).toContain("flex-1");
+    expect(body.className).toContain("overflow-y-auto");
+    const footer = view.getByTestId("student-question-editor-footer");
+    expect(footer.className).toContain("shrink-0");
+    expect(footer.className).toContain("border-t");
+
+    // UX-22: Active question-type tab uses tonal bg-accent text-accent-foreground so Save is the sole bg-primary CTA.
+    const singleTab = view.getByTestId("student-question-type-single");
+    expect(singleTab.className).toContain("bg-accent");
+    expect(singleTab.className).toContain("text-accent-foreground");
+    expect(singleTab.className).not.toContain("bg-primary");
+
+    // Switch across all question types without typing content or altering presets/rules.
+    fireEvent.click(view.getByTestId("student-question-type-scale"));
+    const scaleTab = view.getByTestId("student-question-type-scale");
+    expect(scaleTab.className).toContain("bg-accent");
+    expect(scaleTab.className).not.toContain("bg-primary");
+    expect(view.getByTestId("student-question-scale-presets").className).toContain("grid-cols-2");
+
+    fireEvent.click(view.getByTestId("student-question-type-numeric"));
+    fireEvent.click(view.getByTestId("student-question-type-boolean"));
+
+    // UX-13: Closing a blank new question after only browsing type tabs must NOT trigger discard confirmation.
+    fireEvent.click(view.getByTestId("student-question-cancel"));
+    expect(view.queryByTestId("question-editor-discard-dialog")).toBeNull();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledWith(false);
 });

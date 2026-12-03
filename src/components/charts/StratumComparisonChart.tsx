@@ -73,6 +73,10 @@ export function StratumComparisonChart({
     const maxAbsBias = normalizedRows.length > 0
         ? Math.max(...normalizedRows.map((row) => Math.abs(row.diff)))
         : 0;
+    const xMaxChars = normalizedRows.length >= 5 ? 6 : 8;
+    const xLabels = disambiguateAxisLabels(normalizedRows.map((row) => row.stratum), xMaxChars);
+    const maxXLabelChars = xLabels.reduce((max, label) => Math.max(max, label.length), 0);
+    const shouldRotateX = normalizedRows.length >= 4 || maxXLabelChars >= 7;
 
     const composedOption = useMemo<EChartsCoreOption>(() => {
         const tokens = getExecutiveChartTokens();
@@ -80,18 +84,20 @@ export function StratumComparisonChart({
         return {
             legend: buildExecutiveLegend(
                 {
-                    top: 0,
-                    left: 0,
+                    top: "auto",
                     right: "auto",
+                    bottom: 0,
+                    left: "center",
+                    itemGap: 12,
                     data: ["抽样框总体占比 (%)", "质检有效回收占比 (%)", "实测有效应答率 (%)"],
                 },
                 tokens,
             ),
             grid: buildExecutiveGrid({
-                top: 56,
+                top: 34,
                 left: 12,
                 right: 16,
-                bottom: 12,
+                bottom: 58,
             }),
             tooltip: buildExecutiveTooltip(
                 {
@@ -123,11 +129,14 @@ export function StratumComparisonChart({
             ),
             xAxis: buildExecutiveCategoryAxis(
                 {
-                    data: disambiguateAxisLabels(normalizedRows.map((row) => row.stratum), 10),
+                    data: xLabels,
                     axisLabel: {
                         color: tokens.foreground,
                         fontWeight: 500,
-                        hideOverlap: true,
+                        interval: 0,
+                        hideOverlap: false,
+                        rotate: shouldRotateX ? 24 : 0,
+                        margin: 10,
                     },
                 },
                 tokens,
@@ -212,7 +221,7 @@ export function StratumComparisonChart({
                 },
             ],
         };
-    }, [normalizedRows, shareAxisMax]);
+    }, [normalizedRows, shareAxisMax, shouldRotateX, xLabels]);
 
     return (
         <div className="rounded-surface border border-border bg-card p-5" data-testid="stratum-comparison-chart">
@@ -222,7 +231,7 @@ export function StratumComparisonChart({
                         细分客群应答率与样本结构偏倚诊断（{stratumField || "未指定字段"}）
                     </h3>
                     <p className="text-meta text-muted-foreground">
-                        双轴联动对比抽样框总体占比 vs 质检有效回收占比（左轴）与实测有效应答率（右轴）
+                        双轴联动对比抽样框总体占比 vs 质检有效回收占比（左轴；橙色柱提示欠代表或低应答客群）与实测有效应答率（右轴）
                     </p>
                 </div>
                 {normalizedRows.length > 0 && (
@@ -239,7 +248,7 @@ export function StratumComparisonChart({
                     <div className="rounded-control border border-border bg-background p-3">
                         <EChartBox
                             option={composedOption}
-                            height={264}
+                            height={shouldRotateX ? 316 : 296}
                             fallbackWidth={580}
                             ariaLabel={`${stratumField || "未指定字段"}细分客群框内占比、有效回收占比与实测应答率双轴对比图`}
                             testId="stratum-comparison-echart"
@@ -271,6 +280,13 @@ export function StratumComparisonChart({
                                 </table>
                             }
                         />
+                        <p
+                            data-testid="stratum-underrepresented-legend"
+                            className="mt-2 flex items-center justify-center gap-2 text-meta text-muted-foreground"
+                        >
+                            <span aria-hidden="true" className="inline-block h-2 w-3 shrink-0 rounded-control bg-chart-5" />
+                            <span>橙色柱表示该客群欠代表（结构偏差 ≤ -4.0 pp）或实测有效应答率偏低（&lt; 60%）</span>
+                        </p>
                     </div>
 
                     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15.5rem),1fr))] gap-2.5">

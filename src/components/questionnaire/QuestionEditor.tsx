@@ -1,5 +1,15 @@
 import { useState, useEffect, useId } from "react";
 import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
     Dialog,
     DialogContent,
     DialogDescription,
@@ -105,16 +115,45 @@ export function QuestionEditor({
     const [numericMin, setNumericMin] = useState(question?.numericMin?.toString() ?? "");
     const [numericMax, setNumericMax] = useState(question?.numericMax?.toString() ?? "");
     const [decimalPlaces, setDecimalPlaces] = useState(question?.decimalPlaces ?? 0);
+    const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
 
-    const dirty = JSON.stringify([type, content, section, options, minSelect, maxSelect,
-        scaleMin, scaleMax, scaleMinLabel, scaleMaxLabel, unit, numericMin, numericMax, decimalPlaces]) !== JSON.stringify([
-        question?.type ?? "single", question?.content ?? "", question?.section ?? "main", question?.options ?? ["", ""],
-        question?.minSelect ?? 1, question?.maxSelect ?? 3, String(question?.scaleMin ?? 1), String(question?.scaleMax ?? 5),
-        question?.scaleMinLabel ?? "非常不同意", question?.scaleMaxLabel ?? "非常同意", question?.unit ?? "",
-        question?.numericMin?.toString() ?? "", question?.numericMax?.toString() ?? "", question?.decimalPlaces ?? 0,
+    const dirty = JSON.stringify([
+        isEditing ? type : "single",
+        content,
+        section,
+        options,
+        minSelect,
+        maxSelect,
+        scaleMin,
+        scaleMax,
+        scaleMinLabel,
+        scaleMaxLabel,
+        unit,
+        numericMin,
+        numericMax,
+        decimalPlaces,
+    ]) !== JSON.stringify([
+        isEditing ? (question?.type ?? "single") : "single",
+        question?.content ?? "",
+        question?.section ?? "main",
+        question?.options ?? ["", ""],
+        question?.minSelect ?? 1,
+        question?.maxSelect ?? 3,
+        String(question?.scaleMin ?? 1),
+        String(question?.scaleMax ?? 5),
+        question?.scaleMinLabel ?? "非常不同意",
+        question?.scaleMaxLabel ?? "非常同意",
+        question?.unit ?? "",
+        question?.numericMin?.toString() ?? "",
+        question?.numericMax?.toString() ?? "",
+        question?.decimalPlaces ?? 0,
     ]);
     const requestOpenChange = (nextOpen: boolean) => {
-        if (!nextOpen && dirty && !window.confirm("关闭会丢弃本题未保存的修改。确定关闭吗？")) return;
+        if (!nextOpen && dirty) {
+            setDiscardConfirmOpen(true);
+            return;
+        }
+        setDiscardConfirmOpen(false);
         onOpenChange(nextOpen);
     };
     useEffect(() => {
@@ -125,6 +164,7 @@ export function QuestionEditor({
     }, [open, dirty]);
 
     useEffect(() => {
+        setDiscardConfirmOpen(false);
         if (question) {
             setType(question.type);
             setContent(question.content);
@@ -313,12 +353,13 @@ export function QuestionEditor({
     };
 
     return (
+        <>
         <Dialog open={open} onOpenChange={requestOpenChange}>
             <DialogContent
-                className="max-h-[85vh] max-w-2xl overflow-y-auto bg-card text-foreground"
+                className="flex max-h-[85vh] max-w-2xl flex-col gap-0 overflow-hidden bg-card p-0 text-foreground"
                 data-testid="student-question-editor"
             >
-                <DialogHeader>
+                <DialogHeader className="shrink-0 border-b border-border px-6 pt-6 pr-12 pb-4">
                     <DialogTitle className="text-section-title font-semibold text-foreground">
                         {isEditing ? "编辑题目" : "添加题目"}
                     </DialogTitle>
@@ -327,7 +368,7 @@ export function QuestionEditor({
                     </DialogDescription>
                 </DialogHeader>
 
-                <div className="space-y-6 py-4">
+                <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-4" data-testid="student-question-editor-body">
                     {hasActiveValidBinding && (
                         <div
                             role="status"
@@ -381,10 +422,10 @@ export function QuestionEditor({
                                         aria-checked={type === t}
                                         data-testid={`student-question-type-${t}`}
                                         onClick={() => setType(t)}
-                                        className={`rounded-control px-2 py-1.5 text-meta font-medium ${
+                                        className={`rounded-control px-2 py-1.5 text-meta font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                                             type === t
-                                                ? "bg-primary text-primary-foreground"
-                                                : "text-muted-foreground hover:text-foreground"
+                                                ? "bg-accent text-accent-foreground"
+                                                : "text-muted-foreground hover:bg-muted hover:text-foreground"
                                         }`}
                                     >
                                         {questionTypeLabels[t]}
@@ -554,7 +595,7 @@ export function QuestionEditor({
                         <div className="space-y-4">
                             <div className="space-y-2">
                                 <Label className="text-muted-foreground">常用评分预设</Label>
-                                <div className="grid grid-cols-1 gap-1.5">
+                                <div className="grid grid-cols-2 gap-2" data-testid="student-question-scale-presets">
                                     {LIKERT_PRESETS.map((preset, idx) => (
                                         <button
                                             key={idx}
@@ -566,7 +607,7 @@ export function QuestionEditor({
                                                 setScaleMaxLabel(preset.scaleMaxLabel);
                                             }}
                                             data-testid={`student-question-scale-preset-${idx}`}
-                                            className={`text-left px-3 py-2 text-meta rounded-surface border transition-none ${
+                                            className={`rounded-surface border px-3 py-2 text-left text-meta transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                                                 parsedScaleMin === preset.scaleMin && parsedScaleMax === preset.scaleMax && scaleMinLabel === preset.scaleMinLabel && scaleMaxLabel === preset.scaleMaxLabel
                                                     ? "border-primary bg-primary-muted text-primary"
                                                     : "border-border text-muted-foreground hover:border-input"
@@ -658,32 +699,60 @@ export function QuestionEditor({
                     )}
                 </div>
 
-                {(dirty || isEditing) && currentValidationHint && duplicateOptions.length === 0 && (
-                    <p role="status" data-testid="question-validation-hint" className="text-meta text-warning">
-                        {currentValidationHint}
-                    </p>
-                )}
+                <div className="shrink-0 space-y-2 border-t border-border bg-card px-6 py-4" data-testid="student-question-editor-footer">
+                    {(dirty || isEditing) && currentValidationHint && duplicateOptions.length === 0 && (
+                        <p role="status" data-testid="question-validation-hint" className="text-meta text-warning">
+                            {currentValidationHint}
+                        </p>
+                    )}
 
-                <DialogFooter className="gap-2">
-                    <Button
-                        variant="outline"
-                        onClick={() => requestOpenChange(false)}
-                        data-testid="student-question-cancel"
-                        className="border-input bg-transparent text-foreground hover:bg-muted hover:text-foreground"
-                    >
-                        取消
-                    </Button>
-                    <Button
-                        onClick={handleSave}
-                        disabled={!isValid()}
-                        data-testid="student-question-save"
-                        className="bg-primary hover:bg-primary-hover text-primary-foreground "
-                    >
-                        保存
-                    </Button>
-                </DialogFooter>
+                    <DialogFooter className="gap-2">
+                        <Button
+                            variant="outline"
+                            onClick={() => requestOpenChange(false)}
+                            data-testid="student-question-cancel"
+                            className="border-input bg-transparent text-foreground hover:bg-muted hover:text-foreground"
+                        >
+                            取消
+                        </Button>
+                        <Button
+                            onClick={handleSave}
+                            disabled={!isValid()}
+                            data-testid="student-question-save"
+                        >
+                            保存
+                        </Button>
+                    </DialogFooter>
+                </div>
             </DialogContent>
         </Dialog>
+
+        <AlertDialog open={discardConfirmOpen} onOpenChange={setDiscardConfirmOpen}>
+            <AlertDialogContent data-testid="question-editor-discard-dialog">
+                <AlertDialogHeader>
+                    <AlertDialogTitle>放弃未保存的修改？</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        关闭会丢弃本题未保存的修改。确定关闭吗？
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel data-testid="question-editor-discard-cancel">
+                        继续编辑
+                    </AlertDialogCancel>
+                    <AlertDialogAction
+                        variant="destructive"
+                        data-testid="question-editor-discard-confirm"
+                        onClick={() => {
+                            setDiscardConfirmOpen(false);
+                            onOpenChange(false);
+                        }}
+                    >
+                        放弃并关闭
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+        </>
     );
 }
 

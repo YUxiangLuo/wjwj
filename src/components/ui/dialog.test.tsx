@@ -45,3 +45,54 @@ test("controlled dialogs restore focus to their external opener", async () => {
 
     await waitFor(() => expect(document.activeElement).toBe(opener));
 });
+
+test("DialogContent prefers autofocus and visible form inputs over preceding generic buttons while skipping hidden inputs", async () => {
+    const dom = installDomGlobals("http://localhost/");
+    restoreDom = dom.restore;
+    const { Dialog, DialogContent, DialogDescription, DialogTitle } = await import(`./dialog?autofocus=${crypto.randomUUID()}`);
+
+    const view = render(
+        <Dialog open>
+            <DialogContent>
+                <DialogTitle>修改密码</DialogTitle>
+                <DialogDescription>验证输入框优先获取初始焦点。</DialogDescription>
+                <button type="button">显示密码</button>
+                <input type="hidden" value="csrf" />
+                <input type="file" className="hidden" aria-label="隐藏上传" />
+                <input aria-label="当前密码" />
+                <button type="button">保存</button>
+            </DialogContent>
+        </Dialog>,
+    );
+
+    const passwordInput = await view.findByLabelText("当前密码");
+    expect(document.activeElement).toBe(passwordInput);
+    cleanup();
+
+    const uploadView = render(
+        <Dialog open>
+            <DialogContent>
+                <DialogTitle>批量导入</DialogTitle>
+                <DialogDescription>跳过隐藏文件控件。</DialogDescription>
+                <input type="file" className="hidden" aria-label="隐藏文件输入" />
+                <button type="button">选择文件</button>
+            </DialogContent>
+        </Dialog>,
+    );
+    const selectFileBtn = await uploadView.findByRole("button", { name: "选择文件" });
+    expect(document.activeElement).toBe(selectFileBtn);
+    cleanup();
+
+    const explicitView = render(
+        <Dialog open>
+            <DialogContent>
+                <DialogTitle>自定义焦点</DialogTitle>
+                <DialogDescription>优先聚焦带 autofocus 的控件。</DialogDescription>
+                <input aria-label="第一个输入" />
+                <input aria-label="目标输入" data-autofocus="" />
+            </DialogContent>
+        </Dialog>,
+    );
+    const targetInput = await explicitView.findByLabelText("目标输入");
+    expect(document.activeElement).toBe(targetInput);
+});

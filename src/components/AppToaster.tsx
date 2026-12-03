@@ -5,14 +5,15 @@ export function AppToaster() {
         <Toaster
             richColors
             closeButton
-            duration={2500}
-            position="top-right"
-            offset={{ top: 76, right: 24 }}
+            duration={4000}
+            position="top-center"
+            offset={{ top: 12 }}
             toastOptions={{
                 classNames: {
                     toast: "!rounded-overlay !border-border !bg-card !text-foreground",
                     title: "!text-label !font-medium !text-current",
                     description: "!text-meta !text-current",
+                    closeButton: "!border-border !bg-card !text-muted-foreground hover:!bg-muted hover:!text-foreground",
                     success: "!border-success-border !bg-success-muted !text-success",
                     error: "!border-destructive-border !bg-destructive-muted !text-destructive",
                     warning: "!border-warning-border !bg-warning-muted !text-warning",

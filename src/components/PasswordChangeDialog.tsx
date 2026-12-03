@@ -88,6 +88,7 @@ export function PasswordChangeDialog(props: PasswordChangeDialogProps) {
     const fields = errorFields ?? ["currentPassword", "newPassword", "confirmPassword"];
     const invalidFields = new Set(error ? fields : []);
     const inputType = showPasswords ? "text" : "password";
+    const hasNewPassword = form.newPassword.length > 0;
 
     return (
         <Dialog
@@ -123,6 +124,7 @@ export function PasswordChangeDialog(props: PasswordChangeDialogProps) {
                                 type={inputType}
                                 value={form.currentPassword}
                                 disabled={saving}
+                                autoFocus
                                 onChange={(event) => onFieldChange("currentPassword", event.target.value)}
                                 onKeyDown={handleKeyEvent}
                                 onKeyUp={handleKeyEvent}
@@ -187,7 +189,9 @@ export function PasswordChangeDialog(props: PasswordChangeDialogProps) {
                                 <div className={effectiveRules.hasNumber ? "text-success" : "text-muted-foreground"}>{effectiveRules.hasNumber ? "✓" : "✗"} 包含数字</div>
                                 <div className={effectiveRules.hasSpecial ? "text-success" : "text-muted-foreground"}>{effectiveRules.hasSpecial ? "✓" : "✗"} 包含特殊字符</div>
                                 {rules ? (
-                                    <div className={rules.noForbiddenSubstring ? "text-success" : "text-muted-foreground"}>{rules.noForbiddenSubstring ? "✓" : "✗"} 不包含{forbiddenHintLabel ?? "账号信息"}</div>
+                                    <div className={hasNewPassword && rules.noForbiddenSubstring ? "text-success" : "text-muted-foreground"}>
+                                        {hasNewPassword ? (rules.noForbiddenSubstring ? "✓" : "✗") : "·"} 不包含{forbiddenHintLabel ?? "账号信息"}
+                                    </div>
                                 ) : (
                                     <div className="text-muted-foreground">• 请勿包含{forbiddenHintLabel ?? "账号信息"}，且不能与当前密码相同</div>
                                 )}

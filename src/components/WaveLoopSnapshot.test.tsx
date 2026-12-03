@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { echarts } from "@/components/charts/echarts-core";
 import { installDomGlobals } from "@/test-utils/dom";
 import { getAccessibilityViolations } from "@/test-utils/accessibility";
 import type { ExperimentWaveView } from "@/domain/experiment/types";
@@ -317,4 +318,35 @@ test("WaveLoopSnapshot threads wave confidenceLevel to ConfidenceIntervalPlot wi
     waveNoPlan.samplePlan = null;
     const fallbackView = render(<WaveLoopSnapshot waves={[waveNoPlan]} unitLabel="元" confidenceLevel="99" />);
     expect(fallbackView.getByTestId("confidence-interval-plot").textContent).toContain("99% 教学误差带（±2.576 SE，不保证覆盖率）");
+});
+
+test("UX-05: WaveProgressionChart anchors legend at bottom clear of Y-axis titles and preserves all wave X-labels at narrow 340px width", async () => {
+    const wave1 = makeWave(1, "pilot", makeDiagnostics({ method: "simple" }));
+    const wave2 = makeWave(2, "main", makeDiagnostics({ method: "stratified", invitedCount: 80, cleanedValidCount: 64, effectiveRatePct: 80, maxStratumBiasPp: 2.5 }));
+    const wave3 = makeWave(3, "main", makeDiagnostics({ method: "pps", invitedCount: 100, cleanedValidCount: 84, effectiveRatePct: 84, maxStratumBiasPp: 1.5 }));
+
+    const view = render(<WaveLoopSnapshot waves={[wave1, wave2, wave3]} unitLabel="元" />);
+    const img = view.getByTestId("wave-progression-echart").querySelector<HTMLElement>('[role="img"]');
+    expect(img).not.toBeNull();
+    const instance = echarts.getInstanceByDom(img!);
+    expect(instance).not.toBeNull();
+
+    instance!.resize({ width: 340, height: 286 });
+    const svg = instance!.renderToSVGString();
+
+    for (const expected of ["Wave 1", "简单随机", "Wave 2", "分层", "Wave 3", "PPS"]) {
+        expect(svg).toContain(expected);
+    }
+
+    const opt = instance!.getOption() as {
+        legend?: Array<{ bottom?: number | string }>;
+        grid?: Array<{ top?: number; bottom?: number }>;
+        xAxis?: Array<{ axisLabel?: { interval?: number; hideOverlap?: boolean } }>;
+    };
+    expect(opt.legend?.[0]?.bottom).toBe(0);
+    expect(opt.grid?.[0]?.top).toBeGreaterThanOrEqual(32);
+    expect(opt.grid?.[0]?.bottom).toBeGreaterThanOrEqual(52);
+    expect(opt.xAxis?.[0]?.axisLabel?.interval).toBe(0);
+    expect(opt.xAxis?.[0]?.axisLabel?.hideOverlap).toBe(false);
+    expect(await getAccessibilityViolations(view.container)).toEqual([]);
 });

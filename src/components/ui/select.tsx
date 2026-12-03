@@ -281,6 +281,13 @@ function SelectContent({
 
   const horizontal = align === "start" ? "left" : align === "end" ? "right" : "center";
   const triggerWidth = context.triggerEl?.offsetWidth;
+  const triggerAriaLabel = context.triggerEl?.getAttribute("aria-label")?.trim();
+  const triggerAriaLabelledBy = context.triggerEl?.getAttribute("aria-labelledby")?.trim();
+  const accessibleNameProps = triggerAriaLabel
+    ? { "aria-label": triggerAriaLabel }
+    : triggerAriaLabelledBy
+      ? { "aria-labelledby": triggerAriaLabelledBy }
+      : { "aria-label": "选项列表" };
 
   return (
     <MuiMenu
@@ -295,11 +302,14 @@ function SelectContent({
         list: {
           id: context.listboxId,
           role: "listbox",
+          ...accessibleNameProps,
           className: "p-1 outline-none",
         },
         paper: {
+          ...accessibleNameProps,
           ...props,
           ref,
+          role: "region",
           "data-slot": "select-content",
           "data-state": "open",
           style: {

@@ -140,18 +140,20 @@ function WaveProgressionChart({ metrics }: { metrics: WaveSnapshotMetric[] }) {
         return {
             legend: buildExecutiveLegend(
                 {
-                    top: 0,
-                    left: 0,
+                    top: "auto",
                     right: "auto",
+                    bottom: 0,
+                    left: "center",
+                    itemGap: 12,
                     data: legendItems,
                 },
                 tokens,
             ),
             grid: buildExecutiveGrid({
-                top: 54,
+                top: 34,
                 left: 12,
                 right: 16,
-                bottom: 10,
+                bottom: 58,
             }),
             tooltip: buildExecutiveTooltip(
                 {
@@ -190,10 +192,14 @@ function WaveProgressionChart({ metrics }: { metrics: WaveSnapshotMetric[] }) {
             ),
             xAxis: buildExecutiveCategoryAxis(
                 {
-                    data: metrics.map((m) => `Wave ${m.waveNumber}（${m.methodLabel}）`),
+                    data: metrics.map((m) => `Wave ${m.waveNumber}\n${m.methodLabel.replace(/抽样$/, "")}`),
                     axisLabel: {
                         color: tokens.foreground,
                         fontWeight: 500,
+                        interval: 0,
+                        hideOverlap: false,
+                        lineHeight: 16,
+                        margin: 10,
                     },
                 },
                 tokens,
@@ -312,7 +318,7 @@ function WaveProgressionChart({ metrics }: { metrics: WaveSnapshotMetric[] }) {
             </div>
             <EChartBox
                 option={progressionOption}
-                height={244}
+                height={286}
                 fallbackWidth={620}
                 ariaLabel="多波次样本规模、有效转化率与客群结构均衡度演进趋势图"
                 testId="wave-progression-echart"

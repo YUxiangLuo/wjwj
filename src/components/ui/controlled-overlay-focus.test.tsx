@@ -194,3 +194,105 @@ test("Dialog restores focus to fallbackFocusRef when opened from an unmounting m
   await waitFor(() => expect(view.queryByRole("dialog") === null).toBe(true));
   await waitFor(() => expect(document.activeElement === trigger).toBe(true));
 });
+
+test("conditionally mounted Dialog (open={true} on mount) captures opener and restores focus when unmounted while open", async () => {
+  const { Dialog, DialogContent, DialogTitle } = await import(`./dialog?cond-mount=${crypto.randomUUID()}`);
+
+  function ConditionalMountHarness() {
+    const [selected, setSelected] = useState<string | null>(null);
+    return (
+      <>
+        <button type="button" onClick={() => setSelected("topic-1")}>
+          查看课题详情
+        </button>
+        {selected ? (
+          <Dialog open onOpenChange={(nextOpen: boolean) => { if (!nextOpen) setSelected(null); }}>
+            <DialogContent>
+              <DialogTitle>课题详情：{selected}</DialogTitle>
+              <button type="button" onClick={() => setSelected(null)}>关闭详情</button>
+            </DialogContent>
+          </Dialog>
+        ) : null}
+      </>
+    );
+  }
+
+  const view = render(<ConditionalMountHarness />);
+  const opener = view.getByRole("button", { name: "查看课题详情" });
+
+  // First open -> Escape (unmounts Dialog while open={true})
+  opener.focus();
+  fireEvent.click(opener);
+  await view.findByRole("dialog");
+  expect(document.activeElement).not.toBe(opener);
+
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+  await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(opener));
+
+  // Second open -> button close (unmounts Dialog while open={true})
+  fireEvent.click(opener);
+  const closeBtn = await view.findByRole("button", { name: "关闭详情" });
+  fireEvent.click(closeBtn);
+  await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(opener));
+});
+
+test("nested conditionally mounted Dialog restores focus into parent Dialog on Escape instead of body", async () => {
+  const { Dialog, DialogContent, DialogTitle } = await import(`./dialog?nested-cond=${crypto.randomUUID()}`);
+
+  function NestedConditionalHarness() {
+    const [outerOpen, setOuterOpen] = useState(false);
+    const [reviewOpen, setReviewOpen] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setOuterOpen(true)}>
+          批量导入
+        </button>
+        <Dialog open={outerOpen} onOpenChange={setOuterOpen}>
+          <DialogContent>
+            <DialogTitle>批量导入学生</DialogTitle>
+            <input type="file" className="hidden" aria-label="上传名单" />
+            <button type="button" onClick={() => setReviewOpen(true)}>
+              选择文件
+            </button>
+            {outerOpen && reviewOpen ? (
+              <Dialog open onOpenChange={(nextOpen: boolean) => { if (!nextOpen) setReviewOpen(false); }}>
+                <DialogContent>
+                  <DialogTitle>确认 CSV 编码与内容</DialogTitle>
+                  <button type="button" onClick={() => setReviewOpen(false)}>取消核对</button>
+                </DialogContent>
+              </Dialog>
+            ) : null}
+          </DialogContent>
+        </Dialog>
+      </>
+    );
+  }
+
+  const view = render(<NestedConditionalHarness />);
+  const outerTrigger = view.getByRole("button", { name: "批量导入" });
+  outerTrigger.focus();
+  fireEvent.click(outerTrigger);
+
+  const selectFileBtn = await view.findByRole("button", { name: "选择文件" });
+  selectFileBtn.focus();
+  fireEvent.click(selectFileBtn);
+
+  await view.findByRole("heading", { name: "确认 CSV 编码与内容" });
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+  await waitFor(() => expect(view.queryByRole("heading", { name: "确认 CSV 编码与内容" })).toBeNull());
+  // Outer dialog remains open and focus restores cleanly to the opener inside the outer dialog.
+  expect(view.queryByRole("heading", { name: "批量导入学生" })).not.toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(selectFileBtn));
+
+  // Case 2: if inner dialog opens while activeElement was body, closing still moves focus inside remaining parent dialog.
+  (document.activeElement as HTMLElement | null)?.blur?.();
+  fireEvent.click(selectFileBtn);
+  await view.findByRole("heading", { name: "确认 CSV 编码与内容" });
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+  await waitFor(() => expect(view.queryByRole("heading", { name: "确认 CSV 编码与内容" })).toBeNull());
+  const outerDialog = view.getByRole("dialog");
+  await waitFor(() => expect(outerDialog.contains(document.activeElement)).toBe(true));
+});

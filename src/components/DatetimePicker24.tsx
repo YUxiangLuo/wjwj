@@ -7,6 +7,7 @@ import { CalendarIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
     formatPickerDateTimeValue,
     getCurrentPickerDateTimeValue,
@@ -44,16 +45,57 @@ export function DatetimePicker24({
     allowClear = true,
 }: DatetimePicker24Props) {
     const [open, setOpen] = React.useState(false);
+    const popoverRef = React.useRef<HTMLDivElement | null>(null);
     const generatedId = React.useId();
     const fieldPrefix = id ?? generatedId;
     const hourId = `${fieldPrefix}-hour`;
+    const hourLabelId = `${fieldPrefix}-hour-label`;
     const minuteId = `${fieldPrefix}-minute`;
+    const minuteLabelId = `${fieldPrefix}-minute-label`;
     const parsed = React.useMemo(() => parsePickerValue(value), [value]);
     const current = getCurrentPickerDateTimeValue();
     const hour = parsed?.hour ?? 12;
     const minute = parsed?.minute ?? 0;
     const calendarDate = parsed ? toPickerCalendarDate(parsed) : undefined;
     const calendarToday = current ? toPickerCalendarDate(current) : new Date();
+
+    const dayPickerStyle = React.useMemo(
+        () =>
+            ({
+                "--rdp-accent-color": "var(--primary)",
+                "--rdp-accent-background-color": "var(--primary-muted)",
+                "--rdp-today-color": "var(--primary)",
+                "--rdp-selected-border": "2px solid var(--primary)",
+                "--rdp-day-height": "40px",
+                "--rdp-day-width": "40px",
+                "--rdp-day_button-height": "38px",
+                "--rdp-day_button-width": "38px",
+                "--rdp-day_button-border-radius": "var(--shape-circle)",
+                "--rdp-nav-height": "2.5rem",
+                "--rdp-nav_button-height": "2.25rem",
+                "--rdp-nav_button-width": "2.25rem",
+            }) as React.CSSProperties,
+        [],
+    );
+
+    React.useEffect(() => {
+        if (!open || disabled) return;
+        const focusDayButton = () => {
+            const container = popoverRef.current;
+            if (!container) return;
+            const target =
+                container.querySelector<HTMLElement>(".rdp-selected .rdp-day_button:not(:disabled)")
+                ?? container.querySelector<HTMLElement>(".rdp-today .rdp-day_button:not(:disabled)")
+                ?? container.querySelector<HTMLElement>(".rdp-day_button:not(:disabled)")
+                ?? container.querySelector<HTMLElement>("button:not(:disabled)");
+            target?.focus({ preventScroll: true });
+        };
+        if (typeof requestAnimationFrame === "function") {
+            const frame = requestAnimationFrame(focusDayButton);
+            return () => cancelAnimationFrame(frame);
+        }
+        focusDayButton();
+    }, [open, disabled]);
 
     const handleHourChange = (h: number) => {
         const base = parsed ?? current;
@@ -101,20 +143,28 @@ export function DatetimePicker24({
                 <span className="truncate">{label}</span>
             </PopoverTrigger>
             <PopoverContent
+                ref={popoverRef}
                 aria-label="日期与时间选择器"
                 className="w-auto p-0"
                 align="start"
                 collisionPadding={16}
-                onOpenAutoFocus={(e) => e.preventDefault()}
             >
                 <div className="flex flex-row items-start gap-3 p-3">
                     <div className="rounded-control p-1">
                         <DayPicker
                             mode="single"
                             locale={zhCN}
-                            className="rounded-control"
+                            style={dayPickerStyle}
+                            className="rounded-control text-foreground"
                             classNames={{
+                                month_caption: "rdp-month_caption items-center !text-body font-medium text-foreground",
+                                button_previous: "rdp-button_previous rounded-circle text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                button_next: "rdp-button_next rounded-circle text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                chevron: "rdp-chevron fill-primary",
                                 weekday: "rdp-weekday !text-meta font-medium text-muted-foreground !opacity-100",
+                                day_button: "rdp-day_button !text-label font-normal text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                today: "rdp-today font-medium text-primary [&:not(.rdp-selected)_.rdp-day_button]:bg-primary-muted",
+                                selected: "rdp-selected !text-label font-medium [&_.rdp-day_button]:border-primary [&_.rdp-day_button]:bg-primary [&_.rdp-day_button]:text-primary-foreground [&_.rdp-day_button]:hover:bg-primary-hover",
                             }}
                             selected={calendarDate}
                             onSelect={handleDateSelect}
@@ -124,34 +174,42 @@ export function DatetimePicker24({
                     </div>
                     <div className="flex min-w-[200px] flex-col gap-3 border-l border-t-0 border-border pl-3 pt-0">
                         <div className="space-y-1.5">
-                            <Label htmlFor={hourId} className="text-meta text-muted-foreground">时（24 小时）</Label>
-                            <select
-                                id={hourId}
-                                className="flex h-10 w-full rounded-control border border-input bg-card px-2 text-label text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring"
-                                value={hour}
-                                onChange={(e) => handleHourChange(Number(e.target.value))}
-                            >
-                                {Array.from({ length: 24 }, (_, h) => (
-                                    <option key={h} value={h}>
-                                        {String(h).padStart(2, "0")}
-                                    </option>
-                                ))}
-                            </select>
+                            <Label id={hourLabelId} htmlFor={hourId} className="text-meta text-muted-foreground">时（24 小时）</Label>
+                            <Select value={String(hour)} onValueChange={(next) => handleHourChange(Number(next))}>
+                                <SelectTrigger
+                                    id={hourId}
+                                    aria-labelledby={hourLabelId}
+                                    className="w-full tabular-nums"
+                                >
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent className="max-h-60">
+                                    {Array.from({ length: 24 }, (_, h) => (
+                                        <SelectItem key={h} value={String(h)} className="tabular-nums">
+                                            {String(h).padStart(2, "0")}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
                         <div className="space-y-1.5">
-                            <Label htmlFor={minuteId} className="text-meta text-muted-foreground">分</Label>
-                            <select
-                                id={minuteId}
-                                className="flex h-10 w-full rounded-control border border-input bg-card px-2 text-label text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring"
-                                value={minute}
-                                onChange={(e) => handleMinuteChange(Number(e.target.value))}
-                            >
-                                {Array.from({ length: 60 }, (_, m) => (
-                                    <option key={m} value={m}>
-                                        {String(m).padStart(2, "0")}
-                                    </option>
-                                ))}
-                            </select>
+                            <Label id={minuteLabelId} htmlFor={minuteId} className="text-meta text-muted-foreground">分</Label>
+                            <Select value={String(minute)} onValueChange={(next) => handleMinuteChange(Number(next))}>
+                                <SelectTrigger
+                                    id={minuteId}
+                                    aria-labelledby={minuteLabelId}
+                                    className="w-full tabular-nums"
+                                >
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent className="max-h-60">
+                                    {Array.from({ length: 60 }, (_, m) => (
+                                        <SelectItem key={m} value={String(m)} className="tabular-nums">
+                                            {String(m).padStart(2, "0")}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
                     </div>
                 </div>

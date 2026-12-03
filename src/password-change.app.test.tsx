@@ -109,7 +109,10 @@ test("student-style password dialog updates policy hints and shows forbidden sub
 
     expect(view.getByText("密码强度")).toBeTruthy();
     expect(view.getByText("弱")).toBeTruthy();
-    expect(view.getByText((content) => content.includes("不包含") && content.includes("学号") && content.includes("✓"))).toBeTruthy();
+    const pendingForbidden = view.getByText((content) => content.includes("不包含") && content.includes("学号") && content.includes("·"));
+    expect(pendingForbidden).toBeTruthy();
+    expect(pendingForbidden.className).toContain("text-muted-foreground");
+    expect(pendingForbidden.textContent).not.toContain("✓");
 
     await setPasswordField("student-password-current", "old-pass!1");
     await setPasswordField("student-password-new", "2024006Ab!");

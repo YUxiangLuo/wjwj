@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { fireEvent, render, waitFor } from "@testing-library/react";
 import { useState } from "react";
 
+import { getAccessibilityViolations } from "@/test-utils/accessibility";
 import { installDomGlobals } from "@/test-utils/dom";
 
 let restoreDom: (() => void) | null = null;
@@ -84,5 +85,44 @@ test("SelectValue applies single-line ellipsis truncation without SelectTrigger 
   expect(valueSlot?.classList.contains("text-left")).toBe(true);
   expect(trigger.className).not.toContain("*:data-[slot=select-value]:line-clamp-1");
   expect(trigger.className).not.toContain("*:data-[slot=select-value]:flex");
+  view.unmount();
+});
+
+test("open SelectContent exposes a named landmark region and listbox with zero axe-core region violations", async () => {
+  const {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+  } = await import(`./select?axe-region=${crypto.randomUUID()}`);
+
+  const view = render(
+    <main>
+      <label id="teacher-filter-label" htmlFor="teacher-filter">筛选教师</label>
+      <Select open defaultValue="all">
+        <SelectTrigger id="teacher-filter" aria-labelledby="teacher-filter-label">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">全部教师</SelectItem>
+          <SelectItem value="t1">张岚</SelectItem>
+        </SelectContent>
+      </Select>
+    </main>,
+  );
+
+  const listbox = await view.findByRole("listbox");
+  const region = listbox.closest<HTMLElement>('[role="region"]');
+  expect(region).not.toBeNull();
+  expect(region?.getAttribute("aria-labelledby")).toBe("teacher-filter-label");
+  expect(listbox.getAttribute("aria-labelledby")).toBe("teacher-filter-label");
+
+  const axe = (await import("axe-core")).default;
+  const regionResult = await axe.run(document.body, {
+    rules: { "color-contrast": { enabled: false }, region: { enabled: true } },
+  });
+  expect(regionResult.violations).toEqual([]);
+  expect(await getAccessibilityViolations(document.body)).toEqual([]);
   view.unmount();
 });

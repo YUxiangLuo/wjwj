@@ -154,6 +154,23 @@ type DialogContentProps = React.ComponentProps<"div"> & {
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
 };
 
+function isVisibleFocusable(element: HTMLElement): boolean {
+  if (element.hidden || element.closest("[hidden]")) return false;
+  if (element.classList.contains("hidden") || element.closest(".hidden")) return false;
+  if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+    const style = window.getComputedStyle(element);
+    if (style.display === "none" || style.visibility === "hidden") return false;
+  }
+  return true;
+}
+
+function findFirstFocusable(container: HTMLElement, selector: string): HTMLElement | null {
+  for (const element of container.querySelectorAll<HTMLElement>(selector)) {
+    if (isVisibleFocusable(element)) return element;
+  }
+  return null;
+}
+
 function DialogContent({
   className,
   children,
@@ -191,10 +208,16 @@ function DialogContent({
         openAutoFocusRef.current?.(autoFocusEvent);
         if (!autoFocusEvent.defaultPrevented && !node.contains(document.activeElement)) {
           const firstFocusable =
-            node.querySelector<HTMLElement>(
-              'input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled):not([data-slot="dialog-close"]), [href], [tabindex]:not([tabindex="-1"])',
+            findFirstFocusable(node, "[autofocus]:not(:disabled), [data-autofocus]:not(:disabled)")
+            ?? findFirstFocusable(
+              node,
+              'input:not(:disabled):not([type="hidden"]), textarea:not(:disabled), select:not(:disabled)',
             )
-            ?? node.querySelector<HTMLElement>("button:not(:disabled)")
+            ?? findFirstFocusable(
+              node,
+              'button:not(:disabled):not([data-slot="dialog-close"]), [href], [tabindex]:not([tabindex="-1"])',
+            )
+            ?? findFirstFocusable(node, "button:not(:disabled)")
             ?? node;
           firstFocusable.focus({ preventScroll: true });
         }

@@ -319,6 +319,53 @@ describe("StratumComparisonChart ECharts dual-axis composed chart & edge cases",
         ).toBe(true);
         expect(await getAccessibilityViolations(view.container)).toEqual([]);
     });
+
+    test("UX-05: places legend at bottom clear of Y-axis titles, preserves all 4 stratum X-labels at narrow 340px width, and explains orange under-represented bars", async () => {
+        const view = render(
+            <StratumComparisonChart
+                stratumField="所属行业"
+                rows={[
+                    { stratum: "智能制造", frameSharePct: 25, invitedCount: 4, validCount: 2, validSharePct: 10, responseRatePct: 50 },
+                    { stratum: "连锁零售", frameSharePct: 25, invitedCount: 8, validCount: 6, validSharePct: 30, responseRatePct: 75 },
+                    { stratum: "现代物流", frameSharePct: 25, invitedCount: 8, validCount: 5, validSharePct: 25, responseRatePct: 62.5 },
+                    { stratum: "金融科技", frameSharePct: 25, invitedCount: 8, validCount: 7, validSharePct: 35, responseRatePct: 87.5 },
+                ]}
+            />,
+        );
+
+        const img = view.getByTestId("stratum-comparison-echart").querySelector<HTMLElement>('[role="img"]');
+        expect(img).not.toBeNull();
+        const instance = echarts.getInstanceByDom(img!);
+        expect(instance).not.toBeNull();
+
+        // Simulate narrow 1024x768 GradingDetail / Stage 4 column width (~340px).
+        instance!.resize({ width: 340, height: 316 });
+        const svg = instance!.renderToSVGString();
+
+        // All 4 stratum labels must remain rendered (none dropped by hideOverlap/interval auto).
+        for (const label of ["智能制造", "连锁零售", "现代物流", "金融科技"]) {
+            expect(svg).toContain(label);
+        }
+
+        // Legend is anchored at bottom: 0 with grid.bottom reserving room for wrapped rows (clear of top Y-axis titles).
+        const opt = instance!.getOption() as {
+            legend?: Array<{ bottom?: number | string }>;
+            grid?: Array<{ top?: number; bottom?: number }>;
+            xAxis?: Array<{ axisLabel?: { interval?: number; hideOverlap?: boolean; rotate?: number } }>;
+        };
+        expect(opt.legend?.[0]?.bottom).toBe(0);
+        expect(opt.grid?.[0]?.top).toBeGreaterThanOrEqual(32);
+        expect(opt.grid?.[0]?.bottom).toBeGreaterThanOrEqual(52);
+        expect(opt.xAxis?.[0]?.axisLabel?.interval).toBe(0);
+        expect(opt.xAxis?.[0]?.axisLabel?.hideOverlap).toBe(false);
+        expect(opt.xAxis?.[0]?.axisLabel?.rotate).toBeGreaterThan(0);
+
+        // Orange under-represented bar highlight is explicitly documented.
+        const legendNote = view.getByTestId("stratum-underrepresented-legend");
+        expect(legendNote.textContent).toContain("橙色柱");
+        expect(legendNote.textContent).toContain("欠代表");
+        expect(await getAccessibilityViolations(view.container)).toEqual([]);
+    });
 });
 
 describe("WaveDeltaScorecard ECharts multi-wave radar + bar evolution & edge cases", () => {
