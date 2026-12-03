@@ -193,7 +193,7 @@ test("GradeExport reactivates semantic KPI intents and highlights selected rows 
 
     const row11 = view.getByTestId("teacher-export-row-11");
     expect(row11.getAttribute("data-state")).toBeNull();
-    expect(row11.querySelector('.task-tone-dot[data-task-tone="1"]')).toBeTruthy();
+    expect(row11.querySelector('.task-tone-dot[data-task-tone="0"]')).toBeTruthy();
 
     fireEvent.click(view.getByTestId("teacher-export-check-11"));
     expect(row11.getAttribute("data-state")).toBe("selected");

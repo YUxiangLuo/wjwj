@@ -73,7 +73,7 @@ test("GradingManagement tints active task banner, status avatars, and commercial
     expect(view.getByTestId("teacher-grading-row-2").querySelector('[data-status-tone="graded"]')?.className).toContain("bg-success-muted");
     expect(view.getByTestId("teacher-grading-row-3").querySelector('[data-status-tone="rejected"]')?.className).toContain("bg-destructive-muted");
 
-    expect(view.getByTestId("teacher-grading-row-1").querySelector('.task-tone-dot[data-task-tone="2"]')).toBeTruthy();
-    expect(view.getByTestId("teacher-grading-row-2").querySelector('.task-tone-dot[data-task-tone="3"]')).toBeTruthy();
-    expect(view.getByTestId("teacher-grading-row-3").querySelector('.task-tone-dot[data-task-tone="4"]')).toBeTruthy();
+    expect(view.getByTestId("teacher-grading-row-1").querySelector('.task-tone-dot[data-task-tone="1"]')).toBeTruthy();
+    expect(view.getByTestId("teacher-grading-row-2").querySelector('.task-tone-dot[data-task-tone="2"]')).toBeTruthy();
+    expect(view.getByTestId("teacher-grading-row-3").querySelector('.task-tone-dot[data-task-tone="3"]')).toBeTruthy();
 });

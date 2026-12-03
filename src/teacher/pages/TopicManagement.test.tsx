@@ -126,9 +126,9 @@ test("draft, assigned and published topics expose the right actions", async () =
     expect(publishedBadge?.textContent).toContain("已发布");
     expect(publishedBadge?.querySelector('[data-slot="status-badge-dot"]')).toBeTruthy();
 
-    expect(view.getByTestId("teacher-topic-row-1").querySelector('.task-tone-dot[data-task-tone="1"]')).toBeTruthy();
-    expect(view.getByTestId("teacher-topic-row-2").querySelector('.task-tone-dot[data-task-tone="2"]')).toBeTruthy();
-    expect(view.getByTestId("teacher-topic-row-3").querySelector('.task-tone-dot[data-task-tone="3"]')).toBeTruthy();
+    expect(view.getByTestId("teacher-topic-row-1").querySelector('.task-tone-dot[data-task-tone="0"]')).toBeTruthy();
+    expect(view.getByTestId("teacher-topic-row-2").querySelector('.task-tone-dot[data-task-tone="1"]')).toBeTruthy();
+    expect(view.getByTestId("teacher-topic-row-3").querySelector('.task-tone-dot[data-task-tone="2"]')).toBeTruthy();
 
     const kpis = Array.from(view.container.querySelectorAll('[data-slot="kpi-stat-card"]'));
     expect(kpis.map((card) => card.getAttribute("data-intent"))).toEqual([

@@ -151,7 +151,7 @@ test("Dashboard surfaces urgent KPI intents, tonal announcements, case tone dots
 
     const toneDots = activeTasksCard.querySelectorAll(".task-tone-dot[data-task-tone]");
     expect(toneDots).toHaveLength(3);
-    expect(Array.from(toneDots).map((dot) => dot.getAttribute("data-task-tone"))).toEqual(["2", "3", "4"]);
+    expect(Array.from(toneDots).map((dot) => dot.getAttribute("data-task-tone"))).toEqual(["1", "2", "3"]);
 
     view.unmount();
 

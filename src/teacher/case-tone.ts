@@ -6,8 +6,8 @@ export type CaseToneIndex = 0 | 1 | 2 | 3 | 4 | 5;
  * `--task-tone-1..6` CSS slots (`data-task-tone="0..5"`).
  */
 export function resolveCaseTone(topicId?: number | null, fallbackName?: string | null): CaseToneIndex {
-    if (typeof topicId === "number" && Number.isFinite(topicId) && topicId >= 0) {
-        return (Math.trunc(topicId) % 6) as CaseToneIndex;
+    if (typeof topicId === "number" && Number.isFinite(topicId) && topicId > 0) {
+        return ((((Math.trunc(topicId) - 1) % 6) + 6) % 6) as CaseToneIndex;
     }
     const label = (fallbackName ?? "").trim();
     if (!label) return 0;

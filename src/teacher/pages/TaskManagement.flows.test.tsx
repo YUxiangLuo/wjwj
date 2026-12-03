@@ -347,8 +347,8 @@ test("TaskManagement uses semantic KpiStatCard urgency and case tone dots, and T
         "success",
         "neutral",
     ]);
-    expect(view.getByTestId("teacher-task-row-1").querySelector('.task-tone-dot[data-task-tone="1"]')).toBeTruthy();
-    expect(view.getByTestId("teacher-task-row-3").querySelector('.task-tone-dot[data-task-tone="2"]')).toBeTruthy();
+    expect(view.getByTestId("teacher-task-row-1").querySelector('.task-tone-dot[data-task-tone="0"]')).toBeTruthy();
+    expect(view.getByTestId("teacher-task-row-3").querySelector('.task-tone-dot[data-task-tone="1"]')).toBeTruthy();
 
     // TaskProgressDetail status alignment: warning is strictly reserved for teacher-actionable submitted
     expect(TASK_PROGRESS_STATUS_CONFIG.stage1.intent).toBe("tertiary");
