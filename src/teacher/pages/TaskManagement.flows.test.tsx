@@ -147,10 +147,20 @@ test("summarises tasks and renders per-row status", async () => {
     expect(actionHeader.className).toContain("sticky");
     expect(actionHeader.className).toContain("before:bg-border");
     expect(actionHeader.className).not.toContain("shadow-[");
-    const actionCell = view.getByTestId("teacher-task-row-1").querySelectorAll("td")[6]!;
+    const actionCell = view.getByTestId("teacher-task-row-1").querySelectorAll("td")[4]!;
     expect(actionCell.className).toContain("sticky");
     expect(actionCell.className).toContain("before:bg-border");
     expect(actionCell.className).not.toContain("shadow-[");
+
+    expect(view.getAllByRole("columnheader").map((header) => header.textContent?.trim())).toEqual([
+        "实验模板 / 班级",
+        "截止时间 (UTC+8)",
+        "完成进度",
+        "待批改",
+        "操作",
+    ]);
+    expect(openRow.getByText("统计一班")).toBeTruthy();
+    expect(openRow.getByText(/开放 /)).toBeTruthy();
 });
 
 test("search filters tasks and shows an explicit empty state", async () => {
@@ -297,4 +307,27 @@ test("extending a task requires a date and cancelling resets the selection", asy
     fireEvent.click(view.getByRole("button", { name: "取消" }));
     fireEvent.click(view.getByTestId("teacher-task-extend-open-1"));
     expect((view.getByTestId("teacher-task-extend-submit") as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("TaskPublishDialog uses full-width topic select, pinned footer, and restores the dialog close button", async () => {
+    getTasks.mockResolvedValue({ success: true, data: [] });
+    getTopics.mockResolvedValueOnce({ success: true, data: [{ id: 42, name: "刚发布的模板", description: null, status: 1, dataRows: 80, createdAt: "" }] });
+    getClasses.mockResolvedValueOnce({ success: true, data: [{ id: 1, name: "统计一班" }] } as never);
+    const view = renderPage("/task");
+    await waitFor(() => expect(view.getByTestId("teacher-task-publish-open")).toBeTruthy());
+
+    fireEvent.click(view.getByTestId("teacher-task-publish-open"));
+    const dialog = await view.findByRole("dialog");
+    await waitFor(() => expect(view.getByTestId("teacher-task-topic-select")).toBeTruthy());
+
+    expect(dialog.className).toContain("flex-col");
+    expect(dialog.className).toContain("overflow-hidden");
+    expect(view.getByTestId("teacher-task-topic-select").className).toContain("w-full");
+    const footer = dialog.querySelector('[data-slot="dialog-footer"]')!;
+    expect(footer.className).toContain("shrink-0");
+    expect(footer.className).toContain("border-t");
+
+    const closeButton = within(dialog).getByRole("button", { name: "关闭" });
+    fireEvent.click(closeButton);
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
 });

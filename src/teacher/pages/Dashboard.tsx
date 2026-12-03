@@ -58,13 +58,13 @@ export function Dashboard() {
     const statMeta = (label: string) => {
         switch (label) {
             case "我的班级":
-                return { to: "/class", icon: School, hint: "授课班级与学生名册" };
+                return { to: "/class", icon: School, hint: "授课班级与名册" };
             case "我的实验模板":
-                return { to: "/topic", icon: BookOpen, hint: "商业案例与投放配置" };
+                return { to: "/topic", icon: BookOpen, hint: "案例与投放配置" };
             case "待批改作业":
-                return { to: "/grading", icon: PenLine, hint: "多轮调优轨迹批改" };
+                return { to: "/grading", icon: PenLine, hint: "多轮调优批改" };
             case "进行中实验任务":
-                return { to: "/task", icon: ClipboardList, hint: "五阶段实训进度跟踪" };
+                return { to: "/task", icon: ClipboardList, hint: "五阶段实训跟踪" };
             default:
                 return { to: undefined, icon: ClipboardList, hint: undefined };
         }
@@ -247,7 +247,12 @@ export function Dashboard() {
                     <div className="-mt-2 text-meta text-muted-foreground">
                         {selectedAnnouncement?.createdAt && new Date(selectedAnnouncement.createdAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}
                     </div>
-                    <div className="flex-1 overflow-y-auto py-3">
+                    <div
+                        role="region"
+                        tabIndex={0}
+                        aria-label="系统公告正文"
+                        className="custom-scrollbar flex-1 overflow-y-auto rounded-control py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
                         <RichTextContent
                             html={selectedAnnouncement?.content ?? ""}
                             className="text-label leading-relaxed text-foreground"

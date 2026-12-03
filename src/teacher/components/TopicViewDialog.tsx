@@ -174,7 +174,7 @@ export function TopicViewDialog({ open, onOpenChange, topic }: TopicViewDialogPr
                     role="tabpanel"
                     aria-labelledby={`topic-view-tab-${activeTab}`}
                     tabIndex={0}
-                    className="custom-scrollbar flex-1 overflow-y-auto"
+                    className="custom-scrollbar flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                     {loading ? (
                         <div role="status" aria-live="polite" className="flex items-center justify-center py-20 text-label text-muted-foreground">加载中...</div>
@@ -190,7 +190,13 @@ export function TopicViewDialog({ open, onOpenChange, topic }: TopicViewDialogPr
                                     <Separator />
                                     <div className="space-y-2">
                                         <div className="text-meta font-medium text-muted-foreground">背景描述</div>
-                                        <div className="max-h-[300px] overflow-y-auto rounded-surface border border-border bg-muted p-4 text-label leading-relaxed text-foreground">
+                                        <div
+                                            role="region"
+                                            tabIndex={0}
+                                            aria-label="实验模板背景描述"
+                                            data-testid="teacher-topic-view-description"
+                                            className="custom-scrollbar max-h-[300px] overflow-y-auto rounded-surface border border-border bg-muted p-4 text-label leading-relaxed text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                        >
                                             <RichTextContent
                                                 html={detail?.topic?.description || topic.description || ""}
                                                 emptyFallback="暂无描述"
@@ -229,12 +235,18 @@ export function TopicViewDialog({ open, onOpenChange, topic }: TopicViewDialogPr
                                     {detail?.excelInfo?.preview && detail.excelInfo.preview.length > 0 && (
                                         <div className="space-y-2">
                                             <div className="text-meta font-medium text-muted-foreground">数据预览（前 {Math.min(detail.excelInfo.preview.length, 10)} 行）</div>
-                                            <div className="overflow-x-auto rounded-surface border border-border bg-card">
+                                            <div
+                                                role="region"
+                                                tabIndex={0}
+                                                aria-label="总体数据预览表格，可横向滚动"
+                                                data-testid="teacher-topic-view-data-preview"
+                                                className="custom-scrollbar overflow-x-auto rounded-surface border border-border bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                            >
                                                 <table className="w-full text-meta">
                                                     <thead>
                                                         <tr className="border-b border-border bg-muted">
                                                             {detail.excelInfo.columns.map((col) => (
-                                                                <th key={col} className="whitespace-nowrap px-3 py-2 text-left font-medium text-muted-foreground">{col}</th>
+                                                                <th key={col} scope="col" className="whitespace-nowrap px-3 py-2 text-left font-medium text-muted-foreground">{col}</th>
                                                             ))}
                                                         </tr>
                                                     </thead>

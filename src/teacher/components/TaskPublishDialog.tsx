@@ -66,22 +66,23 @@ export function TaskPublishDialog(props: TaskPublishDialogProps) {
 
     return (
         <Dialog open={open} onOpenChange={value => { if (!publishing) onOpenChange(value); }}>
-            <DialogContent ref={contentRef} className="max-h-[90vh] max-w-md overflow-y-auto border-border bg-card text-foreground" showCloseButton={false}>
-                <DialogHeader>
+            <DialogContent ref={contentRef} className="flex max-h-[85vh] max-w-md flex-col overflow-hidden border-border bg-card text-foreground" showCloseButton={!publishing}>
+                <DialogHeader className="shrink-0">
                     <DialogTitle className="font-medium text-foreground">发布实验任务</DialogTitle>
                     <DialogDescription className="sr-only">
                         选择已发布实验模板、目标班级和任务截止时间。
                     </DialogDescription>
                 </DialogHeader>
-                {loadError ? <RequestError message={loadError} onRetry={onRetry} retrying={loading} />
-                : loading ? <p role="status" className="py-4 text-label text-muted-foreground">正在加载分配选项…</p>
-                : <div className="space-y-4 py-3">
-                    <div className="space-y-2">
-                        <Label className="text-foreground">选择实验模板</Label>
-                        <Select disabled={publishing} onValueChange={onSelectedTopicIdChange} value={selectedTopicId}>
-                            <SelectTrigger aria-label="选择发布实验模板" data-testid="teacher-task-topic-select" className="bg-card">
-                                <SelectValue placeholder="请选择实验模板" />
-                            </SelectTrigger>
+                <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto py-1 pr-1">
+                    {loadError ? <RequestError message={loadError} onRetry={onRetry} retrying={loading} />
+                    : loading ? <p role="status" className="py-4 text-label text-muted-foreground">正在加载分配选项…</p>
+                    : <div className="space-y-4 py-2">
+                        <div className="space-y-2">
+                            <Label className="text-foreground">选择实验模板</Label>
+                            <Select disabled={publishing} onValueChange={onSelectedTopicIdChange} value={selectedTopicId}>
+                                <SelectTrigger aria-label="选择发布实验模板" data-testid="teacher-task-topic-select" className="w-full bg-card">
+                                    <SelectValue placeholder="请选择实验模板" />
+                                </SelectTrigger>
                             <SelectContent>
                                 {availableTopics.length === 0 ? <SelectItem value="none" disabled>暂无已发布实验模板</SelectItem> :
                                     availableTopics.map((t) => (
@@ -149,8 +150,9 @@ export function TaskPublishDialog(props: TaskPublishDialogProps) {
                         <p className="text-meta text-muted-foreground">所有教师和学生均按中国标准时间（UTC+8）查看该截止时刻；留空表示长期开放。</p>
                     </div>
                 </div>}
-                {publishError && <p ref={errorRef} tabIndex={-1} role="alert" className="rounded-surface border border-destructive-border bg-destructive-muted p-3 text-label text-destructive">{publishError}</p>}
-                <DialogFooter>
+                    {publishError && <p ref={errorRef} tabIndex={-1} role="alert" className="mt-3 rounded-surface border border-destructive-border bg-destructive-muted p-3 text-label text-destructive">{publishError}</p>}
+                </div>
+                <DialogFooter className="shrink-0 border-t border-border pt-4">
                     <Button variant="outline" disabled={publishing} onClick={() => onOpenChange(false)}>取消</Button>
                     <Button data-testid="teacher-task-publish-submit" disabled={publishing || loading || Boolean(loadError)} onClick={onPublish}>{publishing ? "发布中…" : "确认发布"}</Button>
                 </DialogFooter>

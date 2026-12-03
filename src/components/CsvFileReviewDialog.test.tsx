@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
+import { getAccessibilityViolations } from "@/test-utils/accessibility";
 import { installDomGlobals } from "@/test-utils/dom";
 const bootstrap = installDomGlobals();
 const { render, cleanup, fireEvent, waitFor, act } = await import("@testing-library/react");
@@ -101,4 +102,69 @@ test("a confirmed roster shows one selected-file state and keeps a reselect acti
     expect(view.getByText("已选择：roster.csv")).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: "重新选择文件" }));
     expect(click).toHaveBeenCalledTimes(1);
+});
+
+test("BOM-less GBK decode failure guides users to switch the encoding selector above", async () => {
+    const gbkBytes = new File(["studentId,name\n001,", Buffer.from("d5c5c8fd", "hex"), "\n"], "roster_gbk.csv");
+    const view = render(<CsvFileReviewDialog file={gbkBytes} onConfirm={() => {}} onCancel={() => {}} />);
+    const alert = await view.findByRole("alert");
+    expect(alert.textContent).toContain("GBK / GB18030");
+    expect(alert.textContent).toContain("上方");
+
+    fireEvent.change(view.getByRole("combobox"), { target: { value: "gb18030" } });
+    await view.findByText("张三");
+    const region = view.getByRole("region", { name: "CSV 内容预览，可横向和纵向滚动" });
+    expect(region.getAttribute("tabindex")).toBe("0");
+    expect(region.className).toContain("focus-visible:ring-2");
+    for (const th of region.querySelectorAll("th")) {
+        expect(th.getAttribute("scope")).toBe("col");
+    }
+});
+
+test("StudentImportDialog pins its footer and exposes keyboard-focusable error and skipped scroll regions", async () => {
+    const view = render(
+        <StudentImportDialog
+            open
+            onOpenChange={() => {}}
+            importFile={new File(["studentId,name\n001,张三\n"], "roster_mixed.csv")}
+            onImportFileChange={() => {}}
+            importing={false}
+            importResult={{
+                successCount: 5,
+                skippedCount: 2,
+                failureCount: 6,
+                errors: Array.from({ length: 6 }, (_, i) => ({ row: i + 2, reason: `学号格式无效 ${i + 1}` })),
+                skipped: [
+                    { row: 8, reason: "学号已存在：S001" },
+                    { row: 9, reason: "学号已存在：S002" },
+                ],
+            }}
+            onDownloadTemplate={() => {}}
+            onDownloadErrors={() => {}}
+            onImport={() => {}}
+        />,
+    );
+
+    const dialog = view.getByRole("dialog");
+    expect(dialog.className).toContain("flex-col");
+    expect(dialog.className).toContain("overflow-hidden");
+    expect(dialog.className).toContain("max-h-[85vh]");
+
+    const footer = dialog.querySelector('[data-slot="dialog-footer"]')!;
+    expect(footer.className).toContain("shrink-0");
+    expect(footer.className).toContain("border-t");
+
+    const errorList = view.getByTestId("teacher-student-import-errors-list");
+    expect(errorList.getAttribute("role")).toBe("region");
+    expect(errorList.getAttribute("tabindex")).toBe("0");
+    expect(errorList.getAttribute("aria-label")).toBe("导入错误明细列表");
+    expect(errorList.className).toContain("focus-visible:ring-2");
+
+    const skippedList = view.getByTestId("teacher-student-import-skipped-list");
+    expect(skippedList.getAttribute("role")).toBe("region");
+    expect(skippedList.getAttribute("tabindex")).toBe("0");
+    expect(skippedList.getAttribute("aria-label")).toBe("已存在跳过明细列表");
+    expect(skippedList.className).toContain("focus-visible:ring-2");
+
+    expect(await getAccessibilityViolations(dialog)).toEqual([]);
 });

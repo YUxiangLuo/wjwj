@@ -17,7 +17,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Search, Clock, Plus, BarChart3, Trash2 } from "lucide-react";
+import { Search, Plus, Trash2 } from "lucide-react";
 import { teacherApi, type Task, type Topic, type TeacherClass, type DeletionImpact } from "../api-client";
 import { describeCascadeImpact } from "@/lib/deletion-impact-copy";
 import { TaskExtendDialog } from "../components/TaskExtendDialog";
@@ -333,35 +333,39 @@ export function TaskManagement() {
                         <Table aria-label="实验任务列表">
                             <TableHeader>
                                 <TableRow className="border-border">
-                                    <TableHead className="text-muted-foreground">实验模板</TableHead>
-                                    <TableHead className="text-muted-foreground">班级</TableHead>
-                                    <TableHead className="text-muted-foreground">开放时间</TableHead>
-                                    <TableHead className="text-muted-foreground">截止时间 (UTC+8)</TableHead>
-                                    <TableHead className="text-muted-foreground">完成进度</TableHead>
-                                    <TableHead className="text-muted-foreground">待批改</TableHead>
-                                    <TableHead className="sticky right-0 z-10 border-l border-border bg-muted text-right text-muted-foreground before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-px before:bg-border">操作</TableHead>
+                                    <TableHead className="px-3 text-muted-foreground">实验模板 / 班级</TableHead>
+                                    <TableHead className="px-2.5 text-muted-foreground">截止时间 (UTC+8)</TableHead>
+                                    <TableHead className="px-2.5 text-muted-foreground">完成进度</TableHead>
+                                    <TableHead className="px-2.5 text-muted-foreground">待批改</TableHead>
+                                    <TableHead className="sticky right-0 z-10 border-l border-border bg-muted px-2.5 text-right text-muted-foreground before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-px before:bg-border">操作</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {filteredTasks.map((task) => (
                                     <TableRow data-testid={`teacher-task-row-${task.id}`} key={task.id} className="group border-border transition-none hover:bg-muted">
-                                        <TableCell className="min-w-[10.5rem] max-w-[15rem] whitespace-normal font-medium text-foreground">
+                                        <TableCell className="min-w-[11rem] max-w-[17rem] whitespace-normal px-3 py-2.5 font-medium text-foreground">
                                             <div className="flex flex-wrap items-center gap-1.5">
                                                 <span className="leading-snug">{task.topic}</span>
                                                 {isTaskNotOpenYet(task.publishedAt) && <StatusBadge intent="info">尚未开放</StatusBadge>}
                                                 {isTaskDeadlinePassed(task.deadline) && <StatusBadge intent="neutral">已截止</StatusBadge>}
                                             </div>
+                                            <div className="mt-0.5 text-meta font-normal text-muted-foreground">{task.className}</div>
                                         </TableCell>
-                                        <TableCell className="min-w-[7.5rem] whitespace-normal text-foreground">{task.className}</TableCell>
-                                        <TableCell className="text-meta tabular-nums text-muted-foreground">{formatDateTimeDisplay(task.publishedAt, "-")}</TableCell>
-                                        <TableCell className="text-meta tabular-nums text-muted-foreground">{task.deadline ? formatDateTimeDisplay(task.deadline) : "无"}</TableCell>
-                                        <TableCell>
-                                            <div className="flex items-center gap-2">
-                                                <Progress aria-label={`${task.topic}完成进度`} value={task.total > 0 ? Math.round((task.completed / task.total) * 100) : 0} className="h-1.5 w-16" />
-                                                <span className="text-meta tabular-nums text-muted-foreground">{task.completed}/{task.total}</span>
+                                        <TableCell className="px-2.5 py-2.5">
+                                            <div className="text-meta tabular-nums text-foreground">
+                                                {task.deadline ? formatDateTimeDisplay(task.deadline) : "无"}
+                                            </div>
+                                            <div className="mt-0.5 text-meta tabular-nums text-muted-foreground">
+                                                开放 {formatDateTimeDisplay(task.publishedAt, "-")}
                                             </div>
                                         </TableCell>
-                                        <TableCell>
+                                        <TableCell className="px-2.5 py-2.5">
+                                            <div className="w-[4.75rem] space-y-1">
+                                                <span className="block text-meta tabular-nums text-foreground">{task.completed}/{task.total}</span>
+                                                <Progress aria-label={`${task.topic}完成进度`} value={task.total > 0 ? Math.round((task.completed / task.total) * 100) : 0} className="h-1.5 w-full" />
+                                            </div>
+                                        </TableCell>
+                                        <TableCell className="px-2.5 py-2.5">
                                             {task.pending && task.pending > 0 ? (
                                                 <StatusBadge intent="warning">
                                                     {task.pending}
@@ -370,11 +374,10 @@ export function TaskManagement() {
                                                 <span className="text-meta text-muted-foreground">-</span>
                                             )}
                                         </TableCell>
-                                        <TableCell className="sticky right-0 z-10 border-l border-border bg-card text-right before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-px before:bg-border group-hover:bg-muted">
+                                        <TableCell className="sticky right-0 z-10 border-l border-border bg-card px-2.5 py-2.5 text-right before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-px before:bg-border group-hover:bg-muted">
                                             <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-                                                <Button variant="ghost" size="sm" asChild className="h-8 px-2.5">
+                                                <Button variant="ghost" size="sm" asChild className="h-8 px-2">
                                                     <Link to={`/task/${task.id}/progress${listSearch ? `?${listSearch}` : ""}`}>
-                                                        <BarChart3 className="mr-1 h-3.5 w-3.5" />
                                                         进度
                                                     </Link>
                                                 </Button>
@@ -388,16 +391,15 @@ export function TaskManagement() {
                                                         setExtendError(null);
                                                         setShowExtendModal(true);
                                                     }}
-                                                    className="h-8 px-2.5"
+                                                    className="h-8 px-2"
                                                 >
-                                                    <Clock className="mr-1 h-3.5 w-3.5" />
                                                     延时
                                                 </Button>
                                                 <Button
                                                     variant={(task.pending ?? 0) > 0 ? "secondary" : "outline"}
                                                     size="sm"
                                                     asChild
-                                                    className="h-8 px-3"
+                                                    className="h-8 px-2.5"
                                                 >
                                                     <Link to={`/grading?taskId=${task.id}`}>批改</Link>
                                                 </Button>
@@ -408,7 +410,7 @@ export function TaskManagement() {
                                                     type="button"
                                                     aria-label={`删除任务：${task.topic}`}
                                                     onClick={() => void openDeleteDialog(task)}
-                                                    className="h-8 px-2 text-muted-foreground hover:bg-destructive-muted hover:text-destructive"
+                                                    className="h-8 px-1.5 text-muted-foreground hover:bg-destructive-muted hover:text-destructive"
                                                     title="删除任务"
                                                 >
                                                     <Trash2 className="h-3.5 w-3.5" />
@@ -419,7 +421,7 @@ export function TaskManagement() {
                                 ))}
                                 {filteredTasks.length === 0 && (
                                     <TableRow>
-                                        <TableCell colSpan={7} className="whitespace-normal py-14 text-center text-muted-foreground">
+                                        <TableCell colSpan={5} className="whitespace-normal py-14 text-center text-muted-foreground">
                                             <div className="flex flex-col items-center gap-2">
                                                 <Search className="h-6 w-6 text-muted-foreground" />
                                                 {tasks.length === 0 ? (

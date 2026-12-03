@@ -227,3 +227,58 @@ test("read-only weights tab formats 10.03 + 57.98 + 31.99 as 100% without float 
     expect(view.getByText("100%").className).toContain("text-success");
     expect(await getAccessibilityViolations(view.getByRole("dialog"))).toEqual([]);
 });
+
+test("basic description and data preview scroll regions are keyboard focusable and table headers set scope=col", async () => {
+    getTopicDetail.mockResolvedValueOnce({
+        success: true,
+        data: {
+            topic: {
+                name: "茶饮新品支付意愿",
+                description: "<p>较长的背景说明段落。</p>",
+            },
+            hasExcelFile: true,
+            attachments: [],
+            recommendQuestions: [],
+            excelInfo: {
+                columns: ["会员编号", "会员等级", "支付意愿"],
+                preview: [{ 会员编号: "M001", 会员等级: "黑金会员", 支付意愿: 28 }],
+            },
+        },
+    } as never);
+
+    const view = render(
+        <TopicViewDialog
+            open
+            onOpenChange={() => undefined}
+            topic={{
+                id: 12,
+                name: "茶饮新品支付意愿",
+                description: "<p>较长的背景说明段落。</p>",
+                status: 1,
+                dataRows: 1,
+                createdAt: "2026-09-10T00:00:00.000Z",
+            }}
+        />,
+    );
+
+    await view.findByText("较长的背景说明段落。");
+    const descRegion = view.getByTestId("teacher-topic-view-description");
+    expect(descRegion.getAttribute("role")).toBe("region");
+    expect(descRegion.getAttribute("tabindex")).toBe("0");
+    expect(descRegion.getAttribute("aria-label")).toBe("实验模板背景描述");
+    expect(descRegion.className).toContain("focus-visible:ring-2");
+    expect(await getAccessibilityViolations(view.getByRole("dialog"))).toEqual([]);
+
+    fireEvent.click(view.getByRole("tab", { name: "数据概览" }));
+    const dataPreview = view.getByTestId("teacher-topic-view-data-preview");
+    expect(dataPreview.getAttribute("role")).toBe("region");
+    expect(dataPreview.getAttribute("tabindex")).toBe("0");
+    expect(dataPreview.getAttribute("aria-label")).toBe("总体数据预览表格，可横向滚动");
+    expect(dataPreview.className).toContain("focus-visible:ring-2");
+    const headers = dataPreview.querySelectorAll("th");
+    expect(headers).toHaveLength(3);
+    for (const th of headers) {
+        expect(th.getAttribute("scope")).toBe("col");
+    }
+    expect(await getAccessibilityViolations(view.getByRole("dialog"))).toEqual([]);
+});

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { getAccessibilityViolations } from "@/test-utils/accessibility";
 import { installDomGlobals } from "@/test-utils/dom";
 import { buildDefaultSamplingPolicy } from "@/lib/sampling-policy";
 import { parseRecommendQuestionsPayload } from "@/lib/validate-question";
@@ -909,4 +910,72 @@ test("step 6 generator respects confirmed variableDictionary: excludes missing c
 
     // Generated recommended questions (including 22-option primary target) pass server payload validation
     expect(parseRecommendQuestionsPayload(questions).ok).toBe(true);
+});
+
+test("step navigation and step 2 data preview are keyboard focusable with scope=col table headers", async () => {
+    const view = render(<TopicWizardDialog {...makeProps({
+        mode: "create",
+        currentStep: 2,
+        excelInfo: {
+            rowCount: 120,
+            colCount: 3,
+            columns: ["编号", "行业", "支出"],
+            preview: [{ 编号: "C01", 行业: "零售", 支出: 120 }],
+        },
+    })} />);
+
+    const stepNav = view.getByTestId("teacher-topic-step-navigation");
+    expect(stepNav.getAttribute("role")).toBe("region");
+    expect(stepNav.getAttribute("tabindex")).toBe("0");
+    expect(stepNav.getAttribute("aria-label")).toBe("实验模板配置步骤导航");
+    expect(stepNav.className).toContain("focus-visible:ring-2");
+
+    const previewRegion = view.getByTestId("teacher-topic-wizard-data-preview");
+    expect(previewRegion.getAttribute("role")).toBe("region");
+    expect(previewRegion.getAttribute("tabindex")).toBe("0");
+    expect(previewRegion.getAttribute("aria-label")).toBe("总体数据预览表格，可横向滚动");
+    expect(previewRegion.className).toContain("focus-visible:ring-2");
+    const headers = previewRegion.querySelectorAll("th");
+    expect(headers).toHaveLength(3);
+    for (const th of headers) {
+        expect(th.getAttribute("scope")).toBe("col");
+    }
+    expect(await getAccessibilityViolations(view.getByRole("dialog"))).toEqual([]);
+});
+
+test("step 4 preset select uses full width and step 5 uses a localized Chinese upload trigger with accept and value reset", async () => {
+    const step4 = render(<TopicWizardDialog {...makeProps({
+        currentStep: 4,
+        fieldMapping: completeMapping,
+        setFieldworkConfig: () => undefined,
+    })} />);
+    expect(step4.getByTestId("teacher-topic-fw-preset").className).toContain("w-full");
+    step4.unmount();
+
+    const upload = mock((_file: File) => undefined);
+    const step5 = render(<TopicWizardDialog {...makeProps({
+        editingTopicId: 7,
+        currentStep: 5,
+        onAttachmentUpload: upload,
+    })} />);
+    const input = step5.getByTestId("teacher-topic-attachment-file") as HTMLInputElement;
+    expect(input.className).toContain("hidden");
+    expect(input.getAttribute("accept")).toContain(".pdf");
+    expect(input.getAttribute("accept")).toContain(".docx");
+    expect(input.getAttribute("accept")).toContain(".png");
+    expect(input.getAttribute("accept")).toContain(".mp4");
+
+    const selectButton = step5.getByRole("button", { name: "选择附件文件" });
+    const click = mock(() => undefined);
+    input.click = click;
+    fireEvent.click(selectButton);
+    expect(click).toHaveBeenCalledTimes(1);
+
+    expect(step5.getByText(/支持 PDF、Word、PPT/)).toBeTruthy();
+
+    const file = new File(["%PDF-1.4"], "guide.pdf", { type: "application/pdf" });
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(upload).toHaveBeenCalledWith(file);
+    expect(input.value).toBe("");
+    expect(await getAccessibilityViolations(step5.getByRole("dialog"))).toEqual([]);
 });

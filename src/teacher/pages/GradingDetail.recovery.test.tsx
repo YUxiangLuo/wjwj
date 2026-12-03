@@ -5,6 +5,7 @@ const bootstrapDom = installDomGlobals();
 const { act, cleanup, fireEvent, render, waitFor, within } = await import("@testing-library/react");
 const { MemoryRouter, Route, Routes, useLocation, useNavigate } = await import("react-router-dom");
 const { GradingDetail } = await import("./GradingDetail");
+const { authApi } = await import("../api-client");
 const { TeacherIdContext } = await import("../teacher-draft");
 bootstrapDom.restore();
 
@@ -399,4 +400,60 @@ test("GradingDetail keeps a single primary Filled CTA, Tonal continue-grading, a
     for (const btn of view.container.querySelectorAll('[data-slot="button"]')) {
         expect(btn.className).not.toContain("w-full");
     }
+});
+
+test("GradingDetail keeps single-row sticky tabs, nowrap sampling labels, and keeps 返回列表 inside the tab scroll target", async () => {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const pathname = new URL(String(input), "http://localhost").pathname;
+        if (pathname === "/api/teacher/me") {
+            return Response.json({ success: true, data: { id: 9, employeeId: "T001", name: "张岚", type: "teacher" } });
+        }
+        return Response.json({
+            success: true,
+            data: {
+                ...record(),
+                waves: [{
+                    waveNumber: 1,
+                    kind: "pilot",
+                    label: "第 1 轮 · 首轮试投",
+                    questionnaire: { title: "试投问卷", welcomeText: "欢迎", endingText: "感谢", questions: [] },
+                    samplePlan: { finalSampleSize: 40 },
+                    samplingResults: null,
+                    fieldwork: null,
+                    cleaningConfig: { removeSpeeders: true, removeStraightliners: true, requirePrimaryTargetValid: true },
+                    diagnostics: {},
+                    completedAt: "2026-10-01T00:00:00.000Z",
+                }],
+                samplingResults: {
+                    simple: { completed: true, sampleCount: 28, seed: 202611, data: [{ 客户编号: "KA01" }] },
+                },
+                samplingAttempts: [
+                    { id: 1, waveNumber: 1, method: "simple", seed: 202611, sampleCount: 28, details: {}, createdAt: "2026-10-01T08:00:00.000Z" },
+                ],
+            },
+        });
+    }) as unknown as typeof fetch;
+    await authApi.me();
+
+    const view = page();
+    await waitFor(() => expect(view.getByRole("tab", { name: "试投质检与调优" })).toBeTruthy());
+
+    const tablist = view.getByRole("tablist", { name: "提交材料" });
+    expect(tablist.className).toContain("sticky");
+    expect(tablist.className).toContain("flex-nowrap");
+    expect(tablist.className).not.toContain("flex-wrap");
+    expect(tablist.className).toContain("overflow-x-auto");
+
+    const backButton = view.getByRole("button", { name: "返回列表" });
+    const scrollTarget = backButton.closest(".scroll-mt-20");
+    expect(scrollTarget).toBeTruthy();
+    expect(scrollTarget?.contains(tablist)).toBe(true);
+
+    fireEvent.keyDown(view.getByRole("tab", { name: "抽样结果" }), { key: "Enter" });
+    const snapshot = view.getByTestId("sampling-results-snapshot");
+    expect(snapshot.parentElement?.className).toContain("whitespace-nowrap");
+
+    const attemptsRegion = view.getByRole("region", { name: "抽样执行记录列表" });
+    expect(attemptsRegion.getAttribute("tabindex")).toBe("0");
+    expect(attemptsRegion.className).toContain("focus-visible:ring-2");
 });

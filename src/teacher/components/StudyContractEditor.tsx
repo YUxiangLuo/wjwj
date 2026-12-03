@@ -200,16 +200,16 @@ export function StudyContractEditor({
     };
 
     return (
-        <div className="space-y-3.5 rounded-surface border border-border bg-muted p-4" data-testid="teacher-study-contract-editor">
+        <div className="space-y-3 rounded-surface border border-border bg-muted p-3.5" data-testid="teacher-study-contract-editor">
             <div>
                 <Label className="font-medium text-foreground">研究目标（必填）</Label>
-                <p className="mt-1 text-meta text-muted-foreground">
+                <p className="mt-0.5 text-meta text-muted-foreground">
                     先选估计类型和字段，再核对研究问题、目标总体、分析单位与商业管理决策。课堂受访者试填仅用于自检，虚拟发放则依据题目变量绑定采集观测值。
                 </p>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
+                <div className="min-w-0 space-y-1.5">
                     <Label className="text-meta text-muted-foreground">估计类型</Label>
                     <Select
                         value={target?.kind ?? ""}
@@ -228,7 +228,7 @@ export function StudyContractEditor({
                             updateTarget(field ? { kind: "proportion", field, value: "" } : undefined);
                         }}
                     >
-                        <SelectTrigger aria-label="选择对照估计类型" data-testid="teacher-topic-analysis-kind" className="bg-card border-input">
+                        <SelectTrigger aria-label="选择对照估计类型" data-testid="teacher-topic-analysis-kind" className="w-full bg-card border-input">
                             <SelectValue placeholder="选择均值或比例" />
                         </SelectTrigger>
                         <SelectContent>
@@ -237,7 +237,7 @@ export function StudyContractEditor({
                         </SelectContent>
                     </Select>
                 </div>
-                <div className="space-y-1.5">
+                <div className="min-w-0 space-y-1.5">
                     <Label className="text-meta text-muted-foreground">字段</Label>
                     <Select
                         value={target?.field ?? ""}
@@ -250,7 +250,7 @@ export function StudyContractEditor({
                             }
                         }}
                     >
-                        <SelectTrigger aria-label="选择对照字段" data-testid="teacher-topic-analysis-field" className="bg-card border-input">
+                        <SelectTrigger aria-label="选择对照字段" data-testid="teacher-topic-analysis-field" className="w-full bg-card border-input">
                             <SelectValue placeholder="选择对照字段" />
                         </SelectTrigger>
                         <SelectContent>
@@ -273,7 +273,7 @@ export function StudyContractEditor({
                             }
                         }}
                     >
-                        <SelectTrigger aria-label="选择比例对照类别" data-testid="teacher-topic-analysis-value" className="bg-card border-input">
+                        <SelectTrigger aria-label="选择比例对照类别" data-testid="teacher-topic-analysis-value" className="w-full bg-card border-input">
                             <SelectValue placeholder="选择要估计的类别" />
                         </SelectTrigger>
                         <SelectContent>

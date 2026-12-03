@@ -502,6 +502,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
     const [generateNotice, setGenerateNotice] = useState<string | null>(null);
     const prevDictionaryBusyRef = useRef(false);
     const dictionaryNeedsRefreshRef = useRef(false);
+    const attachmentInputRef = useRef<HTMLInputElement>(null);
     const [mappingSavedNotice, setMappingSavedNotice] = useState(false);
     const mappingNeedsSave = !isPublishedTopic && fieldMappingNeedsSave;
     const [fieldSearch, setFieldSearch] = useState("");
@@ -793,7 +794,13 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                         通过七个步骤配置实验模板的基础信息、总体数据、研究目标、抽样策略与虚拟投放参数、教学资料、推荐题目和评分规则。
                     </DialogDescription>
                 </DialogHeader>
-                    <div data-testid="teacher-topic-step-navigation" className="custom-scrollbar flex shrink-0 items-center justify-between gap-0.5 overflow-x-auto border-b border-border pb-3">
+                    <div
+                        role="region"
+                        tabIndex={0}
+                        aria-label="实验模板配置步骤导航"
+                        data-testid="teacher-topic-step-navigation"
+                        className="custom-scrollbar flex shrink-0 items-center justify-between gap-0.5 overflow-x-auto border-b border-border pb-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
                         {["基本信息", "总体数据", "研究目标与字段", "抽样策略", "教学资料", "推荐题目", "评分规则"].map((step, idx) => {
                             const isCompleted = !editMode && idx + 1 < currentStep;
                             const isCurrent = idx + 1 === currentStep;
@@ -970,12 +977,18 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                         {excelInfo.preview && excelInfo.preview.length > 0 && (
                                             <div className="space-y-2">
                                                 <div className="text-meta font-medium text-muted-foreground">数据预览（前 {Math.min(excelInfo.preview.length, 5)} 行）</div>
-                                                <div className="overflow-x-auto rounded-surface border border-border bg-card">
+                                                <div
+                                                    role="region"
+                                                    tabIndex={0}
+                                                    aria-label="总体数据预览表格，可横向滚动"
+                                                    data-testid="teacher-topic-wizard-data-preview"
+                                                    className="custom-scrollbar overflow-x-auto rounded-surface border border-border bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                >
                                                     <table className="w-full text-meta">
                                                         <thead>
                                                             <tr className="border-b border-border bg-muted">
                                                                 {excelInfo.columns.map((col) => (
-                                                                    <th key={col} className="whitespace-nowrap px-3 py-2 text-left font-medium text-muted-foreground">{col}</th>
+                                                                    <th key={col} scope="col" className="whitespace-nowrap px-3 py-2 text-left font-medium text-muted-foreground">{col}</th>
                                                                 ))}
                                                             </tr>
                                                         </thead>
@@ -1000,16 +1013,16 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                         )}
 
                         {!loadingDetail && currentStep === 3 && (
-                            <div className="space-y-5">
+                            <div className="space-y-3.5">
                                 {isPublishedTopic && (
-                                    <div className="rounded-surface border border-border bg-muted px-4 py-3 text-label text-muted-foreground">
+                                    <div className="rounded-surface border border-border bg-muted px-4 py-2.5 text-label text-muted-foreground">
                                         该实验模板已发布，研究目标与字段不可修改，仅可查看当前配置。
                                     </div>
                                 )}
                                 {!isPublishedTopic && <p className="text-meta text-muted-foreground">
                                     更改字段角色或估计目标会重置抽样策略，请在下一步重新确认。仅修改文字说明不会重置。
                                 </p>}
-                                <div className={`rounded-surface border border-border bg-muted p-4 ${isPublishedTopic ? "opacity-70" : ""}`}>
+                                <div className={`rounded-surface border border-border bg-muted px-4 py-3 ${isPublishedTopic ? "opacity-70" : ""}`}>
                                     <div className="flex items-center justify-between gap-3">
                                         <div>
                                             <div className="text-label font-medium text-foreground">推荐字段映射</div>
@@ -1031,12 +1044,12 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                 </div>
 
                                 {excelInfo && excelInfo.rowCount > 0 && excelInfo.rowCount < 100 && (
-                                    <div data-testid="teacher-topic-small-population-notice" className="rounded-surface border border-warning-border bg-warning-muted px-4 py-3 text-label text-warning">
+                                    <div data-testid="teacher-topic-small-population-notice" className="rounded-surface border border-warning-border bg-warning-muted px-4 py-2.5 text-label text-warning">
                                         总体只有 {excelInfo.rowCount} 个单位，按常用精度规划可能抽满总体（普查），无法比较抽样误差。若需比较抽样方法，请将总体增加到至少数百个单位。
                                     </div>
                                 )}
 
-                                <div className="space-y-2">
+                                <div className="space-y-1.5">
                                     <Label className="text-foreground">标识符（必选 1 个）</Label>
                                     <Select
                                         value={fieldMapping.identifier ?? ""}
@@ -1044,7 +1057,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                             setFieldMapping((prev) => assignFieldRole(prev, v, "identifier"))}
                                         disabled={isPublishedTopic}
                                     >
-                                        <SelectTrigger aria-label="选择唯一标识字段" data-testid="teacher-topic-mapping-identifier" className="bg-card text-foreground disabled:border-border disabled:bg-muted disabled:text-muted-foreground">
+                                        <SelectTrigger aria-label="选择唯一标识字段" data-testid="teacher-topic-mapping-identifier" className="w-full bg-card text-foreground disabled:border-border disabled:bg-muted disabled:text-muted-foreground">
                                             <SelectValue placeholder="选择标识符字段" />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -1056,11 +1069,11 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                     <p className="text-meta text-muted-foreground">用于唯一标识每条数据的字段，如“编号”、“ID”等</p>
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-3">
+                                <div className="grid grid-cols-2 gap-2">
                                     {mappingRules.map((rule) => (
                                         <div
                                             key={rule.text}
-                                            className="flex items-center gap-2 rounded-control border border-border bg-muted px-3 py-2 text-meta text-foreground"
+                                            className="flex items-center gap-2 rounded-control border border-border bg-muted px-3 py-1.5 text-meta text-foreground"
                                         >
                                             <span className={rule.ok ? "font-medium text-success" : "text-muted-foreground"}>
                                                 {rule.ok ? "✓" : "○"}
@@ -1070,7 +1083,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                     ))}
                                 </div>
 
-                                <div className="space-y-2 rounded-surface border border-border bg-muted p-3.5">
+                                <div className="space-y-1.5 rounded-surface border border-border bg-muted p-3">
                                     <Label htmlFor="teacher-field-search">查找字段</Label>
                                     <div className="flex items-center gap-3">
                                         <Input id="teacher-field-search" data-testid="teacher-field-search" value={fieldSearch} onChange={event => setFieldSearch(event.target.value)} placeholder="按字段名称搜索" className="min-w-0 flex-1 bg-card" />
@@ -1079,8 +1092,8 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                     </div>
                                     <p className="text-meta text-muted-foreground">筛选下方三组变量，不改变已选字段或研究目标。</p>
                                 </div>
-                                <div className="grid grid-cols-2 gap-5">
-                                    <div className="space-y-2">
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div className="space-y-1.5">
                                         <Label className="text-foreground">分层变量（按需，已选 {fieldMapping.stratified.length}）</Label>
                                         <p className="text-meta text-muted-foreground">分层抽样时选择，建议 1-3 个；每个字段需有 2-20 个类别。仅用于比例或分类分布比较时，可选下方其他分类变量。</p>
                                         {riskyStratifiedFields.length > 0 && (
@@ -1088,7 +1101,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                                 请核对编码或高基数字段（{riskyStratifiedFields.join("、")}）是否代表实际分组：分层需有 2-20 个类别；其他分类分析不受此限制。
                                             </p>
                                         )}
-                                        <div className="max-h-60 space-y-1 overflow-y-auto rounded-surface border border-border bg-card p-2.5">
+                                        <div className="max-h-44 space-y-0.5 overflow-y-auto rounded-surface border border-border bg-card p-2">
                                             {fieldsFor("stratified").length === 0 && <p className="px-1 py-2 text-meta text-muted-foreground">没有符合条件的字段</p>}
                                             {fieldsFor("stratified").map((c) => {
                                                 const checked = fieldMapping.stratified.includes(c);
@@ -1100,7 +1113,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                                     <label
                                                         key={c}
                                                         title={reason}
-                                                        className={`flex items-center gap-2.5 rounded-control px-2 py-1.5 text-label ${disabled
+                                                        className={`flex items-center gap-2.5 rounded-control px-2 py-1 text-label ${disabled
                                                             ? "cursor-not-allowed text-muted-foreground"
                                                             : checked
                                                                 ? "cursor-pointer bg-muted font-medium text-foreground"
@@ -1123,10 +1136,10 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                             })}
                                         </div>
                                     </div>
-                                    <div className="space-y-2">
+                                    <div className="space-y-1.5">
                                         <Label className="text-foreground">数值变量（按需，已选 {fieldMapping.numeric.length}）</Label>
                                         <p className="text-meta text-muted-foreground">均值目标和 PPS 辅助规模需要数值字段；纯分类比例研究可以不选。</p>
-                                        <div className="max-h-60 space-y-1 overflow-y-auto rounded-surface border border-border bg-card p-2.5">
+                                        <div className="max-h-44 space-y-0.5 overflow-y-auto rounded-surface border border-border bg-card p-2">
                                             {fieldsFor("numeric").length === 0 && <p className="px-1 py-2 text-meta text-muted-foreground">没有符合条件的字段</p>}
                                             {fieldsFor("numeric").map((c) => {
                                                 const checked = fieldMapping.numeric.includes(c);
@@ -1138,7 +1151,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                                     <label
                                                         key={c}
                                                         title={reason}
-                                                        className={`flex items-center gap-2.5 rounded-control px-2 py-1.5 text-label ${disabled
+                                                        className={`flex items-center gap-2.5 rounded-control px-2 py-1 text-label ${disabled
                                                             ? "cursor-not-allowed text-muted-foreground"
                                                             : checked
                                                                 ? "cursor-pointer bg-muted font-medium text-foreground"
@@ -1163,10 +1176,10 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                     </div>
                                 </div>
 
-                                <div className="space-y-2">
+                                <div className="space-y-1.5">
                                     <Label className="text-foreground">其他分类变量（不用于分层，已选 {fieldMapping.others.length}）</Label>
                                     <p className="text-meta text-muted-foreground">用于比例目标或分类分布比较；允许只有一个类别或超过20类，不要求执行分层抽样。</p>
-                                    <div className="grid max-h-60 grid-cols-2 gap-1.5 overflow-y-auto rounded-surface border border-border bg-card p-2.5">
+                                    <div className="grid max-h-40 grid-cols-2 gap-1 overflow-y-auto rounded-surface border border-border bg-card p-2">
                                         {fieldsFor("others").length === 0 && <p className="col-span-2 px-1 py-2 text-meta text-muted-foreground">没有符合条件的字段</p>}
                                         {fieldsFor("others").map((field) => {
                                             const checked = fieldMapping.others.includes(field);
@@ -1174,7 +1187,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                             return (
                                                 <label
                                                     key={field}
-                                                    className={`flex items-center gap-2.5 rounded-control px-2 py-1.5 text-label ${disabled
+                                                    className={`flex items-center gap-2.5 rounded-control px-2 py-1 text-label ${disabled
                                                         ? "cursor-not-allowed text-muted-foreground"
                                                         : checked
                                                             ? "cursor-pointer bg-muted font-medium text-foreground"
@@ -1204,17 +1217,17 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                     analysisCategoryValues={analysisCategoryValues}
                                     disabled={Boolean(isPublishedTopic)}
                                 />
-                                {mappingNeedsSave && <div role="status" className="space-y-3 rounded-surface border border-warning-border bg-warning-muted p-4 text-label text-warning">
+                                {mappingNeedsSave && <div role="status" className="space-y-2.5 rounded-surface border border-warning-border bg-warning-muted p-3.5 text-label text-warning">
                                     <p>字段配置尚未保存，请先保存，再核对变量字典。更改字段角色或对照变量会使已保存的字典失效，需要重新确认。</p>
                                     <Button data-testid="teacher-topic-save-mapping" variant="secondary" disabled={busy || !canProceedMapping} onClick={() => void runAction(saveMappingForDictionary)}>保存字段配置并载入字典</Button>
                                 </div>}
-                                {mappingSavedNotice && !mappingNeedsSave && <p role="status" className="rounded-surface border border-border bg-muted px-4 py-2.5 text-label text-foreground">字段配置已保存，请核对并保存下方变量字典。不需要题目变量绑定与自主分析时，可直接继续。</p>}
-                                {editingTopicId && <details ref={dictionaryDetailsRef} data-testid="teacher-variable-dictionary" className="rounded-surface border border-border bg-muted p-4">
+                                {mappingSavedNotice && !mappingNeedsSave && <p role="status" className="rounded-surface border border-border bg-muted px-4 py-2 text-label text-foreground">字段配置已保存，请核对并保存下方变量字典。不需要题目变量绑定与自主分析时，可直接继续。</p>}
+                                {editingTopicId && <details ref={dictionaryDetailsRef} data-testid="teacher-variable-dictionary" className="rounded-surface border border-border bg-muted p-3.5">
                                     <summary data-testid="teacher-variable-dictionary-toggle" className="cursor-pointer text-label font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring">
                                         变量字典（按需配置，单独保存）{dictionaryState.dirty ? " · 未保存" : ""}
                                     </summary>
-                                    <p className="mt-2 text-meta text-muted-foreground">核对字段标签、单位、类别顺序和缺失值处理规则；不随“保存并继续”一起保存。</p>
-                                    <div className="mt-4"><VariableDictionaryEditor key={`${editingTopicId}-${dictionaryLoadVersion}`} topicId={editingTopicId} readOnly={isPublishedTopic} disabled={mappingNeedsSave} onStateChange={setDictionaryState} /></div>
+                                    <p className="mt-1.5 text-meta text-muted-foreground">核对字段标签、单位、类别顺序和缺失值处理规则；不随“保存并继续”一起保存。</p>
+                                    <div className="mt-3"><VariableDictionaryEditor key={`${editingTopicId}-${dictionaryLoadVersion}`} topicId={editingTopicId} readOnly={isPublishedTopic} disabled={mappingNeedsSave} onStateChange={setDictionaryState} /></div>
                                 </details>}
                             </div>
                         )}
@@ -1309,14 +1322,14 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                                 </p>
                                             )}
                                             <div className="grid grid-cols-4 gap-4">
-                                                <div className="space-y-1.5">
+                                                <div className="min-w-0 space-y-1.5">
                                                     <Label className="text-meta text-foreground">市场响应预设场景</Label>
                                                     <Select
                                                         value={fieldworkConfig.preset}
                                                         disabled={isPublishedTopic}
                                                         onValueChange={(val) => applyFieldworkPreset(val as FieldworkPreset)}
                                                     >
-                                                        <SelectTrigger aria-label="选择市场响应预设场景" data-testid="teacher-topic-fw-preset" className="bg-card">
+                                                        <SelectTrigger aria-label="选择市场响应预设场景" data-testid="teacher-topic-fw-preset" className="w-full bg-card">
                                                             <SelectValue />
                                                         </SelectTrigger>
                                                         <SelectContent>
@@ -1561,16 +1574,48 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                     <Label htmlFor="teacher-topic-attachment-file" className="text-foreground">教学资料上传</Label>
                                     <a className="text-meta font-medium text-primary hover:underline" href="/templates/调查问卷设计规范与模板.docx" download>下载标准问卷模板</a>
                                 </div>
-                                <Input
-                                    id="teacher-topic-attachment-file"
-                                    data-testid="teacher-topic-attachment-file"
-                                    type="file"
-                                    className="bg-card"
-                                    onChange={(e) => {
-                                        const file = e.target.files?.[0];
-                                        if (file) onAttachmentUpload(file);
-                                    }}
-                                />
+                                <div className="rounded-surface border border-dashed border-input bg-muted p-6 text-center transition-none hover:border-primary-border">
+                                    <Upload className="mx-auto mb-2.5 h-8 w-8 text-muted-foreground" aria-hidden="true" />
+                                    <p className="mb-1 text-label font-medium text-foreground">上传教学资料附件</p>
+                                    <p className="mb-4 text-meta text-muted-foreground">
+                                        支持 PDF、Word、PPT（单文件不超过 50 MB）、图片 PNG/JPG/GIF（不超过 10 MB）及视频 MP4/WebM（不超过 120 MB）；最多 20 个附件，总计不超过 500 MB
+                                    </p>
+                                    <input
+                                        ref={attachmentInputRef}
+                                        id="teacher-topic-attachment-file"
+                                        data-testid="teacher-topic-attachment-file"
+                                        aria-label="选择教学资料附件文件"
+                                        type="file"
+                                        accept=".pdf,.doc,.docx,.ppt,.pptx,.png,.jpg,.jpeg,.gif,.mp4,.webm"
+                                        disabled={uploadingAttachment}
+                                        className="hidden"
+                                        onChange={(e) => {
+                                            const file = e.target.files?.[0];
+                                            e.target.value = "";
+                                            if (file) onAttachmentUpload(file);
+                                        }}
+                                    />
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        data-testid="teacher-topic-attachment-select"
+                                        disabled={uploadingAttachment}
+                                        className="bg-card"
+                                        onClick={() => attachmentInputRef.current?.click()}
+                                    >
+                                        {uploadingAttachment ? (
+                                            <>
+                                                <Loader2 aria-hidden="true" className="mr-1.5 h-4 w-4 animate-spin" />
+                                                上传中...
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Upload aria-hidden="true" className="mr-1.5 h-4 w-4" />
+                                                选择附件文件
+                                            </>
+                                        )}
+                                    </Button>
+                                </div>
                                 {uploadingAttachment && <div role="status" aria-live="polite" className="flex items-center gap-2 text-label text-primary"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> 上传中...</div>}
                                 <div className="mt-4 space-y-2">
                                     {attachments.map((a) => (
@@ -1693,7 +1738,12 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                                             {q.content || <span className="italic text-muted-foreground">未填写题目内容</span>}
                                                         </p>
                                                         {(q.type === "single" || q.type === "multiple") && optionsArr.length > 0 && (
-                                                            <div className={optionsArr.length > 12 ? "mt-2 flex max-h-28 flex-wrap gap-1.5 overflow-y-auto pr-1" : "mt-2 flex flex-wrap gap-1.5"}>
+                                                            <div
+                                                                role={optionsArr.length > 12 ? "region" : undefined}
+                                                                tabIndex={optionsArr.length > 12 ? 0 : undefined}
+                                                                aria-label={optionsArr.length > 12 ? `第 ${idx + 1} 题选项列表` : undefined}
+                                                                className={optionsArr.length > 12 ? "custom-scrollbar mt-2 flex max-h-28 flex-wrap gap-1.5 overflow-y-auto rounded-control pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" : "mt-2 flex flex-wrap gap-1.5"}
+                                                            >
                                                                 {optionsArr.map((opt, i) => (
                                                                     <span key={i} className="rounded-control bg-muted px-2 py-0.5 text-meta text-muted-foreground">
                                                                         {formatOptionPrefix(i)} {opt}

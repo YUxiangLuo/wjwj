@@ -41,21 +41,22 @@ export function StudentImportDialog(props: StudentImportDialogProps) {
     useEffect(() => { if (!open) setCsvReviewFile(null); }, [open]);
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-[500px] overflow-y-auto border-border bg-card text-foreground">
-                <DialogHeader>
+            <DialogContent className="flex max-h-[85vh] max-w-[500px] flex-col overflow-hidden border-border bg-card text-foreground">
+                <DialogHeader className="shrink-0">
                     <DialogTitle className="font-medium text-foreground">批量导入学生</DialogTitle>
                     <DialogDescription className="sr-only">
                         上传学生名单文件并查看导入结果。
                     </DialogDescription>
                 </DialogHeader>
-                <div className="min-w-0 space-y-4 py-3">
-                    <div className="rounded-surface border border-dashed border-input bg-muted p-7 text-center transition-none hover:border-primary-border">
+                <div className="custom-scrollbar min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto py-1 pr-1">
+                    <div className="rounded-surface border border-dashed border-input bg-muted p-6 text-center transition-none hover:border-primary-border">
                         <Upload className="mx-auto mb-3 h-10 w-10 text-muted-foreground" />
                         <p className="mb-1.5 text-label font-medium text-foreground">选择文件上传</p>
                         <p className="text-meta text-muted-foreground">支持 .xlsx、.csv；CSV 须先选择编码并核对预览。建议使用下载的模板填写</p>
                         <Input
                             id="teacher-student-import-file"
                             type="file"
+                            aria-label="选择学生名单文件"
                             data-testid="teacher-student-import-file"
                             accept=".xlsx,.csv"
                             disabled={importing}
@@ -101,7 +102,13 @@ export function StudentImportDialog(props: StudentImportDialogProps) {
                             )}
                             {importResult.errors.length > 0 && (
                                 <>
-                                    <div className="max-h-32 space-y-1 overflow-y-auto rounded-control border border-border bg-card p-2.5 text-meta">
+                                    <div
+                                        role="region"
+                                        tabIndex={0}
+                                        aria-label="导入错误明细列表"
+                                        data-testid="teacher-student-import-errors-list"
+                                        className="custom-scrollbar max-h-32 space-y-1 overflow-y-auto rounded-control border border-border bg-card p-2.5 text-meta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    >
                                         {importResult.errors.map((err, idx) => (
                                             <div key={idx} className="text-destructive">行 {err.row === -1 ? "-" : err.row}：{err.reason}</div>
                                         ))}
@@ -120,7 +127,13 @@ export function StudentImportDialog(props: StudentImportDialogProps) {
                                 </>
                             )}
                             {(importResult.skipped?.length ?? 0) > 0 && (
-                                <div className="max-h-24 space-y-1 overflow-y-auto rounded-control border border-border bg-card p-2.5 text-meta">
+                                <div
+                                    role="region"
+                                    tabIndex={0}
+                                    aria-label="已存在跳过明细列表"
+                                    data-testid="teacher-student-import-skipped-list"
+                                    className="custom-scrollbar max-h-24 space-y-1 overflow-y-auto rounded-control border border-border bg-card p-2.5 text-meta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
                                     {importResult.skipped!.map((entry, idx) => (
                                         <div key={idx}>行 {entry.row}：{entry.reason}</div>
                                     ))}
@@ -129,7 +142,7 @@ export function StudentImportDialog(props: StudentImportDialogProps) {
                         </div>
                     )}
                 </div>
-                <DialogFooter>
+                <DialogFooter className="shrink-0 border-t border-border pt-4">
                     <Button variant="outline" onClick={() => onOpenChange(false)}>取消</Button>
                     <Button data-testid="teacher-student-import-submit" onClick={onImport} disabled={importing || !importFile}>
                         {importing ? <><Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />导入中...</> : "开始导入"}

@@ -64,7 +64,7 @@ export function GradingDetail() {
     const navigate = useNavigate();
     const { search } = useLocation();
     const returnToList = () => navigate(`/grading${search}`);
-    const [section, selectSection, navigationRef] = useSectionNavigation<string>("questionnaire", "main > header");
+    const [section, selectSection, navigationRef] = useSectionNavigation<string>("questionnaire", "main > header, header");
     const mutationInFlight = useRef(false);
     const identityRef = useRef<HTMLHeadingElement>(null);
     const submitTriggerRef = useRef<HTMLButtonElement>(null);
@@ -207,6 +207,7 @@ export function GradingDetail() {
         <div className="space-y-4">
             {loadError && <RequestError message={loadError} onRetry={() => void load()} retrying={loading} />}
             {conflict && <div role="alert" className="space-y-3 rounded-surface border border-warning-border bg-warning-muted p-4 text-label text-warning"><p>记录已在其他页面更新，请加载最新记录后重新核对。</p><Button variant="outline" className="bg-card" disabled={loading} onClick={() => void load()}>重新加载最新记录</Button></div>}
+            <div ref={navigationRef} className="space-y-3 scroll-mt-20">
             <div className="flex items-center justify-between">
                 <Button variant="ghost" size="sm" className="text-muted-foreground hover:bg-muted hover:text-foreground" disabled={saving} onClick={returnToList}><ArrowLeft className="mr-1.5 h-4 w-4" />返回列表</Button>
                 <div className="flex items-center gap-2">
@@ -215,24 +216,24 @@ export function GradingDetail() {
                     </StatusBadge>
                 </div>
             </div>
-            <div className="flex items-start gap-4" data-testid="teacher-grading-workspace">
+            <div className="flex items-start gap-3" data-testid="teacher-grading-workspace">
             <Card className="min-w-0 flex-1 gap-3 border-border bg-card py-4">
-                <CardHeader className="px-5">
+                <CardHeader className="px-4">
                     <CardTitle>
                         <h2 ref={identityRef} tabIndex={-1} aria-describedby="grading-student-identity" className="text-section-title font-medium text-foreground outline-none">{data.studentName} · {data.topic}</h2>
                     </CardTitle>
                     <p id="grading-student-identity" className="text-meta text-muted-foreground">{data.className} · {data.studentId}</p>
                 </CardHeader>
-                <CardContent className="px-5">
-                    <Tabs ref={navigationRef} value={activeSection} onValueChange={selectSection} className="scroll-mt-20">
-                        <TabsList className="sticky top-16 z-20 flex h-auto w-full flex-wrap justify-start gap-1 bg-card p-1" aria-label="提交材料">
+                <CardContent className="px-4">
+                    <Tabs value={activeSection} onValueChange={selectSection}>
+                        <TabsList className="custom-scrollbar sticky top-16 z-20 flex h-auto w-full flex-nowrap justify-start gap-0.5 overflow-x-auto bg-card px-0.5 py-1.5" aria-label="提交材料">
                             {hasWaveLoop && (
-                                <TabsTrigger value="waves" className="h-auto px-3 py-1.5 text-meta">试投质检与调优</TabsTrigger>
+                                <TabsTrigger value="waves" className="h-auto shrink-0 px-2 py-1.5 text-meta">试投质检与调优</TabsTrigger>
                             )}
-                            <TabsTrigger value="questionnaire" className="h-auto px-3 py-1.5 text-meta">问卷</TabsTrigger>
-                            <TabsTrigger value="plan" className="h-auto px-3 py-1.5 text-meta">正式轮方案</TabsTrigger>
-                            <TabsTrigger value="sampling" className="h-auto px-3 py-1.5 text-meta">抽样结果</TabsTrigger>
-                            <TabsTrigger value="report" className="h-auto px-3 py-1.5 text-meta">商业报告</TabsTrigger>
+                            <TabsTrigger value="questionnaire" className="h-auto shrink-0 px-2 py-1.5 text-meta">问卷</TabsTrigger>
+                            <TabsTrigger value="plan" className="h-auto shrink-0 px-2 py-1.5 text-meta">正式轮方案</TabsTrigger>
+                            <TabsTrigger value="sampling" className="h-auto shrink-0 px-2 py-1.5 text-meta">抽样结果</TabsTrigger>
+                            <TabsTrigger value="report" className="h-auto shrink-0 px-2 py-1.5 text-meta">商业报告</TabsTrigger>
                         </TabsList>
                         {hasWaveLoop && (
                             <TabsContent value="waves" className="mt-4">
@@ -264,12 +265,19 @@ export function GradingDetail() {
                                     </Button>
                                 </div>
                             )}
-                            <SamplingResultsSnapshot value={data.samplingResults} samplingPolicy={data.samplingPolicy} />
+                            <div className="[&_[data-testid=sampling-results-snapshot]_.grid-cols-4>div>p:first-child]:whitespace-nowrap">
+                                <SamplingResultsSnapshot value={data.samplingResults} samplingPolicy={data.samplingPolicy} />
+                            </div>
                             <div className="rounded-surface border border-border bg-card p-4">
                                 <h3 className="flex items-center gap-2 text-label font-medium text-foreground"><History className="h-4 w-4 text-muted-foreground" />抽样执行记录</h3>
                                 <p className="mt-1 text-meta text-muted-foreground">每个实验保留最近 100 次服务端抽样记录。</p>
                                 {data.samplingAttempts?.length ? (
-                                    <div className="custom-scrollbar mt-3 max-h-64 space-y-1.5 overflow-y-auto">
+                                    <div
+                                        role="region"
+                                        tabIndex={0}
+                                        aria-label="抽样执行记录列表"
+                                        className="custom-scrollbar mt-3 max-h-64 space-y-1.5 overflow-y-auto rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    >
                                         {data.samplingAttempts.map((attempt) => {
                                             const methodLabel = {
                                                 simple: "简单随机",
@@ -294,12 +302,12 @@ export function GradingDetail() {
                 </CardContent>
             </Card>
             {data.status === "rejected" ? (
-                <Card className="sticky top-20 w-[20rem] shrink-0 border-destructive-border bg-card">
+                <Card className="sticky top-20 w-[17.5rem] shrink-0 border-destructive-border bg-card">
                     <CardHeader><CardTitle className="flex items-center gap-2 text-subheading font-medium text-destructive"><XCircle className="h-5 w-5" />驳回理由</CardTitle></CardHeader>
                     <CardContent><p className="whitespace-pre-wrap text-label text-foreground">{data.rejectReason}</p></CardContent>
                 </Card>
             ) : (
-                <Card className="sticky top-20 max-h-[calc(100dvh-6rem)] w-[20rem] shrink-0 gap-3 overflow-y-auto border-border bg-card py-4" data-testid="teacher-grading-panel">
+                <Card className="sticky top-20 max-h-[calc(100dvh-6rem)] w-[17.5rem] shrink-0 gap-3 overflow-y-auto border-border bg-card py-4" data-testid="teacher-grading-panel">
                     <CardHeader className="border-b border-border px-4 [.border-b]:pb-3.5">
                         <div className="flex items-center justify-between gap-2">
                             <CardTitle className="text-section-title font-medium text-foreground">评分</CardTitle>
@@ -317,8 +325,8 @@ export function GradingDetail() {
                                 const rawVal = scores[key];
                                 const fieldInvalid = rawVal.trim() !== "" && parseScoreField(rawVal) === null;
                                 return (
-                                    <div key={key} className="flex items-center justify-between gap-3">
-                                        <Label htmlFor={inputId} className={`text-meta font-medium ${fieldInvalid ? "text-destructive" : "text-foreground"}`}>{scoreLabels[key]}</Label>
+                                    <div key={key} className="flex items-center justify-between gap-2">
+                                        <Label htmlFor={inputId} className={`whitespace-nowrap text-meta font-medium ${fieldInvalid ? "text-destructive" : "text-foreground"}`}>{scoreLabels[key]}</Label>
                                         <Input
                                             id={inputId}
                                             type="number"
@@ -329,7 +337,7 @@ export function GradingDetail() {
                                             value={rawVal}
                                             placeholder="0–100"
                                             disabled={!canGrade}
-                                            className={`h-9 w-28 text-right tabular-nums ${fieldInvalid ? "border-destructive" : ""}`}
+                                            className={`h-9 w-24 text-right tabular-nums ${fieldInvalid ? "border-destructive" : ""}`}
                                             onChange={(event) => {
                                                 setScores((current) => ({ ...current, [key]: event.target.value }));
                                                 setDraftChanged(true);
@@ -406,6 +414,7 @@ export function GradingDetail() {
                     </CardContent>
                 </Card>
             )}
+            </div>
             </div>
             <Dialog open={rejectOpen} onOpenChange={(open) => { if (!saving) setRejectOpen(open); }}>
                 <DialogContent showCloseButton={!saving}>
