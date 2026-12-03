@@ -1,5 +1,6 @@
 import { unlink } from "node:fs/promises";
 import { expect, mock, test } from "bun:test";
+import { readVariableSource } from "../../server/variable-source";
 import { createStudentAuthModuleMock } from "../../test-utils/mock-auth-modules";
 import { createMockDb } from "../../test-utils/mock-db";
 
@@ -272,5 +273,56 @@ test("export route rejects tampered or non-server-generated compact sampling ind
         }
     } finally {
         await unlink(absolutePath).catch(() => undefined);
+    }
+});
+
+test("in-progress and rejected exports with confirmed dictionary reject same-length byte tamper with 409 SOURCE_CONFLICT and recover after restoration", async () => {
+    const path = `/storage/inprogress-export-tamper-${crypto.randomUUID()}.csv`;
+    const absolute = `${process.cwd()}${path}`;
+    const original = "id,value,city\nU1,100,北京\nU2,200,上海\n";
+    const tampered = original.replace("U1,100,北京", "U1,900,北京");
+    expect(tampered.length).toBe(original.length);
+    await Bun.write(absolute, original);
+
+    const fieldMapping = { identifier: "id", numeric: ["value"], stratified: ["city"] };
+    try {
+        const source = await readVariableSource(path, fieldMapping);
+        const variableDictionary = { source: source.source, revision: 1, variables: [] };
+
+        for (const status of ["in_progress", "rejected"]) {
+            for (const state of ["original", "tampered", "missing", "restored"] as const) {
+                if (state === "missing") await Bun.file(absolute).delete();
+                else await Bun.write(absolute, state === "tampered" ? tampered : original);
+
+                const module = await loadFilesRoutes({
+                    select: [
+                        [{ id: 40 }],
+                        [{
+                            status,
+                            excelFilePath: path,
+                            fieldMapping,
+                            variableDictionary,
+                            variableRevision: 1,
+                            samplingResults: {
+                                simple: { completed: true, serverGenerated: true, seed: 1, sampleCount: 1, indices: [1] },
+                            },
+                        }],
+                    ],
+                });
+                const response = await module.exportRoutes.GET!(withRouteParam(
+                    createRequest("https://example.com/api/student/tasks/40/export?type=simple"),
+                    "40",
+                ));
+                if (state === "tampered" || state === "missing") {
+                    expect(response.status).toBe(409);
+                    expect(await response.json()).toMatchObject({ error: { code: "SOURCE_CONFLICT" } });
+                } else {
+                    expect(response.status).toBe(200);
+                    expect(await response.text()).toContain("上海");
+                }
+            }
+        }
+    } finally {
+        await unlink(absolute).catch(() => undefined);
     }
 });

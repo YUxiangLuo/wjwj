@@ -40,11 +40,11 @@ export async function publishTopicTasks(params: {
     deadline?: string;
 }): Promise<TaskPublishSuccess | TaskServiceFailure> {
     if (
-        !Number.isInteger(params.topicId)
+        !Number.isSafeInteger(params.topicId)
         || params.topicId <= 0
         || !Array.isArray(params.classIds)
         || params.classIds.length === 0
-        || params.classIds.some((classId) => !Number.isInteger(classId) || classId <= 0)
+        || params.classIds.some((classId) => !Number.isSafeInteger(classId) || classId <= 0)
         || new Set(params.classIds).size !== params.classIds.length
     ) {
         return fail("请选择有效的实验模板和班级", "VALIDATION_ERROR");

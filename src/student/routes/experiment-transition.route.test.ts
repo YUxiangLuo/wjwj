@@ -679,3 +679,54 @@ test("fieldwork cleaning and new-wave routes enforce wave caps, wave ownership, 
     expect(capRes.status).toBe(400);
     expect(await capRes.json()).toMatchObject({ error: { code: "WAVE_LIMIT" } });
 });
+
+test("stage 4 completion guards stage order, prior stage completion, and editability before running worker stats or PPS marker writes", async () => {
+    const fixture = statsCompletionFixture(4);
+    fixture.options.samplingInfo.samplingPolicy.methods.pps = "optional";
+
+    // 1) Stage-1 student attempting POST /stages/4/complete -> 409 INVALID_STAGE_ORDER without worker stats or writes
+    const stage1Record = experimentRecord({
+        currentStage: 1,
+        activeWaveNumber: 1,
+        stage1CompletedAt: null,
+        stage2CompletedAt: null,
+        stage3CompletedAt: null,
+        samplingResults: null,
+        wavesData: [],
+    });
+    const stage1Load = await load(stage1Record, {
+        ...fixture.options,
+        readStats: async () => fixture.stats,
+    });
+    const stage1Res = await stage1Load.module.stageCompleteRoutes.POST!(post(4, 6));
+    expect(stage1Res.status).toBe(409);
+    expect(await stage1Res.json()).toMatchObject({ error: { code: "INVALID_STAGE_ORDER" } });
+    expect(stage1Load.readStats).not.toHaveBeenCalled();
+    expect(stage1Load.operations.some((op) => op.kind === "update" || op.kind === "insert")).toBe(false);
+
+    // 2) Locked (submitted / graded) experiments attempting POST /stages/4/complete before deadline -> 409 EXPERIMENT_LOCKED
+    for (const lockedStatus of ["submitted", "graded"] as const) {
+        const lockedRecord = { ...fixture.record, status: lockedStatus };
+        const lockedLoad = await load(lockedRecord, {
+            ...fixture.options,
+            readStats: async () => fixture.stats,
+        });
+        const lockedRes = await lockedLoad.module.stageCompleteRoutes.POST!(post(4, 6));
+        expect(lockedRes.status).toBe(409);
+        expect(await lockedRes.json()).toMatchObject({ error: { code: "EXPERIMENT_LOCKED" } });
+        expect(lockedLoad.readStats).not.toHaveBeenCalled();
+        expect(lockedLoad.operations.some((op) => op.kind === "update" || op.kind === "insert")).toBe(false);
+    }
+
+    // 3) Stage-4 record missing stage3CompletedAt -> 409 INVALID_STAGE_ORDER before worker stats
+    const missingPriorRecord = { ...fixture.record, stage3CompletedAt: null };
+    const missingPriorLoad = await load(missingPriorRecord, {
+        ...fixture.options,
+        readStats: async () => fixture.stats,
+    });
+    const missingPriorRes = await missingPriorLoad.module.stageCompleteRoutes.POST!(post(4, 6));
+    expect(missingPriorRes.status).toBe(409);
+    expect(await missingPriorRes.json()).toMatchObject({ error: { code: "INVALID_STAGE_ORDER" } });
+    expect(missingPriorLoad.readStats).not.toHaveBeenCalled();
+    expect(missingPriorLoad.operations.some((op) => op.kind === "update" || op.kind === "insert")).toBe(false);
+});

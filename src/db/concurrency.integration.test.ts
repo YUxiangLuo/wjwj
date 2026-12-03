@@ -675,7 +675,7 @@ for (const first of ["sampling", "complete"] as const) {
             const runSampling = async () => studentExperiment.samplingActionRoutes.POST!(request(
                 "POST",
                 { id: String(f.taskId) },
-                { method: "simple", params: { sampleSize: 2, seed: 22222 } },
+                { method: "simple", observedVersion: f.experiment.version, params: { sampleSize: 2, seed: 22222 } },
                 f.cookie,
             ));
             const runComplete = async () => studentExperiment.stageCompleteRoutes.POST!(request(
@@ -758,13 +758,13 @@ pgTest("concurrent sampling of different methods preserves both methods without 
         const runSimple = async () => studentExperiment.samplingActionRoutes.POST!(request(
             "POST",
             { id: String(f.taskId) },
-            { method: "simple", params: { sampleSize: 2, seed: 1001 } },
+            { method: "simple", observedVersion: f.experiment.version, params: { sampleSize: 2, seed: 1001 } },
             f.cookie,
         ));
         const runSystematic = async () => studentExperiment.samplingActionRoutes.POST!(request(
             "POST",
             { id: String(f.taskId) },
-            { method: "systematic", params: { seed: 1002 } },
+            { method: "systematic", observedVersion: f.experiment.version, params: { seed: 1002 } },
             f.cookie,
         ));
 

@@ -7,7 +7,8 @@ import type { RouteDefinition } from "../../server/route-types";
 import { resolveStoragePath } from "../../server/storage-files";
 import { getStudentTaskAccessError, getStudentTopicAttachmentAccessError } from "../experiment/task-access";
 import { readPopulationData } from "../experiment/population-data";
-import { getSubmissionSourceConflict } from "../experiment/submission-source";
+import { ExperimentStatus } from "@/domain/experiment/status";
+import { getDictionarySourceConflict, getSubmissionSourceConflict } from "../experiment/submission-source";
 import {
     hydrateSamplingResults,
     inspectSamplingResultsStorage,
@@ -87,6 +88,8 @@ const exportRoutes: RouteDefinition = {
                 submissionSnapshot: experiment.submissionSnapshot,
                 excelFilePath: topic.excelFilePath,
                 fieldMapping: topic.fieldMapping,
+                variableDictionary: topic.variableDictionary,
+                variableRevision: topic.variableRevision,
             })
             .from(experiment)
             .innerJoin(task, eq(experiment.taskId, task.id))
@@ -96,7 +99,8 @@ const exportRoutes: RouteDefinition = {
         if (!exp) {
             return error("暂无抽样结果", "NO_DATA", 404);
         }
-        const snapshot = (exp.status === "submitted" || exp.status === "graded")
+        const isFrozen = exp.status === ExperimentStatus.SUBMITTED || exp.status === ExperimentStatus.GRADED;
+        const snapshot = isFrozen
             ? parseStoredJson<{ samplingResults?: unknown }>(exp.submissionSnapshot)
             : null;
         const rawSamplingResults = snapshot?.samplingResults ?? exp.samplingResults;
@@ -107,10 +111,16 @@ const exportRoutes: RouteDefinition = {
         const storedResults = parseStoredJson(rawSamplingResults);
         const inspection = inspectSamplingResultsStorage(storedResults);
         if (!inspection.ok) return error(INVALID_SAMPLING_STORAGE_MESSAGE, INVALID_SAMPLING_STORAGE_CODE, 500);
+        if (!isFrozen && exp.variableDictionary) {
+            const conflict = await getDictionarySourceConflict(exp);
+            if (conflict) return error(conflict.message, conflict.code, 409);
+        }
         let results = storedResults;
         if (inspection.needsPopulation) {
-            const conflict = await getSubmissionSourceConflict(exp, exp.excelFilePath);
-            if (conflict) return error(conflict.message, conflict.code, 409);
+            if (isFrozen) {
+                const conflict = await getSubmissionSourceConflict(exp, exp.excelFilePath);
+                if (conflict) return error(conflict.message, conflict.code, 409);
+            }
             if (!exp.excelFilePath) return error("总体数据为空或读取失败", "READ_FAILED", 500);
             const population = await readPopulationData(exp.excelFilePath, exp.fieldMapping);
             if (!population.length) return error("总体数据为空或读取失败", "READ_FAILED", 500);

@@ -1,6 +1,7 @@
 import { afterAll, expect, mock, test } from "bun:test";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
+import { readVariableSource } from "../../server/variable-source";
 import { createStudentAuthModuleMock } from "../../test-utils/mock-auth-modules";
 import { createMockDb } from "../../test-utils/mock-db";
 
@@ -85,6 +86,7 @@ async function load(
     filePath = populationPath,
     samplingPolicy?: unknown,
     schedule = { openTime: null as Date | null, deadline: new Date(Date.now() + 60_000) },
+    dictionaryOptions?: { variableDictionary?: unknown; variableRevision?: number },
 ) {
     const { db, operations } = createMockDb({ select: [[experimentRecord], [experimentRecord]], update });
     mock.module("../../db", () => ({ db }));
@@ -101,6 +103,7 @@ async function load(
             excelFilePath: filePath,
             fieldMapping,
             samplingPolicy,
+            ...dictionaryOptions,
         }),
         findStudentTaskSchedule: async () => schedule,
         findStudentTaskSubmitInfo: async () => null,
@@ -129,7 +132,7 @@ for (const boundary of ["not-open", "expired"] as const) {
             : { openTime: new Date(Date.now() + 10_000), deadline: new Date(Date.now() + 60_000) };
         const { module, operations } = await load(record(), undefined, undefined, undefined, undefined, schedule);
         const response = await module.samplingActionRoutes.POST!(routeRequest(
-            "/api/student/tasks/3/sampling", { method: "simple", params: { sampleSize: 2 } }, { id: "3" },
+            "/api/student/tasks/3/sampling", { method: "simple", observedVersion: 6, params: { sampleSize: 2 } }, { id: "3" },
         ));
         expect(response.status).toBe(400);
         expect((await response.json() as any).error.code).toBe(boundary === "expired" ? "TASK_DEADLINE" : "TASK_NOT_OPEN");
@@ -143,6 +146,7 @@ test("sampling action ignores forged output fields and atomically persists its s
         "/api/student/tasks/3/sampling",
         {
             method: "simple",
+            observedVersion: 6,
             params: {
                 sampleSize: 2,
                 seed: 2026,
@@ -202,7 +206,7 @@ test("sampling action rejects methods disabled by the experiment template", asyn
     );
     const response = await module.samplingActionRoutes.POST!(routeRequest(
         "/api/student/tasks/3/sampling",
-        { method: "pps", params: { sampleSize: 2, sizeField: "weight" } },
+        { method: "pps", observedVersion: 6, params: { sampleSize: 2, sizeField: "weight" } },
         { id: "3" },
     ));
     expect(response.status).toBe(409);
@@ -219,12 +223,104 @@ test("sampling action rejects a positive numeric field outside the template PPS 
     const { module, operations } = await load(record(), [[{ id: 9 }]], undefined, populationPath, policy);
     const response = await module.samplingActionRoutes.POST!(routeRequest(
         "/api/student/tasks/3/sampling",
-        { method: "pps", params: { sampleSize: 2, sizeField: "weight" } },
+        { method: "pps", observedVersion: 6, params: { sampleSize: 2, sizeField: "weight" } },
         { id: "3" },
     ));
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ error: { code: "VALIDATION_ERROR", message: "请选择实验模板指定的 PPS 规模变量" } });
     expect(operations.some((operation) => operation.kind === "update")).toBeFalse();
+});
+
+test("sampling action requires observedVersion and rejects missing or stale versions before writing", async () => {
+    for (const [observedVersion, expectedStatus, expectedCode] of [
+        [undefined, 400, "VALIDATION_ERROR"],
+        ["6", 400, "VALIDATION_ERROR"],
+        [0, 400, "VALIDATION_ERROR"],
+        [5, 409, "VERSION_CONFLICT"],
+    ] as const) {
+        const { module, operations } = await load(record());
+        const body = observedVersion === undefined
+            ? { method: "simple", params: { sampleSize: 2 } }
+            : { method: "simple", observedVersion, params: { sampleSize: 2 } };
+        const response = await module.samplingActionRoutes.POST!(routeRequest(
+            "/api/student/tasks/3/sampling",
+            body,
+            { id: "3" },
+        ));
+        expect(response.status).toBe(expectedStatus);
+        expect(await response.json()).toMatchObject({ error: { code: expectedCode } });
+        expect(operations.some((op) => op.kind === "update" || op.kind === "insert")).toBe(false);
+    }
+});
+
+test("Stage 4 sampling rejects inherited Wave 1 prior_estimate sample plan while Stage 2 allows it", async () => {
+    const priorPlan = {
+        estimationType: "mean",
+        confidenceLevel: "95",
+        marginOfError: 1,
+        populationVariance: 4,
+        varianceSource: "prior_estimate",
+        designEffect: 1,
+        nonResponseRate: 0,
+        recommendedSize: 2,
+        finalSampleSize: 2,
+    };
+    const stage4WithPrior = record({
+        currentStage: 4,
+        activeWaveNumber: 2,
+        samplePlan: priorPlan,
+        wavesData: [{
+            waveNumber: 2,
+            kind: "main",
+            label: "Wave 2",
+            questionnaire: validQuestionnaire(),
+            samplePlan: priorPlan,
+            samplingResults: null,
+            fieldwork: null,
+            cleaningConfig: { removeSpeeders: true, removeStraightliners: true, requirePrimaryTargetValid: true },
+            completedAt: null,
+        }],
+    });
+    const stage4Load = await load(stage4WithPrior);
+    const stage4Res = await stage4Load.module.samplingActionRoutes.POST!(routeRequest(
+        "/api/student/tasks/3/sampling",
+        { method: "simple", observedVersion: 6, params: { sampleSize: 2, seed: 2026 } },
+        { id: "3" },
+    ));
+    expect(stage4Res.status).toBe(400);
+    expect(await stage4Res.json()).toMatchObject({
+        error: {
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("正式投放阶段不能沿用经验先验方差"),
+        },
+    });
+    expect(stage4Load.operations.some((op) => op.kind === "update" || op.kind === "insert")).toBe(false);
+
+    const stage2WithPrior = record({
+        currentStage: 2,
+        activeWaveNumber: 1,
+        stage2CompletedAt: null,
+        stage3CompletedAt: null,
+        samplePlan: priorPlan,
+        wavesData: [{
+            waveNumber: 1,
+            kind: "pilot",
+            label: "Wave 1",
+            questionnaire: validQuestionnaire(),
+            samplePlan: priorPlan,
+            samplingResults: null,
+            fieldwork: null,
+            cleaningConfig: { removeSpeeders: true, removeStraightliners: true, requirePrimaryTargetValid: true },
+            completedAt: null,
+        }],
+    });
+    const stage2Load = await load(stage2WithPrior);
+    const stage2Res = await stage2Load.module.samplingActionRoutes.POST!(routeRequest(
+        "/api/student/tasks/3/sampling",
+        { method: "simple", observedVersion: 6, params: { sampleSize: 2, seed: 2026 } },
+        { id: "3" },
+    ));
+    expect(stage2Res.status).toBe(200);
 });
 
 test("experiment reads hydrate compact stored indices for the SPA", async () => {
@@ -393,7 +489,7 @@ test("population-backed routes return READ_FAILED when population storage is unr
         const samplingLoad = await load(record(), [[{ id: 9 }]], { numeric: ["weight"] }, missingPath);
         const samplingResponse = await samplingLoad.module.samplingActionRoutes.POST!(routeRequest(
             "/api/student/tasks/3/sampling",
-            { method: "simple", params: { sampleSize: 2 } },
+            { method: "simple", observedVersion: 6, params: { sampleSize: 2 } },
             { id: "3" },
         ));
         expect(samplingResponse.status).toBe(500);
@@ -499,4 +595,93 @@ test("first experiment entry returns 404 NOT_FOUND instead of 500 when the paren
         error: { code: "NOT_FOUND", message: "任务不存在" },
     });
     expect(operations.some((op) => op.kind === "insert")).toBe(false);
+});
+
+test("in-progress and rejected experiments with confirmed dictionary fail closed with 409 SOURCE_CONFLICT on same-length byte tamper across experiment, stats, analysis-metrics, and sampling", async () => {
+    const path = `/storage/inprogress-tamper-${crypto.randomUUID()}.csv`;
+    const absolute = `${process.cwd()}${path}`;
+    const original = "id,value,group\nU1,100,A\nU2,200,A\nU3,300,B\nU4,400,B\n";
+    const tampered = original.replace("U1,100,A", "U1,900,A");
+    expect(tampered.length).toBe(original.length);
+    await Bun.write(absolute, original);
+
+    const fieldMapping = {
+        identifier: "id",
+        numeric: ["value"],
+        stratified: ["group"],
+        analysisTarget: { kind: "mean", field: "value" },
+    };
+
+    try {
+        const source = await readVariableSource(path, fieldMapping);
+        const dictionaryOptions = {
+            variableDictionary: { source: source.source, revision: 1, variables: [] },
+            variableRevision: 1,
+        };
+
+        for (const status of ["in_progress", "rejected"]) {
+            for (const isTampered of [false, true, false]) {
+                await Bun.write(absolute, isTampered ? tampered : original);
+                const sampledRecord = record({
+                    status,
+                    samplingResults: {
+                        simple: { completed: true, serverGenerated: true, seed: 2026, sampleCount: 2, indices: [3, 2] },
+                    },
+                });
+                const unsampledRecord = record({
+                    status,
+                    currentStage: 1,
+                    wavesData: [],
+                    samplingResults: null,
+                });
+
+                // 1) GET /experiment (both sampled and unsampled Stage 1)
+                for (const rec of [sampledRecord, unsampledRecord]) {
+                    const { module } = await load(rec, undefined, fieldMapping, path, undefined, undefined, dictionaryOptions);
+                    const req = new Request("https://example.com/api/student/tasks/3/experiment");
+                    (req as Request & { params: Record<string, string> }).params = { id: "3" };
+                    const res = await module.experimentRoutes.GET!(req);
+                    expect(res.status).toBe(isTampered ? 409 : 200);
+                    if (isTampered) expect(await res.json()).toMatchObject({ error: { code: "SOURCE_CONFLICT" } });
+                }
+
+                // 2) GET /stats
+                {
+                    const { module } = await load(sampledRecord, undefined, fieldMapping, path, undefined, undefined, dictionaryOptions);
+                    const req = new Request("https://example.com/api/student/tasks/3/stats");
+                    (req as Request & { params: Record<string, string> }).params = { id: "3" };
+                    const res = await module.statsRoutes.GET!(req);
+                    expect(res.status).toBe(isTampered ? 409 : 200);
+                    if (isTampered) expect(await res.json()).toMatchObject({ error: { code: "SOURCE_CONFLICT" } });
+                }
+
+                // 3) GET /analysis-metrics
+                {
+                    const { module } = await load(sampledRecord, undefined, fieldMapping, path, undefined, undefined, dictionaryOptions);
+                    const req = new Request("https://example.com/api/student/tasks/3/analysis-metrics");
+                    (req as Request & { params: Record<string, string> }).params = { id: "3" };
+                    const res = await module.analysisMetricsRoutes.GET!(req);
+                    expect(res.status).toBe(isTampered ? 409 : 200);
+                    if (isTampered) expect(await res.json()).toMatchObject({ error: { code: "SOURCE_CONFLICT" } });
+                }
+
+                // 4) POST /sampling
+                {
+                    const { module, operations } = await load(sampledRecord, [[{ id: 9 }]], fieldMapping, path, undefined, undefined, dictionaryOptions);
+                    const res = await module.samplingActionRoutes.POST!(routeRequest(
+                        "/api/student/tasks/3/sampling",
+                        { method: "simple", observedVersion: 6, params: { sampleSize: 2, seed: 2026 } },
+                        { id: "3" },
+                    ));
+                    expect(res.status).toBe(isTampered ? 409 : 200);
+                    if (isTampered) {
+                        expect(await res.json()).toMatchObject({ error: { code: "SOURCE_CONFLICT" } });
+                        expect(operations.some((op) => op.kind === "update")).toBe(false);
+                    }
+                }
+            }
+        }
+    } finally {
+        await Bun.file(absolute).delete().catch(() => undefined);
+    }
 });

@@ -855,8 +855,9 @@ try {
     await activate(student, '[data-testid="student-refinement-method-simple"]');
     await activate(student, '[data-testid="student-sampling-simple-run"]');
     await eventually(async () => Boolean((await api<ExperimentData>(student, experimentPath)).samplingResults?.simple?.completed), "Wave 2 simple sampling did not save");
+    experiment = await api<ExperimentData>(student, experimentPath);
     for (const method of ["systematic", "pps"] as const) {
-        await api(student, `/api/student/tasks/${task.id}/sampling`, "POST", { method, params: { sampleSize: plan.recommendedSize, ...(method === "pps" ? { sizeField: DINING_PPS_SIZE_FIELD } : {}) } });
+        await api(student, `/api/student/tasks/${task.id}/sampling`, "POST", { method, observedVersion: experiment.version, params: { sampleSize: plan.recommendedSize, ...(method === "pps" ? { sizeField: DINING_PPS_SIZE_FIELD } : {}) } });
     }
     await page(student, stageUrl, '[data-testid="student-stage-refinement"]');
     await activate(student, '[data-testid="student-refinement-tab-sampling"]');
@@ -986,6 +987,7 @@ try {
             const half = Math.floor(plan.recommendedSize / 2);
             await api(student, `/api/student/tasks/${task.id}/sampling`, "POST", {
                 method: "stratified",
+                observedVersion: experiment.version,
                 params: {
                     stratifyBy: "运营大区",
                     seed: 1701,
@@ -996,7 +998,7 @@ try {
                 },
             });
         } else {
-            await api(student, `/api/student/tasks/${task.id}/sampling`, "POST", { method, params: { sampleSize: plan.recommendedSize, seed: 1701, ...(method === "pps" ? { sizeField: DINING_PPS_SIZE_FIELD } : {}) } });
+            await api(student, `/api/student/tasks/${task.id}/sampling`, "POST", { method, observedVersion: experiment.version, params: { sampleSize: plan.recommendedSize, seed: 1701, ...(method === "pps" ? { sizeField: DINING_PPS_SIZE_FIELD } : {}) } });
         }
     }
     experiment = await api<ExperimentData>(student, `/api/student/tasks/${task.id}/fieldwork/dispatch`, "POST", { observedVersion: (await api<ExperimentData>(student, experimentPath)).version, seed: 2701 });
@@ -1192,7 +1194,7 @@ try {
 
     const emptyPilotPlan = { estimationType: "proportion", confidenceLevel: "95", marginOfError: 5, designEffect: 1, nonResponseRate: 0, recommendedSize, finalSampleSize: 40 };
     emptyExperiment = await api<ExperimentData>(student, `${emptyPath}/plan`, "POST", { observedVersion: emptyExperiment.version, samplePlan: emptyPilotPlan });
-    await api(student, `/api/student/tasks/${emptyTask.id}/sampling`, "POST", { method: "simple", params: { sampleSize: 40, seed: 4241 } });
+    await api(student, `/api/student/tasks/${emptyTask.id}/sampling`, "POST", { method: "simple", observedVersion: emptyExperiment.version, params: { sampleSize: 40, seed: 4241 } });
     emptyExperiment = await api<ExperimentData>(student, emptyPath);
     emptyExperiment = await api<ExperimentData>(student, `/api/student/tasks/${emptyTask.id}/fieldwork/dispatch`, "POST", { observedVersion: emptyExperiment.version, seed: 5241 });
     emptyExperiment = await api<ExperimentData>(student, `${emptyPath}/stages/2/complete`, "POST", { observedVersion: emptyExperiment.version, samplePlan: emptyPilotPlan });
@@ -1207,7 +1209,7 @@ try {
     const emptyPlan = { estimationType: "proportion", confidenceLevel: "95", marginOfError: 5, designEffect: 1, nonResponseRate: 0, recommendedSize, finalSampleSize: recommendedSize };
     emptyExperiment = await api<ExperimentData>(student, `${emptyPath}/plan`, "POST", { observedVersion: emptyExperiment.version, samplePlan: emptyPlan });
     for (const method of ["simple", "systematic"] as const) {
-        await api(student, `/api/student/tasks/${emptyTask.id}/sampling`, "POST", { method, params: { sampleSize: recommendedSize, seed: 4242 } });
+        await api(student, `/api/student/tasks/${emptyTask.id}/sampling`, "POST", { method, observedVersion: emptyExperiment.version, params: { sampleSize: recommendedSize, seed: 4242 } });
     }
     emptyExperiment = await api<ExperimentData>(student, emptyPath);
     emptyExperiment = await api<ExperimentData>(student, `/api/student/tasks/${emptyTask.id}/fieldwork/dispatch`, "POST", { observedVersion: emptyExperiment.version, seed: 5242 });

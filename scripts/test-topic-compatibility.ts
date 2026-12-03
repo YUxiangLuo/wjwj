@@ -208,7 +208,7 @@ try {
                 const plan = { estimationType: profile.kind, confidenceLevel: "95", marginOfError: margin, populationVariance: sigma2, p: .5, designEffect: 1, nonResponseRate: 0, recommendedSize: recommended, finalSampleSize: n };
                 // Stage 2: Wave 1 Pilot plan -> simple sampling -> fieldwork dispatch -> complete stage 2
                 exp = await api(student, `${prefix}/experiment/plan`, "POST", { observedVersion: exp.version, samplePlan: plan });
-                await api(student, `${prefix}/sampling`, "POST", { method: "simple", params: { sampleSize: n, seed } });
+                await api(student, `${prefix}/sampling`, "POST", { method: "simple", observedVersion: exp.version, params: { sampleSize: n, seed } });
                 exp = await api(student, `${prefix}/experiment`);
                 exp = await api(student, `${prefix}/fieldwork/dispatch`, "POST", { observedVersion: exp.version });
                 exp = await api(student, `${prefix}/experiment/stages/2/complete`, "POST", { observedVersion: exp.version, samplePlan: plan });
@@ -223,9 +223,9 @@ try {
                 });
                 // Stage 4: Wave 2 formal plan -> disabled method rejection -> enabled methods sampling -> fieldwork dispatch -> complete stage 4
                 exp = await api(student, `${prefix}/experiment/plan`, "POST", { observedVersion: exp.version, samplePlan: plan });
-                for (const method of methods.filter(m => !profile.methods.includes(m))) await denied(student, `${prefix}/sampling`, "POST", { method, params: { sampleSize: n, sizeField: "规模" } });
+                for (const method of methods.filter(m => !profile.methods.includes(m))) await denied(student, `${prefix}/sampling`, "POST", { method, observedVersion: exp.version, params: { sampleSize: n, sizeField: "规模" } });
                 const counts = n === 7 ? [1, 2, 4] : n === 16 ? [1, 5, 10] : [1, 7, 16];
-                for (const method of profile.methods) await api(student, `${prefix}/sampling`, "POST", { method, params: { sampleSize: n, seed, sizeField: "规模", stratifyBy: "分层", layers: ["小层", "中层", "大层"].map((name, i) => ({ name, sampleCount: counts[i] })) } });
+                for (const method of profile.methods) await api(student, `${prefix}/sampling`, "POST", { method, observedVersion: exp.version, params: { sampleSize: n, seed, sizeField: "规模", stratifyBy: "分层", layers: ["小层", "中层", "大层"].map((name, i) => ({ name, sampleCount: counts[i] })) } });
                 exp = await api(student, `${prefix}/experiment`);
                 exp = await api(student, `${prefix}/fieldwork/dispatch`, "POST", { observedVersion: exp.version });
                 exp = await api(student, `${prefix}/experiment/stages/4/complete`, "POST", { observedVersion: exp.version, samplePlan: plan });

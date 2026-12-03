@@ -222,6 +222,7 @@ pgTest("same-seed resampling creates a new generation and makes the prior analys
         samplePlan: { finalSampleSize: 3 },
     }).where(eq(schema.experiment.id, f.experiment.id));
 
+    const [beforeSample] = await application.db.select().from(schema.experiment).where(eq(schema.experiment.id, f.experiment.id));
     const token = await session(3, f.students[0]!.id);
     const { samplingActionRoutes } = await import("../student/routes/experiment");
     const response = await samplingActionRoutes.POST!(routeRequest(
@@ -229,7 +230,7 @@ pgTest("same-seed resampling creates a new generation and makes the prior analys
         { id: String(f.task.id) },
         {
             cookie: `student_session=${token}`,
-            body: { method: "simple", params: { sampleSize: 3, seed: f.storedResult.seed } },
+            body: { method: "simple", observedVersion: beforeSample!.version, params: { sampleSize: 3, seed: f.storedResult.seed } },
         },
     ));
     expect(response.status).toBe(200);
@@ -845,6 +846,11 @@ pgTest.each([1, 0.0002])("F-R1-01 mean planning variance is verified at stage 2 
     const { calculateMeanEstimationSampleSize } = await import("../student/experiment/sample-plan");
     const reload = async () => (await application.db.select().from(schema.experiment).where(eq(schema.experiment.id, f.experiment.id)))[0]!;
     const loaded = await variableSource.readVariableSource(f.storagePath, f.mapping);
+    if (scale !== 1) {
+        await application.db.update(schema.topic).set({
+            variableDictionary: { ...f.dictionary, source: loaded.source },
+        }).where(eq(schema.topic.id, f.topic.id));
+    }
     const rawVariance = buildPopulationNumericStats(loaded.rows, ["value"])["value"]!;
     const actualVariance = rawVariance.variance * (rawVariance.count - 1) / rawVariance.count;
     const planFor = (variance: number) => {

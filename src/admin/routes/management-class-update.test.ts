@@ -89,3 +89,61 @@ test("admin class create returns 404 without inserting if semester or teacher wa
         expect(operations.some((op) => op.kind === "insert")).toBe(false);
     }
 });
+
+test("admin class list rejects invalid semester_id and teacher_id query parameters with 400 INVALID_PARAM", async () => {
+    for (const query of [
+        "semester_id=1abc",
+        "semester_id=1e5",
+        "semester_id=-1",
+        "semester_id=0",
+        "semester_id=abc",
+        "semester_id=99999999999999999999",
+        "teacher_id=1abc",
+        "teacher_id=-1",
+        "teacher_id=abc",
+        "semester_id=1&teacher_id=1e5",
+    ]) {
+        const { db, operations } = createMockDb();
+        mock.module("../../db", () => ({ db }));
+        const module = await import(`./management.ts?class-query-invalid=${crypto.randomUUID()}`);
+
+        const response = await module.classRoutes.GET!(new Request(`https://example.com/api/admin/classes?${query}`));
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ error: { code: "INVALID_PARAM" } });
+        expect(operations).toHaveLength(0);
+    }
+});
+
+test("admin class list accepts valid positive integer semester_id and teacher_id query filters", async () => {
+    const { db, operations } = createMockDb({ select: [[]] });
+    mock.module("../../db", () => ({ db }));
+    const module = await import(`./management.ts?class-query-valid=${crypto.randomUUID()}`);
+
+    const response = await module.classRoutes.GET!(new Request("https://example.com/api/admin/classes?semester_id=2&teacher_id=5"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true, data: [] });
+    const select = operations.find((op) => op.kind === "select" && op.table === class_);
+    const query = new PgDialect().sqlToQuery(select?.where as SQL);
+    expect(query.params).toEqual([2, 5]);
+});
+
+test("admin class create rejects unsafe integer semesterId or teacherId before touching the database", async () => {
+    for (const body of [
+        { name: "统计一班", semesterId: 1e20, teacherId: 5 },
+        { name: "统计一班", semesterId: 3, teacherId: 1e20 },
+        { name: "统计一班", semesterId: Number.MAX_SAFE_INTEGER + 1, teacherId: 5 },
+    ]) {
+        const { db, operations } = createMockDb();
+        mock.module("../../db", () => ({ db }));
+        const module = await import(`./management.ts?class-create-unsafe=${crypto.randomUUID()}`);
+
+        const response = await module.classRoutes.POST!(new Request("https://example.com/api/admin/classes", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+        }));
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+        expect(operations).toHaveLength(0);
+    }
+});

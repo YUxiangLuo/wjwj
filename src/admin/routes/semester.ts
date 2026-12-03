@@ -19,7 +19,7 @@ const semesterUpdateRoutes: RouteDefinition = {
         }
 
         const body = await parseBody<{ name?: string }>(req);
-        const name = stringValue(body.name).trim();
+        const name = stringValue(body.name).normalize("NFKC").trim();
 
         if (!name) {
             return error("学期名称不能为空", "VALIDATION_ERROR");

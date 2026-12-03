@@ -53,7 +53,7 @@ const semesterRoutes: RouteDefinition = {
 
     async POST(req) {
         const body = await parseBody<{ name?: string; setAsCurrent?: boolean }>(req);
-        const name = stringValue(body.name).trim();
+        const name = stringValue(body.name).normalize("NFKC").trim();
         if (!name || name.length > 20) return error("学期名称须为1-20个字符", "VALIDATION_ERROR");
         if (body.setAsCurrent !== undefined && typeof body.setAsCurrent !== "boolean") {
             return error("当前学期标记无效", "VALIDATION_ERROR");
@@ -252,11 +252,15 @@ const teacherResetPasswordRoutes: RouteDefinition = {
 const classRoutes: RouteDefinition = {
     async GET(req) {
         const params = getSearchParams(req);
-        const semesterId = Number.parseInt(params.get("semester_id") ?? "", 10);
-        const teacherId = Number.parseInt(params.get("teacher_id") ?? "", 10);
+        const rawSemesterId = params.get("semester_id");
+        const semesterId = rawSemesterId ? parsePositiveInteger(rawSemesterId) : null;
+        if (rawSemesterId && !semesterId) return error("学期筛选无效", "INVALID_PARAM", 400);
+        const rawTeacherId = params.get("teacher_id");
+        const teacherId = rawTeacherId ? parsePositiveInteger(rawTeacherId) : null;
+        if (rawTeacherId && !teacherId) return error("教师筛选无效", "INVALID_PARAM", 400);
         const conditions = [];
-        if (semesterId > 0) conditions.push(eq(class_.semesterId, semesterId));
-        if (teacherId > 0) conditions.push(eq(class_.teacherId, teacherId));
+        if (semesterId) conditions.push(eq(class_.semesterId, semesterId));
+        if (teacherId) conditions.push(eq(class_.teacherId, teacherId));
         const rows = await db
             .select({
                 id: class_.id,
@@ -306,10 +310,10 @@ const classRoutes: RouteDefinition = {
             !name
             || name.length > 100
             || typeof body.semesterId !== "number"
-            || !Number.isInteger(body.semesterId)
+            || !Number.isSafeInteger(body.semesterId)
             || body.semesterId <= 0
             || typeof body.teacherId !== "number"
-            || !Number.isInteger(body.teacherId)
+            || !Number.isSafeInteger(body.teacherId)
             || body.teacherId <= 0
         ) {
             return error("班级名称须为1-100个字符，且必须选择有效的学期和教师", "VALIDATION_ERROR");

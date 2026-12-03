@@ -7,7 +7,7 @@ import type { RouteDefinition } from "../../server/route-types";
 import { analysisService } from "../experiment/analysis-service";
 import { populationStatsService, populationRevisionKey } from "../experiment/population-stats-service";
 import { readPopulationData } from "../experiment/population-data";
-import { getSubmissionSourceConflict } from "../experiment/submission-source";
+import { getDictionarySourceConflict, getSubmissionSourceConflict } from "../experiment/submission-source";
 import { normalizeSamplePlanData } from "../experiment/sample-plan-display";
 import {
     previewSamplingMethodResult,
@@ -93,10 +93,24 @@ function iso(value: Date | null | undefined) {
     return value?.toISOString() ?? null;
 }
 
+function isEditableExperiment(record: { status: string }) {
+    return record.status === ExperimentStatus.IN_PROGRESS || record.status === ExperimentStatus.REJECTED;
+}
+
+function completedAtForStage(record: typeof experiment.$inferSelect, stage: number) {
+    if (stage === 1) return record.stage1CompletedAt;
+    if (stage === 2) return record.stage2CompletedAt;
+    if (stage === 3) return record.stage3CompletedAt;
+    if (stage === 4) return record.stage4CompletedAt;
+    if (stage === 5) return record.stage5CompletedAt;
+    return null;
+}
+
 async function resolveExperimentSamplingAndPopulation(
     record: typeof experiment.$inferSelect,
     taskId: number,
     classId: number,
+    options?: { verifyDictionarySource?: boolean },
 ) {
     const stored = parseStoredJson(record.samplingResults);
     const storedWaves = parseStoredWaves(record.wavesData);
@@ -112,10 +126,14 @@ async function resolveExperimentSamplingAndPopulation(
     const taskInfo = await findStudentTaskSamplingInfo(taskId, classId);
     const needsPopulation = inspection.needsPopulation || storedWaves.length > 0;
     if (!needsPopulation) {
+        if (options?.verifyDictionarySource && isEditableExperiment(record) && taskInfo?.variableDictionary) {
+            const conflict = await getDictionarySourceConflict(taskInfo);
+            if (conflict) return conflict;
+        }
         return { ok: true as const, value: stored, population: [] as Array<Record<string, unknown>>, taskInfo };
     }
 
-    const conflict = await getSubmissionSourceConflict(record, taskInfo?.excelFilePath ?? null);
+    const conflict = await getSubmissionSourceConflict(record, taskInfo?.excelFilePath ?? null, taskInfo);
     if (conflict) return conflict;
     if (!taskInfo?.excelFilePath) {
         if (!inspection.needsPopulation) {
@@ -141,8 +159,9 @@ async function buildExperimentResponse(
     populationSize: number | null,
     taskId: number,
     classId: number,
+    options?: { verifyDictionarySource?: boolean },
 ) {
-    const resolved = await resolveExperimentSamplingAndPopulation(record, taskId, classId);
+    const resolved = await resolveExperimentSamplingAndPopulation(record, taskId, classId, options);
     if (!resolved.ok) return resolved;
     const { taskInfo, population } = resolved;
     const storedWaves = parseStoredWaves(record.wavesData);
@@ -227,6 +246,9 @@ async function persistWaveSamplingMethodResult(
     attempt?: SamplingAttemptWrite,
     options?: { requireMatchingGeneration?: boolean },
 ) {
+    if (!isEditableExperiment(record) || (record.currentStage !== 2 && record.currentStage !== 4)) {
+        return null;
+    }
     return db.transaction(async (tx) => {
         const [locked] = await tx
             .select()
@@ -235,6 +257,8 @@ async function persistWaveSamplingMethodResult(
             .for("update");
         if (
             !locked
+            || !isEditableExperiment(locked)
+            || (locked.currentStage !== 2 && locked.currentStage !== 4)
             || locked.version !== record.version
             || locked.status !== record.status
             || locked.currentStage !== record.currentStage
@@ -407,7 +431,7 @@ const experimentRoutes: RouteDefinition = {
         record ??= await getOrCreateStudentExperiment(auth.student.id, taskId);
         if (!record) return error("任务不存在", "NOT_FOUND", 404);
         const populationSize = await findStudentTaskPopulationSize(taskId, auth.student.classId);
-        const response = await buildExperimentResponse(record, populationSize, taskId, auth.student.classId);
+        const response = await buildExperimentResponse(record, populationSize, taskId, auth.student.classId, { verifyDictionarySource: true });
         if (!response.ok) return error(response.message, response.code, response.code === "SOURCE_CONFLICT" ? 409 : 500);
         return json(response.value);
     },
@@ -434,6 +458,16 @@ const stageCompleteRoutes: RouteDefinition = {
         if (openError) return error(openError.message, openError.code, openError.status);
         const deadlinePassed = hasTaskDeadlinePassed(schedule?.deadline);
         if (deadlinePassed) return error("任务已截止，无法完成阶段", "TASK_DEADLINE");
+
+        if (!isEditableExperiment(record)) {
+            return error("实验已提交或批改，不能继续修改", "EXPERIMENT_LOCKED", 409);
+        }
+        if (record.currentStage !== stage) {
+            return error("请按顺序完成当前阶段", "INVALID_STAGE_ORDER", 409);
+        }
+        if (stage > 1 && !completedAtForStage(record, stage - 1)) {
+            return error("请先完成上一阶段", "INVALID_STAGE_ORDER", 409);
+        }
 
         const populationSize = await findStudentTaskPopulationSize(taskId, auth.student.classId);
         const stageTaskInfo = await findStudentTaskSamplingInfo(taskId, auth.student.classId);
@@ -515,6 +549,9 @@ const stageCompleteRoutes: RouteDefinition = {
                     || (await readVariableSource(stageTaskInfo.excelFilePath, stageTaskInfo.fieldMapping)).source !== stageTaskInfo.variableDictionary.source) {
                     return error("变量字典来源已变化，请重新确认", "SOURCE_CONFLICT", 409);
                 }
+            } else if (stageTaskInfo?.variableDictionary) {
+                const sourceConflict = await getDictionarySourceConflict(stageTaskInfo);
+                if (sourceConflict) return error(sourceConflict.message, sourceConflict.code, 409);
             }
             if (stage === 5) {
                 await loadAnalysisReferences(completionRecord, stageTaskInfo?.variableDictionary ?? null, references);
@@ -558,7 +595,7 @@ const stageCompleteRoutes: RouteDefinition = {
         });
         if (!updated) return error("实验记录已发生变化，请刷新后重试", "VERSION_CONFLICT", 409);
         const response = await buildExperimentResponse(updated, populationSize, taskId, auth.student.classId);
-        if (!response.ok) return error(response.message, response.code, 500);
+        if (!response.ok) return error(response.message, response.code, response.code === "SOURCE_CONFLICT" ? 409 : 500);
         return json(response.value);
     },
 };
@@ -601,7 +638,7 @@ const stageReopenRoutes: RouteDefinition = {
         });
         if (!updated) return error("实验记录已发生变化，请刷新后重试", "VERSION_CONFLICT", 409);
         const response = await buildExperimentResponse(updated, populationSize, taskId, auth.student.classId);
-        if (!response.ok) return error(response.message, response.code, 500);
+        if (!response.ok) return error(response.message, response.code, response.code === "SOURCE_CONFLICT" ? 409 : 500);
         return json(response.value);
     },
 };
@@ -708,7 +745,7 @@ const wavePlanRoutes: RouteDefinition = {
         });
         if (!updated) return error("实验记录已发生变化，请刷新后重试", "VERSION_CONFLICT", 409);
         const response = await buildExperimentResponse(updated, populationSize, taskId, auth.student.classId);
-        if (!response.ok) return error(response.message, response.code, 500);
+        if (!response.ok) return error(response.message, response.code, response.code === "SOURCE_CONFLICT" ? 409 : 500);
         return json(response.value);
     },
 };
@@ -787,7 +824,7 @@ const waveQuestionnaireRoutes: RouteDefinition = {
         });
         if (!updated) return error("实验记录已发生变化，请刷新后重试", "VERSION_CONFLICT", 409);
         const response = await buildExperimentResponse(updated, populationSize, taskId, auth.student.classId);
-        if (!response.ok) return error(response.message, response.code, 500);
+        if (!response.ok) return error(response.message, response.code, response.code === "SOURCE_CONFLICT" ? 409 : 500);
         return json(response.value);
     },
 };
@@ -816,6 +853,8 @@ const fieldworkDispatchRoutes: RouteDefinition = {
         if (parsedSeed.errorMessage) return error(parsedSeed.errorMessage, "VALIDATION_ERROR", 400);
 
         const taskInfo = await findStudentTaskSamplingInfo(taskId, auth.student.classId);
+        const sourceConflict = await getDictionarySourceConflict(taskInfo);
+        if (sourceConflict) return error(sourceConflict.message, sourceConflict.code, 409);
         if (!taskInfo?.excelFilePath) return error("未找到总体的Excel数据文件", "NO_DATA_FILE");
         const population = await readPopulationData(taskInfo.excelFilePath, taskInfo.fieldMapping);
         if (!population.length) return error("总体数据为空或读取失败", "READ_FAILED", 500);
@@ -904,7 +943,7 @@ const fieldworkDispatchRoutes: RouteDefinition = {
         });
         if (!updated) return error("实验记录已发生变化，请刷新后重试", "VERSION_CONFLICT", 409);
         const response = await buildExperimentResponse(updated, populationSize, taskId, auth.student.classId);
-        if (!response.ok) return error(response.message, response.code, 500);
+        if (!response.ok) return error(response.message, response.code, response.code === "SOURCE_CONFLICT" ? 409 : 500);
         return json(response.value);
     },
 };
@@ -981,7 +1020,7 @@ const fieldworkCleaningRoutes: RouteDefinition = {
         });
         if (!updated) return error("实验记录已发生变化，请刷新后重试", "VERSION_CONFLICT", 409);
         const response = await buildExperimentResponse(updated, populationSize, taskId, auth.student.classId);
-        if (!response.ok) return error(response.message, response.code, 500);
+        if (!response.ok) return error(response.message, response.code, response.code === "SOURCE_CONFLICT" ? 409 : 500);
         return json(response.value);
     },
 };
@@ -1081,7 +1120,7 @@ const newWaveRoutes: RouteDefinition = {
         });
         if (!updated) return error("实验记录已发生变化，请刷新后重试", "VERSION_CONFLICT", 409);
         const response = await buildExperimentResponse(updated, populationSize, taskId, auth.student.classId);
-        if (!response.ok) return error(response.message, response.code, 500);
+        if (!response.ok) return error(response.message, response.code, response.code === "SOURCE_CONFLICT" ? 409 : 500);
         return json(response.value);
     },
 };
@@ -1095,6 +1134,11 @@ const statsRoutes: RouteDefinition = {
         const accessError = await getStudentTaskAccessError(taskId, auth.student.classId);
         if (accessError) return accessError;
         const taskInfo = await findStudentTaskSamplingInfo(taskId, auth.student.classId);
+        const record = await loadOwnedExperiment(auth.student.id, taskId);
+        const conflict = record
+            ? await getSubmissionSourceConflict(record, taskInfo?.excelFilePath ?? null, taskInfo)
+            : await getDictionarySourceConflict(taskInfo);
+        if (conflict) return error(conflict.message, conflict.code, 409);
         if (!taskInfo?.excelFilePath) return error("未找到总体的Excel数据文件", "NO_DATA_FILE");
         try {
             return json(await populationStatsService.run({
@@ -1129,16 +1173,16 @@ const samplingActionRoutes: RouteDefinition = {
         ) {
             return error("当前阶段不能执行抽样", "INVALID_STAGE_ORDER", 409);
         }
-        if (body.observedVersion !== undefined) {
-            const versionCheck = validateObservedVersion(body.observedVersion, record.version);
-            if (!versionCheck.ok) return error(versionCheck.message, versionCheck.code, versionCheck.status);
-        }
+        const versionCheck = validateObservedVersion(body.observedVersion, record.version);
+        if (!versionCheck.ok) return error(versionCheck.message, versionCheck.code, versionCheck.status);
         const schedule = await findStudentTaskSchedule(taskId, auth.student.classId);
         if (!schedule) return error("任务不存在", "NOT_FOUND", 404);
         const openError = ensureTaskIsOpen(schedule.openTime);
         if (openError) return error(openError.message, openError.code, openError.status);
         if (hasTaskDeadlinePassed(schedule.deadline)) return error("任务已截止，无法执行抽样", "TASK_DEADLINE");
         const taskInfo = await findStudentTaskSamplingInfo(taskId, auth.student.classId);
+        const sourceConflict = await getDictionarySourceConflict(taskInfo);
+        if (sourceConflict) return error(sourceConflict.message, sourceConflict.code, 409);
         if (!taskInfo?.excelFilePath) return error("未找到总体的Excel数据文件", "NO_DATA_FILE");
         const samplingPolicy = resolveSamplingPolicy(taskInfo.samplingPolicy);
         if (samplingPolicy.methods[body.method] === "disabled") {
@@ -1163,6 +1207,18 @@ const samplingActionRoutes: RouteDefinition = {
         const targetSampleSize = getTargetSampleSizeFromSamplePlan(effectivePlan);
         if (targetSampleSize === null) {
             return error("请先保存当前波次的样本量规划后再执行抽样", "VALIDATION_ERROR", 400);
+        }
+        if (
+            record.currentStage === 4
+            && effectivePlan
+            && typeof effectivePlan === "object"
+            && (effectivePlan as Record<string, unknown>).varianceSource === "prior_estimate"
+        ) {
+            return error(
+                "正式投放阶段不能沿用经验先验方差，请改用首轮实测样本方差或当前总体方差重新计算样本量",
+                "VALIDATION_ERROR",
+                400,
+            );
         }
 
         const result = await executeSamplingAction({
@@ -1201,7 +1257,7 @@ const analysisMetricsRoutes: RouteDefinition = {
         const record = await loadOwnedExperiment(auth.student.id, taskId);
         const taskInfo = await findStudentTaskSamplingInfo(taskId, auth.student.classId);
         if (!record) return error("实验或总体数据不存在", "NOT_FOUND", 404);
-        const conflict = await getSubmissionSourceConflict(record, taskInfo?.excelFilePath ?? null);
+        const conflict = await getSubmissionSourceConflict(record, taskInfo?.excelFilePath ?? null, taskInfo);
         if (conflict) return error(conflict.message, conflict.code, 409);
         if (!taskInfo?.excelFilePath) return error("实验或总体数据不存在", "NOT_FOUND", 404);
         try {
