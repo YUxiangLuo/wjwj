@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { installDomGlobals } from "@/test-utils/dom";
 import { buildDefaultSamplingPolicy } from "@/lib/sampling-policy";
+import { parseRecommendQuestionsPayload } from "@/lib/validate-question";
+import type { VariableDictionary } from "@/domain/variables/types";
 import type { FieldMappingState } from "./StudyContractEditor";
 
 const bootstrapDom = installDomGlobals();
@@ -785,4 +787,126 @@ test("TopicWizardDialog maintains at most one primary Filled CTA across steps an
     for (const btn of dialog.querySelectorAll('[data-slot="button"]')) {
         expect(btn.className).not.toContain("w-full");
     }
+});
+
+test("step 6 generator respects confirmed variableDictionary: excludes missing codes, preserves units, handles negative numerics and >10 categories without silent truncation", () => {
+    let questions: Props["recommendQuestions"] = [];
+    const cats22 = Array.from({ length: 22 }, (_, i) => `C${String(i + 1).padStart(2, "0")}`);
+    const cats14 = Array.from({ length: 14 }, (_, i) => `S${String(i + 1).padStart(2, "0")}`);
+    const confirmedDictionary: VariableDictionary = {
+        source: "confirmed-v13",
+        revision: 3,
+        variables: [
+            { field: "id", label: "编号", unit: "", kind: "identifier", categories: [], missing: [] },
+            {
+                field: "cat22",
+                label: "核心22类目",
+                unit: "",
+                kind: "nominal",
+                categories: cats22.map((c) => ({ value: c, label: c })),
+                missing: [null, "NA"],
+            },
+            {
+                field: "net_delta",
+                label: "净变化额",
+                unit: "万元",
+                kind: "continuous",
+                categories: [],
+                missing: [null, -999],
+            },
+            {
+                field: "spend",
+                label: "消费支出",
+                unit: "元",
+                kind: "continuous",
+                categories: [],
+                missing: [null, -1],
+            },
+            {
+                field: "channel",
+                label: "触达渠道",
+                unit: "",
+                kind: "nominal",
+                categories: [
+                    { value: "ONLINE", label: "线上官方" },
+                    { value: "STORE", label: "线下门店" },
+                ],
+                missing: [null, "NA"],
+            },
+            {
+                field: "sub_region",
+                label: "十四区县",
+                unit: "",
+                kind: "nominal",
+                categories: cats14.map((c) => ({ value: c, label: c })),
+                missing: [null],
+            },
+        ],
+    };
+
+    const mapping: FieldMappingState = {
+        identifier: "id",
+        numeric: ["net_delta", "spend"],
+        stratified: ["channel"],
+        others: ["cat22", "sub_region"],
+        analysisTarget: { kind: "proportion", field: "cat22", value: "C01" },
+    };
+    const excelInfo = {
+        rowCount: 100,
+        colCount: 6,
+        columns: ["id", "cat22", "net_delta", "spend", "channel", "sub_region"],
+        preview: [],
+        columnValues: {
+            cat22: [...cats22, "NA"],
+            net_delta: ["-15.5", "0", "32.25", "-999"],
+            spend: ["-1", "10", "25.5"],
+            channel: ["ONLINE", "STORE", "NA"],
+            sub_region: cats14,
+        },
+    };
+
+    const props = makeProps({
+        currentStep: 6,
+        fieldMapping: mapping,
+        excelInfo,
+        variableDictionary: confirmedDictionary,
+        recommendQuestions: questions,
+        setRecommendQuestions: (updater) => { questions = typeof updater === "function" ? updater(questions) : updater; },
+    });
+
+    const view = render(<TopicWizardDialog {...props} />);
+    fireEvent.click(view.getByTestId("teacher-topic-question-generate"));
+
+    // Primary target cat22 gets full 22 canonical options (excluding "NA", never truncated to 10)
+    const qCat22 = questions.find((q) => q.content.includes("核心22类目"));
+    expect(qCat22?.type).toBe("single");
+    expect(qCat22?.options).toEqual(cats22);
+    expect(qCat22?.options).not.toContain("NA");
+
+    // Negative continuous variable preserves confirmed unit and omits numericMin: 0
+    const qDelta = questions.find((q) => q.content.includes("净变化额"));
+    expect(qDelta?.type).toBe("numeric");
+    expect(qDelta?.unit).toBe("万元");
+    expect(qDelta?.numericMin).toBeUndefined();
+    expect(qDelta?.decimalPlaces).toBe(2);
+
+    // Non-negative continuous variable (where only declared missing code -1 is negative) preserves unit and keeps numericMin: 0
+    const qSpend = questions.find((q) => q.content.includes("消费支出"));
+    expect(qSpend?.type).toBe("numeric");
+    expect(qSpend?.unit).toBe("元");
+    expect(qSpend?.numericMin).toBe(0);
+
+    // Categorical variable uses confirmed canonical labels and excludes declared missing "NA"
+    const qChannel = questions.find((q) => q.content.includes("触达渠道"));
+    expect(qChannel?.type).toBe("single");
+    expect(qChannel?.options).toEqual(["线上官方", "线下门店"]);
+
+    // Non-target >10-category field is skipped with an explicit notice instead of silently truncating to 10
+    expect(questions.some((q) => q.content.includes("十四区县") || q.content.includes("sub_region"))).toBe(false);
+    const notice = view.getByTestId("teacher-topic-question-generate-notice");
+    expect(notice.textContent).toContain("十四区县");
+    expect(notice.textContent).toContain("跳过");
+
+    // Generated recommended questions (including 22-option primary target) pass server payload validation
+    expect(parseRecommendQuestionsPayload(questions).ok).toBe(true);
 });

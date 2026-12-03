@@ -18,6 +18,11 @@ import { QuestionEditor } from "@/components/questionnaire/QuestionEditor";
 import { questionTypeLabels } from "@/lib/questionnaire-labels";
 import { QUESTION_SECTION_LABELS } from "@/lib/questionnaire-templates";
 import type { QuestionType } from "@/lib/questionnaire-types";
+import { getDuplicateOptionIndexes } from "@/lib/questionnaire-options";
+import { STANDARD_MAX_CHOICE_OPTIONS } from "@/lib/validate-question";
+import type { RawValue, VariableDefinition, VariableDictionary } from "@/domain/variables/types";
+import { MAX_CATEGORIES_PER_VARIABLE } from "@/domain/variables/dictionary";
+import { bindingCategories } from "@/domain/variables/question-binding";
 
 import { categoricalFieldsFromMapping, parseStudyContract } from "@/lib/analysis-target";
 import { getStudyContractMissingItems, isStudyContractComplete, StudyContractEditor, type FieldMappingState } from "./StudyContractEditor";
@@ -79,6 +84,8 @@ interface TopicWizardDialogProps {
     setSamplingPolicy: (value: SamplingPolicyV1 | ((prev: SamplingPolicyV1) => SamplingPolicyV1)) => void;
     fieldworkConfig?: FieldworkSimulationConfig;
     setFieldworkConfig?: (value: FieldworkSimulationConfig | ((prev: FieldworkSimulationConfig) => FieldworkSimulationConfig)) => void;
+    variableDictionary?: VariableDictionary | null;
+    populationVersion?: number;
     onSubmitTopic: () => void;
     onSaveFieldMapping: (advance?: boolean) => Promise<boolean>;
     onSaveSamplingPolicy: () => void;
@@ -180,6 +187,243 @@ function buildDefaultStratumRates(categories: readonly string[]): Record<string,
     }));
 }
 
+function formatOptionPrefix(index: number): string {
+    return index < 26 ? `${String.fromCharCode(65 + index)}.` : `${index + 1}.`;
+}
+
+function isDeclaredMissingRaw(raw: unknown, missingValues: readonly RawValue[]): boolean {
+    if (missingValues.length === 0) return false;
+    if (raw === undefined || raw === null) {
+        return missingValues.some((m) => m === null);
+    }
+    const rawStr = typeof raw === "string" ? raw : String(raw);
+    const trimmedStr = rawStr.trim();
+    const rawNum = parseNumericText(raw);
+    for (const m of missingValues) {
+        if (m === null) {
+            if (trimmedStr === "") return true;
+            continue;
+        }
+        if (typeof m === "string") {
+            if (rawStr === m || trimmedStr === m.trim()) return true;
+            const missingNum = parseNumericText(m);
+            if (rawNum !== null && missingNum !== null && rawNum === missingNum) return true;
+        } else if (typeof m === "number") {
+            if (rawNum !== null && rawNum === m) return true;
+        } else if (typeof m === "boolean") {
+            if (raw === m || trimmedStr.toLowerCase() === String(m)) return true;
+        }
+    }
+    return false;
+}
+
+function inspectObservedNumericField(
+    field: string,
+    excelInfo: TopicWizardDialogProps["excelInfo"],
+    dictVar?: VariableDefinition,
+): { hasObserved: boolean; hasNegative: boolean; maxDecimals: number } {
+    const missing = dictVar?.missing ?? [];
+    const rawSamples: unknown[] = [
+        ...(excelInfo?.columnValues?.[field] ?? []),
+        ...(excelInfo?.preview ?? []).map((row) => row?.[field]),
+    ];
+    let hasObserved = false;
+    let hasNegative = false;
+    let maxDecimals = 0;
+    for (const sample of rawSamples) {
+        if (sample === undefined || sample === null) continue;
+        if (typeof sample === "string" && sample.trim() === "") continue;
+        if (isDeclaredMissingRaw(sample, missing)) continue;
+        const num = parseNumericText(sample);
+        if (num === null) continue;
+        hasObserved = true;
+        if (num < 0) hasNegative = true;
+        const normalized = String(num);
+        const dotIndex = normalized.indexOf(".");
+        if (dotIndex >= 0 && !normalized.includes("e") && !normalized.includes("E")) {
+            maxDecimals = Math.max(maxDecimals, normalized.length - dotIndex - 1);
+        }
+    }
+    return { hasObserved, hasNegative, maxDecimals };
+}
+
+function extractRawUniqueCategories(
+    field: string,
+    excelInfo: TopicWizardDialogProps["excelInfo"],
+): string[] {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    const push = (raw: unknown) => {
+        const trimmed = String(raw ?? "").trim();
+        if (trimmed && !seen.has(trimmed)) {
+            seen.add(trimmed);
+            list.push(trimmed);
+        }
+    };
+    for (const val of excelInfo?.columnValues?.[field] ?? []) push(val);
+    if (list.length === 0) {
+        for (const row of excelInfo?.preview ?? []) push(row?.[field]);
+    }
+    return list;
+}
+
+export interface GenerateRecommendQuestionsResult {
+    generated: Question[];
+    notices: string[];
+}
+
+export function buildRecommendedQuestionsFromMapping(params: {
+    fieldMapping: FieldMappingState;
+    excelInfo: TopicWizardDialogProps["excelInfo"];
+    variableDictionary?: VariableDictionary | null;
+    existingQuestions: Question[];
+    idPrefix?: string;
+}): GenerateRecommendQuestionsResult {
+    const { fieldMapping, excelInfo, variableDictionary, existingQuestions } = params;
+    const idPrefix = params.idPrefix ?? `q_tpl_${Date.now()}`;
+    const target = fieldMapping.studyContract?.target ?? fieldMapping.analysisTarget;
+    const generated: Question[] = [];
+    const notices: string[] = [];
+    const usedFields = new Set<string>();
+    const dictByField = new Map((variableDictionary?.variables ?? []).map((v) => [v.field, v]));
+
+    const pushQuestionForField = (field: string, role: "target" | "numeric" | "stratified" | "others") => {
+        if (!field || usedFields.has(field)) return;
+        const dictVar = dictByField.get(field);
+        const displayLabel = dictVar?.label?.trim() || field;
+        if (existingQuestions.some((q) => q.content.includes(field) || (displayLabel !== field && q.content.includes(displayLabel)))) {
+            return;
+        }
+        usedFields.add(field);
+
+        if (dictVar?.kind === "identifier") {
+            notices.push(`字段「${displayLabel}」在变量字典中标记为标识符，已跳过自动生成。`);
+            return;
+        }
+
+        const id = `${idPrefix}_${generated.length}`;
+        const isContinuous = dictVar
+            ? dictVar.kind === "continuous"
+            : role === "numeric" || (role === "target" && target?.kind === "mean");
+
+        if (isContinuous) {
+            const observed = inspectObservedNumericField(field, excelInfo, dictVar);
+            const isTruncated = Boolean(excelInfo?.columnValuesTruncated?.includes(field));
+            const knownAllPositive = Boolean(excelInfo?.ppsEligibleFields?.includes(field));
+            const safeNonNegative = !observed.hasNegative
+                && (knownAllPositive || (observed.hasObserved && !isTruncated));
+            const decimalPlaces = Math.min(10, Math.max(1, observed.maxDecimals));
+            const unit = dictVar?.kind === "continuous" ? dictVar.unit.trim() : "";
+            generated.push({
+                id,
+                type: "numeric",
+                section: "main",
+                content: `请如实填写您的「${displayLabel}」数值：`,
+                decimalPlaces,
+                ...(unit ? { unit } : {}),
+                ...(safeNonNegative ? { numericMin: 0 } : {}),
+            });
+            return;
+        }
+
+        if (dictVar && (dictVar.kind === "nominal" || dictVar.kind === "ordinal")) {
+            const validCats = bindingCategories(dictVar);
+            const labels = validCats.map((cat) => cat.label.trim()).filter(Boolean);
+            if (labels.length < 2) {
+                notices.push(`字段「${displayLabel}」的有效类别少于 2 个，已跳过自动生成。`);
+                return;
+            }
+            if (getDuplicateOptionIndexes(labels).length > 0) {
+                notices.push(`字段「${displayLabel}」存在重复的类别标签，已跳过自动生成，请先在变量字典中调整类别标签。`);
+                return;
+            }
+            if (labels.length > STANDARD_MAX_CHOICE_OPTIONS) {
+                if (role === "target" && labels.length <= MAX_CATEGORIES_PER_VARIABLE) {
+                    generated.push({
+                        id,
+                        type: "single",
+                        section: "main",
+                        content: `请问您的「${displayLabel}」属于以下哪一类别？`,
+                        options: labels,
+                    });
+                    notices.push(`主指标「${displayLabel}」含 ${labels.length} 个有效类别，已完整生成全部选项（学生端需保持变量绑定后提交）。`);
+                } else {
+                    notices.push(`非主指标字段「${displayLabel}」含 ${labels.length} 个有效类别（超过 10 项），已跳过自动生成（未截断）；如需测量请手动添加并关联变量。`);
+                }
+                return;
+            }
+            const normalizedPair = dictVar.kind === "nominal"
+                && labels.length === 2
+                && labels.includes("是")
+                && labels.includes("否");
+            if (normalizedPair) {
+                generated.push({
+                    id,
+                    type: "boolean",
+                    section: role === "stratified" ? "background" : "main",
+                    content: `请问您的「${displayLabel}」情况是否为“是”？`,
+                });
+            } else {
+                generated.push({
+                    id,
+                    type: "single",
+                    section: role === "stratified" ? "background" : "main",
+                    content: `请问您的「${displayLabel}」属于以下哪一类别？`,
+                    options: labels,
+                });
+            }
+            return;
+        }
+
+        const rawCats = extractRawUniqueCategories(field, excelInfo);
+        if (excelInfo?.columnValuesTruncated?.includes(field) || rawCats.length > STANDARD_MAX_CHOICE_OPTIONS) {
+            notices.push(`字段「${field}」类别超过 10 个且尚未确认变量字典，已跳过自动生成（未截断）；请先在第 3 步确认变量字典或手动配置题目。`);
+            return;
+        }
+        const normalizedPair = rawCats.length === 2 && rawCats.includes("是") && rawCats.includes("否");
+        if (normalizedPair) {
+            generated.push({
+                id,
+                type: "boolean",
+                section: role === "stratified" ? "background" : "main",
+                content: `请问您的「${field}」情况是否为“是”？`,
+            });
+        } else if (rawCats.length >= 2) {
+            generated.push({
+                id,
+                type: "single",
+                section: role === "stratified" ? "background" : "main",
+                content: `请问您的「${field}」属于以下哪一类别？`,
+                options: rawCats,
+            });
+        } else if (rawCats.length === 1) {
+            notices.push(`字段「${field}」仅检测到 1 个有效类别，已跳过自动生成。`);
+        } else {
+            generated.push({
+                id,
+                type: "scale",
+                section: "main",
+                content: `请对「${field}」进行综合评分（1—5 分）：`,
+                scaleMin: 1,
+                scaleMax: 5,
+                scaleMinLabel: "非常低",
+                scaleMaxLabel: "非常高",
+            });
+        }
+    };
+
+    if (target?.field) pushQuestionForField(target.field, "target");
+    for (const f of fieldMapping.numeric) pushQuestionForField(f, "numeric");
+    for (const f of fieldMapping.stratified) pushQuestionForField(f, "stratified");
+    for (const f of fieldMapping.others) pushQuestionForField(f, "others");
+
+    const remainingSlots = Math.max(0, 30 - existingQuestions.length);
+    return {
+        generated: generated.slice(0, remainingSlots),
+        notices,
+    };
+}
+
 function sanitizeFieldworkStrata(
     config: FieldworkSimulationConfig,
     allowedStrata: readonly string[],
@@ -234,6 +478,8 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
         setSamplingPolicy,
         fieldworkConfig = DEFAULT_FIELDWORK_CONFIG,
         setFieldworkConfig,
+        variableDictionary: propVariableDictionary,
+        populationVersion = 0,
         onSubmitTopic,
         onSaveFieldMapping,
         onSaveSamplingPolicy,
@@ -252,6 +498,10 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
     const dictionaryDetailsRef = useRef<HTMLDetailsElement>(null);
     const [dictionaryState, setDictionaryState] = useState({ dirty: false, busy: false });
     const [dictionaryLoadVersion, setDictionaryLoadVersion] = useState(0);
+    const [step6FetchedDictionary, setStep6FetchedDictionary] = useState<VariableDictionary | null | undefined>(undefined);
+    const [generateNotice, setGenerateNotice] = useState<string | null>(null);
+    const prevDictionaryBusyRef = useRef(false);
+    const dictionaryNeedsRefreshRef = useRef(false);
     const [mappingSavedNotice, setMappingSavedNotice] = useState(false);
     const mappingNeedsSave = !isPublishedTopic && fieldMappingNeedsSave;
     const [fieldSearch, setFieldSearch] = useState("");
@@ -302,6 +552,42 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
     }, [mappingSavedNotice, loadingDetail]);
     useEffect(() => { setMappingSavedNotice(false); }, [open, editingTopicId, currentStep]);
     useEffect(() => { if (mappingNeedsSave) setMappingSavedNotice(false); }, [mappingNeedsSave]);
+    useEffect(() => {
+        if (currentStep === 3 && prevDictionaryBusyRef.current && !dictionaryState.busy && !dictionaryState.dirty) {
+            dictionaryNeedsRefreshRef.current = true;
+        }
+        prevDictionaryBusyRef.current = dictionaryState.busy;
+    }, [currentStep, dictionaryState.busy, dictionaryState.dirty]);
+    useEffect(() => {
+        setStep6FetchedDictionary(undefined);
+        setGenerateNotice(null);
+        dictionaryNeedsRefreshRef.current = false;
+        if (populationVersion > 0) {
+            setDictionaryLoadVersion((version) => version + 1);
+        }
+    }, [open, editingTopicId, populationVersion]);
+    useEffect(() => {
+        setGenerateNotice(null);
+    }, [currentStep]);
+    useEffect(() => {
+        if (!open || currentStep !== 6 || !editingTopicId) return;
+        const shouldFetch = propVariableDictionary === undefined || dictionaryNeedsRefreshRef.current;
+        if (!shouldFetch) return;
+        let cancelled = false;
+        teacherApi.getVariableDictionary(editingTopicId)
+            .then((res) => {
+                if (cancelled) return;
+                dictionaryNeedsRefreshRef.current = false;
+                if (res.success && res.data) {
+                    setStep6FetchedDictionary(res.data.dictionary ?? null);
+                }
+            })
+            .catch(() => undefined);
+        return () => { cancelled = true; };
+    }, [open, currentStep, editingTopicId, propVariableDictionary, populationVersion]);
+    const confirmedDictionary = step6FetchedDictionary !== undefined
+        ? step6FetchedDictionary
+        : (propVariableDictionary ?? null);
     function goToStep(step: number) {
         if (busy || pendingRef.current || loadingDetail || detailError || step === currentStep) return;
         if ((formDirty || dictionaryState.dirty) && !window.confirm("切换步骤会丢弃本步未保存的修改。继续吗？")) return;
@@ -421,64 +707,22 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
     }
 
     function handleGenerateRecommendQuestions() {
-        const target = fieldMapping.studyContract?.target ?? fieldMapping.analysisTarget;
-        const generated: Question[] = [];
-        const usedFields = new Set<string>();
-        const pushQuestionForField = (field: string, role: "target" | "numeric" | "stratified" | "others") => {
-            if (!field || usedFields.has(field)) return;
-            if (recommendQuestions.some((q) => q.content.includes(field))) return;
-            usedFields.add(field);
-            const id = `q_tpl_${Date.now()}_${generated.length}`;
-            if (role === "numeric" || (role === "target" && target?.kind === "mean")) {
-                generated.push({
-                    id,
-                    type: "numeric",
-                    section: role === "target" ? "main" : "main",
-                    content: `请如实填写您的「${field}」数值：`,
-                    decimalPlaces: 1,
-                    numericMin: 0,
-                });
-                return;
-            }
-            const cats = resolveStratumCategories(field, excelInfo).slice(0, 10);
-            const normalizedPair = cats.length === 2 && cats.includes("是") && cats.includes("否");
-            if (normalizedPair) {
-                generated.push({
-                    id,
-                    type: "boolean",
-                    section: role === "stratified" ? "background" : "main",
-                    content: `请问您的「${field}」情况是否为“是”？`,
-                });
-            } else if (cats.length >= 2) {
-                generated.push({
-                    id,
-                    type: "single",
-                    section: role === "stratified" ? "background" : "main",
-                    content: `请问您的「${field}」属于以下哪一类别？`,
-                    options: cats,
-                });
-            } else {
-                generated.push({
-                    id,
-                    type: "scale",
-                    section: "main",
-                    content: `请对「${field}」进行综合评分（1—5 分）：`,
-                    scaleMin: 1,
-                    scaleMax: 5,
-                    scaleMinLabel: "非常低",
-                    scaleMaxLabel: "非常高",
-                });
-            }
-        };
-        if (target?.field) pushQuestionForField(target.field, "target");
-        for (const f of fieldMapping.numeric) pushQuestionForField(f, "numeric");
-        for (const f of fieldMapping.stratified) pushQuestionForField(f, "stratified");
-        for (const f of fieldMapping.others) pushQuestionForField(f, "others");
-
-        const remainingSlots = Math.max(0, 30 - recommendQuestions.length);
-        const toAppend = generated.slice(0, remainingSlots);
-        if (toAppend.length === 0) return;
-        setRecommendQuestions((prev) => [...prev, ...toAppend]);
+        const result = buildRecommendedQuestionsFromMapping({
+            fieldMapping,
+            excelInfo,
+            variableDictionary: confirmedDictionary,
+            existingQuestions: recommendQuestions,
+        });
+        if (result.generated.length > 0) {
+            setRecommendQuestions((prev) => [...prev, ...result.generated]);
+        }
+        if (result.notices.length > 0) {
+            setGenerateNotice(result.notices.join(" "));
+        } else if (result.generated.length === 0) {
+            setGenerateNotice("所有已映射字段均已有对应推荐题，无需重复生成。");
+        } else {
+            setGenerateNotice(null);
+        }
     }
 
     const analysisTarget = fieldMapping.analysisTarget;
@@ -663,6 +907,15 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                         </a>
                                     </div>
                                 </div>
+                                {generateNotice && (
+                                    <p
+                                        role="status"
+                                        data-testid="teacher-topic-question-generate-notice"
+                                        className="rounded-surface border border-warning-border bg-warning-muted px-3.5 py-2.5 text-meta text-warning"
+                                    >
+                                        {generateNotice}
+                                    </p>
+                                )}
                                 <div
                                     className={`rounded-surface border border-dashed border-input bg-muted p-8 text-center transition-none ${isPublishedTopic ? "pointer-events-none opacity-80" : "hover:border-primary-border"}`}
                                 >
@@ -1380,6 +1633,15 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                         </Button>
                                     </div>
                                 </div>
+                                {generateNotice && (
+                                    <p
+                                        role="status"
+                                        data-testid="teacher-topic-question-generate-notice"
+                                        className="rounded-surface border border-warning-border bg-warning-muted px-3.5 py-2.5 text-meta text-warning"
+                                    >
+                                        {generateNotice}
+                                    </p>
+                                )}
                                 <div
                                     role="region"
                                     tabIndex={0}
@@ -1431,10 +1693,10 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                                             {q.content || <span className="italic text-muted-foreground">未填写题目内容</span>}
                                                         </p>
                                                         {(q.type === "single" || q.type === "multiple") && optionsArr.length > 0 && (
-                                                            <div className="mt-2 flex flex-wrap gap-1.5">
+                                                            <div className={optionsArr.length > 12 ? "mt-2 flex max-h-28 flex-wrap gap-1.5 overflow-y-auto pr-1" : "mt-2 flex flex-wrap gap-1.5"}>
                                                                 {optionsArr.map((opt, i) => (
                                                                     <span key={i} className="rounded-control bg-muted px-2 py-0.5 text-meta text-muted-foreground">
-                                                                        {String.fromCharCode(65 + i)}. {opt}
+                                                                        {formatOptionPrefix(i)} {opt}
                                                                     </span>
                                                                 ))}
                                                             </div>
@@ -1493,6 +1755,8 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                     open={questionEditorOpen}
                                     onOpenChange={setQuestionEditorOpen}
                                     question={editingQuestion}
+                                    dictionary={confirmedDictionary}
+                                    allowExtendedSingleOptions={Boolean(confirmedDictionary)}
                                     onSave={handleSaveQuestion}
                                 />
                             </div>

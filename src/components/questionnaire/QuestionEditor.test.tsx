@@ -1,10 +1,11 @@
 import { beforeEach, afterEach, expect, mock, test } from "bun:test";
 import { installDomGlobals } from "@/test-utils/dom";
 import type { Question } from "@/lib/questionnaire-types";
+import type { VariableDictionary } from "@/domain/variables/types";
 import { questionSignature } from "@/domain/variables/question-binding";
 import { happinessQuestionnaire } from "@/db/seeds/happiness-topic";
 const bootstrap = installDomGlobals();
-const { cleanup, render, fireEvent } = await import("@testing-library/react");
+const { cleanup, render, fireEvent, waitFor } = await import("@testing-library/react");
 const { QuestionEditor } = await import("./QuestionEditor");
 bootstrap.restore();
 let restore: () => void;
@@ -186,4 +187,125 @@ test("invalid numeric range surfaces clear validation hint while keeping save di
     fireEvent.change(view.getByTestId("student-question-numeric-max"), { target: { value: "10" } });
     expect((view.getByTestId("student-question-save") as HTMLButtonElement).disabled).toBe(true);
     expect(view.getByTestId("question-validation-hint").textContent).toContain("最小值不能大于最大值");
+});
+
+test("invalid scale ranges (inverted, equal, out-of-bounds, decimal, empty) disable save with a clear hint", () => {
+    const save = mock((_q: Question) => {});
+    const view = render(<QuestionEditor open onOpenChange={() => {}} onSave={save} />);
+    fireEvent.click(view.getByTestId("student-question-type-scale"));
+    fireEvent.change(view.getByTestId("student-question-content"), { target: { value: "总体满意度" } });
+    const minInput = view.getByTestId("student-question-scale-min") as HTMLInputElement;
+    const maxInput = view.getByTestId("student-question-scale-max") as HTMLInputElement;
+    const saveBtn = view.getByTestId("student-question-save") as HTMLButtonElement;
+
+    // Inverted range: 8 -> 5
+    fireEvent.change(minInput, { target: { value: "8" } });
+    fireEvent.change(maxInput, { target: { value: "5" } });
+    expect(saveBtn.disabled).toBe(true);
+    expect(view.getByTestId("question-validation-hint").textContent).toContain("评分最小值必须小于评分最大值");
+    fireEvent.click(saveBtn);
+    expect(save).not.toHaveBeenCalled();
+
+    // Equal range: 5 -> 5
+    fireEvent.change(minInput, { target: { value: "5" } });
+    expect(saveBtn.disabled).toBe(true);
+    expect(view.getByTestId("question-validation-hint").textContent).toContain("评分最小值必须小于评分最大值");
+
+    // Out-of-bounds: 0 -> 5 and 1 -> 11
+    fireEvent.change(minInput, { target: { value: "0" } });
+    expect(saveBtn.disabled).toBe(true);
+    expect(view.getByTestId("question-validation-hint").textContent).toContain("1–10");
+    fireEvent.change(minInput, { target: { value: "1" } });
+    fireEvent.change(maxInput, { target: { value: "11" } });
+    expect(saveBtn.disabled).toBe(true);
+    expect(view.getByTestId("question-validation-hint").textContent).toContain("1–10");
+
+    // Decimal endpoint: 1.5 -> 5
+    fireEvent.change(minInput, { target: { value: "1.5" } });
+    fireEvent.change(maxInput, { target: { value: "5" } });
+    expect(saveBtn.disabled).toBe(true);
+    expect(view.getByTestId("question-validation-hint").textContent).toContain("整数");
+
+    // Empty endpoint
+    fireEvent.change(minInput, { target: { value: "" } });
+    expect(saveBtn.disabled).toBe(true);
+
+    // Valid integer range restores saving
+    fireEvent.change(minInput, { target: { value: "1" } });
+    fireEvent.change(maxInput, { target: { value: "7" } });
+    expect(saveBtn.disabled).toBe(false);
+    fireEvent.click(saveBtn);
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ type: "scale", scaleMin: 1, scaleMax: 7 }));
+});
+
+test("editing an already-invalid inverted scale question immediately shows the hint and disables save", () => {
+    const view = render(
+        <QuestionEditor
+            open
+            question={{ id: "bad_scale", type: "scale", content: "遗留倒置量表", scaleMin: 8, scaleMax: 5 }}
+            onOpenChange={() => {}}
+            onSave={() => {}}
+        />,
+    );
+    expect((view.getByTestId("student-question-save") as HTMLButtonElement).disabled).toBe(true);
+    expect(view.getByTestId("question-validation-hint").textContent).toContain("评分最小值必须小于评分最大值");
+});
+
+test("dictionary-aware QuestionEditor populates and saves 22-category single question and 10+1 missing options", async () => {
+    const dictionary: VariableDictionary = {
+        source: "cat-dict",
+        revision: 1,
+        variables: [
+            {
+                field: "cat22",
+                label: "22类行业",
+                unit: "",
+                kind: "nominal",
+                categories: Array.from({ length: 22 }, (_, i) => ({ value: `C${String(i + 1).padStart(2, "0")}`, label: `C${String(i + 1).padStart(2, "0")}` })),
+                missing: [null],
+            },
+            {
+                field: "cat10",
+                label: "10类渠道",
+                unit: "",
+                kind: "nominal",
+                categories: Array.from({ length: 10 }, (_, i) => ({ value: `K${i + 1}`, label: `渠道${i + 1}` })),
+                missing: [null],
+            },
+        ],
+    };
+    const save = mock((_q: Question) => {});
+    const view = render(<QuestionEditor open dictionary={dictionary} onOpenChange={() => {}} onSave={save} />);
+    fireEvent.change(view.getByTestId("student-question-content"), { target: { value: "请选择您所在的22类行业" } });
+
+    fireEvent.keyDown(view.getByRole("combobox", { name: "从变量字典填充选项" }), { key: "ArrowDown" });
+    const cat22Option = await waitFor(() => view.getByRole("option", { name: /22类行业（cat22 · 22 类/ }));
+    fireEvent.keyDown(cat22Option, { key: "Enter" });
+    await waitFor(() => expect(view.queryByRole("listbox")).toBeNull());
+
+    expect((view.getByTestId("student-question-option-22") as HTMLInputElement).value).toBe("C22");
+    expect((view.getByTestId("student-question-add-option") as HTMLButtonElement).disabled).toBe(false);
+    expect((view.getByTestId("student-question-save") as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(view.getByTestId("student-question-save"));
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({
+        type: "single",
+        options: Array.from({ length: 22 }, (_, i) => `C${String(i + 1).padStart(2, "0")}`),
+    }));
+    view.unmount();
+
+    // 10 valid categories + 1 missing option (= 11 options)
+    const save11 = mock((_q: Question) => {});
+    const view11 = render(<QuestionEditor open dictionary={dictionary} onOpenChange={() => {}} onSave={save11} />);
+    fireEvent.change(view11.getByTestId("student-question-content"), { target: { value: "请选择常用10类渠道" } });
+    fireEvent.keyDown(view11.getByRole("combobox", { name: "从变量字典填充选项" }), { key: "ArrowDown" });
+    const cat10Option = await waitFor(() => view11.getByRole("option", { name: /10类渠道（cat10 · 10 类/ }));
+    fireEvent.keyDown(cat10Option, { key: "Enter" });
+    await waitFor(() => expect(view11.queryByRole("listbox")).toBeNull());
+
+    fireEvent.click(view11.getByTestId("student-question-add-option"));
+    fireEvent.change(view11.getByTestId("student-question-option-11"), { target: { value: "近期未使用" } });
+    fireEvent.click(view11.getByTestId("student-question-save"));
+    expect(save11).toHaveBeenCalledWith(expect.objectContaining({
+        options: [...Array.from({ length: 10 }, (_, i) => `渠道${i + 1}`), "近期未使用"],
+    }));
 });

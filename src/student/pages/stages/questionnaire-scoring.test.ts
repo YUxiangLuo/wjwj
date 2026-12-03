@@ -109,4 +109,52 @@ test("无效量表范围和重复题目ID会被结构检查发现", () => {
     expect(summary.scoreItems.find((item) => item.label === "题目结构")?.status).toBe("fail");
     expect(summary.scoreItems.find((item) => item.label === "作答配置")?.status).toBe("fail");
     expect(summary.structureScore).toBe(65);
+    expect(getInvalidOptionQuestionIndexes(questions)).toEqual([5]);
+});
+
+test("倒置、越界或非整数量表范围在 getInvalidOptionQuestionIndexes 与结构完整度中保持一致", () => {
+    const questions: Question[] = [
+        createQuestion("q1", { type: "scale", options: undefined, scaleMin: 8, scaleMax: 5 }),
+        createQuestion("q2", { type: "scale", options: undefined, scaleMin: 0, scaleMax: 5 }),
+        createQuestion("q3", { type: "scale", options: undefined, scaleMin: 1, scaleMax: 11 }),
+        createQuestion("q4", { type: "scale", options: undefined, scaleMin: 1.5, scaleMax: 5 }),
+        createQuestion("q5", { type: "scale", options: undefined, scaleMin: 1, scaleMax: 5 }),
+    ];
+
+    expect(getInvalidOptionQuestionIndexes(questions)).toEqual([1, 2, 3, 4]);
+    const summary = calculateQuestionnaireScoreSummary({ ...validBase, questions });
+    expect(summary.scoreItems.find((item) => item.label === "作答配置")?.status).toBe("fail");
+    expect(summary.structureScore).toBe(80);
+});
+
+test("关联变量字典的 11-201 项单选题通过校验，未绑定的超 10 项单选题仍被拦截", () => {
+    const opts22 = Array.from({ length: 22 }, (_, i) => `C${String(i + 1).padStart(2, "0")}`);
+    const opts11 = Array.from({ length: 11 }, (_, i) => `K${i + 1}`);
+    const binding = {
+        taskId: 1,
+        source: "dict",
+        revision: 1,
+        signature: "sig",
+        mappings: [{ field: "cat22", answers: opts22.map((o) => ({ answer: o, value: o })) }],
+    };
+
+    const validBoundQuestions: Question[] = [
+        createQuestion("q1", { options: opts22, variableBinding: binding }),
+        createQuestion("q2", { options: opts11, variableBinding: { ...binding, mappings: [{ field: "cat10", answers: [] }] } }),
+        createQuestion("q3"),
+        createQuestion("q4"),
+        createQuestion("q5"),
+    ];
+    expect(getInvalidOptionQuestionIndexes(validBoundQuestions)).toEqual([]);
+    expect(calculateQuestionnaireScoreSummary({ ...validBase, questions: validBoundQuestions }).structureScore).toBe(100);
+
+    const unboundExtended = [
+        createQuestion("q1", { options: opts11 }),
+        createQuestion("q2"),
+        createQuestion("q3"),
+        createQuestion("q4"),
+        createQuestion("q5"),
+    ];
+    expect(getInvalidOptionQuestionIndexes(unboundExtended)).toEqual([1]);
+    expect(calculateQuestionnaireScoreSummary({ ...validBase, questions: unboundExtended }).structureScore).toBe(80);
 });

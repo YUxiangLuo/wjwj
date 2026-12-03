@@ -1,6 +1,11 @@
 import { getRichTextPlainText } from "@/utils/rich-text";
 import type { Question } from "@/lib/questionnaire-types";
 import { getDuplicateOptionIndexes } from "@/lib/questionnaire-options";
+import {
+    DICTIONARY_MAX_SINGLE_OPTIONS,
+    hasNonEmptyVariableBinding,
+    STANDARD_MAX_CHOICE_OPTIONS,
+} from "@/lib/validate-question";
 
 export type ScoreStatus = "pass" | "warning" | "fail";
 
@@ -28,17 +33,40 @@ interface ValidationState {
     answerConfiguration: boolean;
 }
 
+function isInvalidScaleQuestion(question: Question): boolean {
+    if (question.type !== "scale") return false;
+    const min = question.scaleMin ?? 1;
+    const max = question.scaleMax ?? 10;
+    return !Number.isFinite(min)
+        || !Number.isFinite(max)
+        || !Number.isInteger(min)
+        || !Number.isInteger(max)
+        || min < 1
+        || max > 10
+        || min >= max;
+}
+
 export function getInvalidOptionQuestionIndexes(questions: Question[]) {
     const invalidIndexes: number[] = [];
 
     questions.forEach((question, index) => {
+        if (question.type === "scale") {
+            if (isInvalidScaleQuestion(question)) {
+                invalidIndexes.push(index + 1);
+            }
+            return;
+        }
+
         if (question.type !== "single" && question.type !== "multiple") return;
 
         const options = Array.isArray(question.options)
             ? question.options.map((option) => option.trim()).filter((option) => option.length > 0)
             : [];
+        const maxOptions = question.type === "single" && hasNonEmptyVariableBinding(question.variableBinding)
+            ? DICTIONARY_MAX_SINGLE_OPTIONS
+            : STANDARD_MAX_CHOICE_OPTIONS;
 
-        if (options.length < 2 || options.length > 10 || options.some((option) => option.length > 200) || getDuplicateOptionIndexes(options).length > 0) {
+        if (options.length < 2 || options.length > maxOptions || options.some((option) => option.length > 200) || getDuplicateOptionIndexes(options).length > 0) {
             invalidIndexes.push(index + 1);
             return;
         }
@@ -46,7 +74,7 @@ export function getInvalidOptionQuestionIndexes(questions: Question[]) {
         if (question.type === "multiple") {
             const minSelect = question.minSelect ?? 1;
             const maxSelect = question.maxSelect ?? options.length;
-            if (minSelect < 1 || maxSelect < minSelect || maxSelect > options.length) {
+            if (!Number.isSafeInteger(minSelect) || !Number.isSafeInteger(maxSelect) || minSelect < 1 || maxSelect < minSelect || maxSelect > options.length) {
                 invalidIndexes.push(index + 1);
             }
         }
@@ -91,10 +119,7 @@ function getInvalidScaleQuestionIndexes(questions: Question[]) {
     const invalidIndexes: number[] = [];
 
     questions.forEach((question, index) => {
-        if (question.type !== "scale") return;
-        const min = question.scaleMin ?? 1;
-        const max = question.scaleMax ?? 10;
-        if (!Number.isFinite(min) || !Number.isFinite(max) || min < 1 || max > 10 || min >= max) {
+        if (isInvalidScaleQuestion(question)) {
             invalidIndexes.push(index + 1);
         }
     });

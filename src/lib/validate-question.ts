@@ -1,9 +1,22 @@
 import type { Question, QuestionSection, QuestionType } from "./questionnaire-types";
 import { getDuplicateOptionIndexes } from "./questionnaire-options";
+import { MAX_CATEGORIES_PER_VARIABLE } from "../domain/variables/dictionary";
+
+export const STANDARD_MAX_CHOICE_OPTIONS = 10;
+/** Dictionary-bound single-choice questions may map up to MAX_CATEGORIES_PER_VARIABLE valid categories plus 1 missing option. */
+export const DICTIONARY_MAX_SINGLE_OPTIONS = MAX_CATEGORIES_PER_VARIABLE + 1;
 
 export interface QuestionValidationOptions {
     /** Only for already-persisted stage-1 work; new/edit saves must use strict validation. */
     allowLegacyDuplicateOptions?: boolean;
+    /** Teacher recommend questions have no task-scoped variableBinding yet; allow dictionary-scale single-choice option counts. */
+    allowExtendedSingleOptions?: boolean;
+}
+
+export function hasNonEmptyVariableBinding(value: unknown): boolean {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    const mappings = (value as Record<string, unknown>).mappings;
+    return Array.isArray(mappings) && mappings.length > 0;
 }
 
 function toTrimmedString(value: unknown) {
@@ -72,8 +85,17 @@ export function parseRecommendQuestionFromPayload(rawQuestion: unknown, index: n
             ? question.options.map((option) => toTrimmedString(option)).filter((option) => option.length > 0)
             : [];
 
-        if (options.length < 2 || options.length > 10) {
+        const allowExtendedSingle = type === "single"
+            && (hasNonEmptyVariableBinding(question.variableBinding) || Boolean(validationOptions.allowExtendedSingleOptions));
+        const maxOptions = allowExtendedSingle ? DICTIONARY_MAX_SINGLE_OPTIONS : STANDARD_MAX_CHOICE_OPTIONS;
+
+        if (options.length < 2) {
             return `第${index}题选项数量需在2-10个之间`;
+        }
+        if (options.length > maxOptions) {
+            return allowExtendedSingle
+                ? `第${index}题关联变量的单选题选项数量需在2-${maxOptions}个之间`
+                : `第${index}题选项数量需在2-10个之间`;
         }
 
         if (options.some((option) => option.length > 200)) {
@@ -108,6 +130,7 @@ export function parseRecommendQuestionFromPayload(rawQuestion: unknown, index: n
         const scaleMax = question.scaleMax === undefined ? 10
             : isFiniteNumberOption(question.scaleMax) ? Number(question.scaleMax) : Number.NaN;
         if (!Number.isFinite(scaleMin) || !Number.isFinite(scaleMax)
+            || !Number.isInteger(scaleMin) || !Number.isInteger(scaleMax)
             || scaleMin < 1 || scaleMax > 10 || scaleMin >= scaleMax) {
             return `第${index}题量表范围无效`;
         }
@@ -162,7 +185,7 @@ export function parseRecommendQuestionsPayload(
 
     const questions: Question[] = [];
     for (let i = 0; i < items.length; i += 1) {
-        const r = parseRecommendQuestionFromPayload(items[i], i + 1);
+        const r = parseRecommendQuestionFromPayload(items[i], i + 1, { allowExtendedSingleOptions: true });
         if (typeof r === "string") return { ok: false, error: r };
         questions.push(r);
     }

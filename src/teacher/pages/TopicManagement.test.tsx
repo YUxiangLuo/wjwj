@@ -25,6 +25,10 @@ const updateFieldMapping = mock(async (_id: number, _mapping: FieldMappingState)
 const updateWeightConfig = mock(async (_id: number, _weights: { questionnaire: number; process: number; report: number }): Promise<ApiResult<{ success: boolean }>> => ({ success: true, data: { success: true } }));
 const getVariableDictionary = mock(async (_id: number): Promise<ApiResult<VariableDictionaryResponse>> => ({ success: false }));
 const updateVariableDictionary = mock(async (_id: number, _body: { source: string; observedRevision: number; dictionary: VariableDictionary }): Promise<ApiResult<{ success: boolean; revision: number }>> => ({ success: false }));
+const uploadTopicExcel = mock(async (_id: number, _file: File): Promise<ApiResult<NonNullable<TopicDetail["excelInfo"]>>> => ({
+    success: true,
+    data: { rowCount: 0, columns: [], preview: [] },
+}));
 const realClient = await import("../api-client");
 mock.module("../api-client", () => ({
     ...realClient,
@@ -40,7 +44,7 @@ mock.module("../api-client", () => ({
         updateWeightConfig,
         getVariableDictionary,
         updateVariableDictionary,
-        uploadTopicExcel: async () => ({ success: true, data: { rowCount: 0, columns: [], preview: [] } }),
+        uploadTopicExcel,
         copyTopic,
     },
 }));
@@ -75,6 +79,7 @@ beforeEach(() => {
     updateWeightConfig.mockReset().mockResolvedValue({ success: true, data: { success: true } });
     getVariableDictionary.mockReset().mockResolvedValue({ success: false });
     updateVariableDictionary.mockReset().mockResolvedValue({ success: false });
+    uploadTopicExcel.mockReset().mockResolvedValue({ success: true, data: { rowCount: 0, columns: [], preview: [] } });
 });
 
 afterEach(async () => {
@@ -469,4 +474,97 @@ test("TopicManagement saves 10.03 + 57.98 + 31.99 decimal weights without float 
     });
     expect("extra" in (updateWeightConfig.mock.calls[0]?.[1] ?? {})).toBe(false);
     expect(toastError).not.toHaveBeenCalled();
+});
+
+test("replacing population data mid-draft resets fieldworkConfig, samplingPolicy, ppsEligibleFields, and variableDictionary before Step 4", async () => {
+    getTopics.mockResolvedValue({ success: true, data: [draft] });
+    getTopicDetail.mockResolvedValueOnce({
+        success: true,
+        data: {
+            topic: {
+                ...draft,
+                excelRowCount: 40,
+                fieldMapping: {
+                    identifier: "id",
+                    stratified: ["tier"],
+                    numeric: ["score", "size"],
+                    others: [],
+                    analysisTarget: { kind: "mean", field: "score" },
+                },
+                samplingPolicy: {
+                    version: 1,
+                    methods: { simple: "required", systematic: "optional", pps: "optional", stratified: "optional" },
+                    ppsSizeFields: ["size"],
+                },
+                fieldworkConfig: {
+                    version: 1,
+                    preset: "stratum_differential",
+                    baseUnitNonResponseRate: 0.22,
+                    stratumField: "tier",
+                    stratumNonResponseRates: { VIP: 0.1, Std: 0.35 },
+                    baseSpeederRate: 0.06,
+                    baseStraightlinerRate: 0.05,
+                    baseItemSkipRate: 0.02,
+                    contactCostPerUnit: 25,
+                    incentiveCostPerComplete: 40,
+                },
+                variableDictionary: {
+                    source: "old-source",
+                    revision: 2,
+                    variables: [
+                        { field: "id", label: "编号", unit: "", kind: "identifier", categories: [], missing: [] },
+                        { field: "tier", label: "客群层", unit: "", kind: "nominal", categories: [{ value: "VIP", label: "VIP" }, { value: "Std", label: "Std" }], missing: [] },
+                    ],
+                },
+            },
+            hasExcelFile: true,
+            attachments: [],
+            recommendQuestions: [],
+            excelInfo: {
+                columns: ["id", "tier", "score", "size"],
+                preview: [{ id: "1", tier: "VIP", score: 10, size: 5 }],
+                columnValues: { tier: ["VIP", "Std"], score: ["10", "20"], size: ["5", "8"] },
+                ppsEligibleFields: ["size"],
+            },
+        },
+    });
+    uploadTopicExcel.mockResolvedValueOnce({
+        success: true,
+        data: {
+            rowCount: 15,
+            colCount: 2,
+            columns: ["uid", "metric"],
+            preview: [{ uid: "U1", metric: 50 }],
+            columnValues: { uid: ["U1"], metric: ["50"] },
+        },
+    });
+
+    const view = renderPage();
+    fireEvent.click(await view.findByTestId("teacher-topic-edit-1"));
+    await waitFor(() => expect((view.getByTestId("teacher-topic-jump-4") as HTMLButtonElement).disabled).toBe(false));
+
+    // Confirm old Step 4 state is loaded
+    fireEvent.click(view.getByTestId("teacher-topic-jump-4"));
+    expect((view.getByTestId("teacher-topic-fw-contact-cost") as HTMLInputElement).value).toBe("25");
+    expect(view.getByTestId("teacher-topic-fw-preset").textContent).toContain("细分客群差异化拒访");
+    expect(view.getByTestId("teacher-topic-fw-strata-panel")).toBeTruthy();
+
+    // Return to Step 2 and replace population file with a different schema
+    fireEvent.click(view.getByTestId("teacher-topic-jump-2"));
+    const replacement = new File(["workbook"], "replacement.xlsx");
+    fireEvent.change(view.getByTestId("teacher-topic-excel-file"), { target: { files: [replacement] } });
+    await waitFor(() => expect(uploadTopicExcel).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(view.getByText(/已解析：15 行 \/ 2 列/)).toBeTruthy());
+
+    // Jump straight to Step 4: zero stale preset, cost, stratum panel, or red PPS/stratified warnings
+    fireEvent.click(view.getByTestId("teacher-topic-jump-4"));
+    expect(view.getByTestId("teacher-topic-fw-preset").textContent).toContain("常规均衡实地回收");
+    expect((view.getByTestId("teacher-topic-fw-contact-cost") as HTMLInputElement).value).toBe("4");
+    expect((view.getByTestId("teacher-topic-fw-incentive-cost") as HTMLInputElement).value).toBe("15");
+    expect(view.queryByTestId("teacher-topic-fw-strata-panel")).toBeNull();
+    expect(view.getByLabelText("PPS抽样要求").textContent).toBe("不适用");
+    expect(view.getByLabelText("分层抽样要求").textContent).toBe("不适用");
+    expect(view.queryByText(/请将 PPS 设为不适用/)).toBeNull();
+    expect(view.queryByText(/请将分层抽样设为不适用/)).toBeNull();
+    expect(view.queryByTestId("teacher-topic-footer-hint")).toBeNull();
 });

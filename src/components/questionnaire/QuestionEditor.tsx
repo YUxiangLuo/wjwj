@@ -14,14 +14,22 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus, Trash2, GripVertical } from "lucide-react";
 import type { Question, QuestionSection, QuestionType } from "@/lib/questionnaire-types";
+import type { VariableDictionary } from "@/domain/variables/types";
 import { QUESTION_SECTION_LABELS } from "@/lib/questionnaire-templates";
 import { getDuplicateOptionIndexes } from "@/lib/questionnaire-options";
-import { questionSignature } from "@/domain/variables/question-binding";
+import { bindingCategories, questionSignature } from "@/domain/variables/question-binding";
+import {
+    DICTIONARY_MAX_SINGLE_OPTIONS,
+    hasNonEmptyVariableBinding,
+    STANDARD_MAX_CHOICE_OPTIONS,
+} from "@/lib/validate-question";
 
 interface QuestionEditorProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     question?: Question;
+    dictionary?: VariableDictionary | null;
+    allowExtendedSingleOptions?: boolean;
     onSave: (question: Question) => void;
 }
 
@@ -62,7 +70,24 @@ function generateId(): string {
     return `q_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 }
 
-export function QuestionEditor({ open, onOpenChange, question, onSave }: QuestionEditorProps) {
+function parseStrictNumber(raw: string): number {
+    const trimmed = raw.trim();
+    if (!trimmed) return Number.NaN;
+    return Number(trimmed);
+}
+
+function formatOptionPrefix(index: number): string {
+    return index < 26 ? `${String.fromCharCode(65 + index)}.` : `${index + 1}.`;
+}
+
+export function QuestionEditor({
+    open,
+    onOpenChange,
+    question,
+    dictionary,
+    allowExtendedSingleOptions = false,
+    onSave,
+}: QuestionEditorProps) {
     const isEditing = !!question;
     const optionErrorId = useId();
 
@@ -72,8 +97,8 @@ export function QuestionEditor({ open, onOpenChange, question, onSave }: Questio
     const [options, setOptions] = useState<string[]>(question?.options ?? ["", ""]);
     const [minSelect, setMinSelect] = useState(question?.minSelect ?? 1);
     const [maxSelect, setMaxSelect] = useState(question?.maxSelect ?? 3);
-    const [scaleMin, setScaleMin] = useState(question?.scaleMin ?? 1);
-    const [scaleMax, setScaleMax] = useState(question?.scaleMax ?? 5);
+    const [scaleMin, setScaleMin] = useState(String(question?.scaleMin ?? 1));
+    const [scaleMax, setScaleMax] = useState(String(question?.scaleMax ?? 5));
     const [scaleMinLabel, setScaleMinLabel] = useState(question?.scaleMinLabel ?? "非常不同意");
     const [scaleMaxLabel, setScaleMaxLabel] = useState(question?.scaleMaxLabel ?? "非常同意");
     const [unit, setUnit] = useState(question?.unit ?? "");
@@ -84,7 +109,7 @@ export function QuestionEditor({ open, onOpenChange, question, onSave }: Questio
     const dirty = JSON.stringify([type, content, section, options, minSelect, maxSelect,
         scaleMin, scaleMax, scaleMinLabel, scaleMaxLabel, unit, numericMin, numericMax, decimalPlaces]) !== JSON.stringify([
         question?.type ?? "single", question?.content ?? "", question?.section ?? "main", question?.options ?? ["", ""],
-        question?.minSelect ?? 1, question?.maxSelect ?? 3, question?.scaleMin ?? 1, question?.scaleMax ?? 5,
+        question?.minSelect ?? 1, question?.maxSelect ?? 3, String(question?.scaleMin ?? 1), String(question?.scaleMax ?? 5),
         question?.scaleMinLabel ?? "非常不同意", question?.scaleMaxLabel ?? "非常同意", question?.unit ?? "",
         question?.numericMin?.toString() ?? "", question?.numericMax?.toString() ?? "", question?.decimalPlaces ?? 0,
     ]);
@@ -107,8 +132,8 @@ export function QuestionEditor({ open, onOpenChange, question, onSave }: Questio
             setOptions(question.options ?? ["", ""]);
             setMinSelect(question.minSelect ?? 1);
             setMaxSelect(question.maxSelect ?? 3);
-            setScaleMin(question.scaleMin ?? 1);
-            setScaleMax(question.scaleMax ?? 5);
+            setScaleMin(String(question.scaleMin ?? 1));
+            setScaleMax(String(question.scaleMax ?? 5));
             setScaleMinLabel(question.scaleMinLabel ?? "非常不同意");
             setScaleMaxLabel(question.scaleMaxLabel ?? "非常同意");
             setUnit(question.unit ?? ""); setNumericMin(question.numericMin?.toString() ?? ""); setNumericMax(question.numericMax?.toString() ?? ""); setDecimalPlaces(question.decimalPlaces ?? 0);
@@ -119,16 +144,42 @@ export function QuestionEditor({ open, onOpenChange, question, onSave }: Questio
             setOptions(["", ""]);
             setMinSelect(1);
             setMaxSelect(3);
-            setScaleMin(1);
-            setScaleMax(5);
+            setScaleMin("1");
+            setScaleMax("5");
             setScaleMinLabel("非常不同意");
             setScaleMaxLabel("非常同意");
             setUnit(""); setNumericMin(""); setNumericMax(""); setDecimalPlaces(0);
         }
     }, [question, open]);
 
+    const dictionaryCategoricalVariables = (dictionary?.variables ?? []).filter(
+        (variable) => (variable.kind === "nominal" || variable.kind === "ordinal")
+            && bindingCategories(variable).length >= 2
+            && bindingCategories(variable).length <= DICTIONARY_MAX_SINGLE_OPTIONS - 1,
+    );
+    const hasExtendedDictionaryVariable = dictionaryCategoricalVariables.some(
+        (variable) => bindingCategories(variable).length > STANDARD_MAX_CHOICE_OPTIONS
+            || (bindingCategories(variable).length === STANDARD_MAX_CHOICE_OPTIONS && variable.missing.length > 0),
+    );
+    const allowExtendedSingle = type === "single" && (
+        allowExtendedSingleOptions
+        || hasExtendedDictionaryVariable
+        || hasNonEmptyVariableBinding(question?.variableBinding)
+        || (question?.options?.length ?? 0) > STANDARD_MAX_CHOICE_OPTIONS
+        || options.length > STANDARD_MAX_CHOICE_OPTIONS
+    );
+    const maxOptions = allowExtendedSingle ? DICTIONARY_MAX_SINGLE_OPTIONS : STANDARD_MAX_CHOICE_OPTIONS;
+
+    const parsedScaleMin = parseStrictNumber(scaleMin);
+    const parsedScaleMax = parseStrictNumber(scaleMax);
+    const isValidScaleRange = Number.isInteger(parsedScaleMin)
+        && Number.isInteger(parsedScaleMax)
+        && parsedScaleMin >= 1
+        && parsedScaleMax <= 10
+        && parsedScaleMin < parsedScaleMax;
+
     const addOption = () => {
-        if (options.length < 10) {
+        if (options.length < maxOptions) {
             setOptions([...options, ""]);
         }
     };
@@ -164,8 +215,8 @@ export function QuestionEditor({ open, onOpenChange, question, onSave }: Questio
             candidate.maxSelect = Math.max(candidate.minSelect, Math.min(maxSelect, validCount));
         }
         if (type === "scale") {
-            candidate.scaleMin = scaleMin;
-            candidate.scaleMax = scaleMax;
+            candidate.scaleMin = parsedScaleMin;
+            candidate.scaleMax = parsedScaleMax;
             candidate.scaleMinLabel = scaleMinLabel;
             candidate.scaleMaxLabel = scaleMaxLabel;
         }
@@ -184,6 +235,12 @@ export function QuestionEditor({ open, onOpenChange, question, onSave }: Questio
         if (type === "single" || type === "multiple") {
             const validOptions = options.filter((o) => o.trim());
             if (validOptions.length < 2) return "请至少填写 2 个非空选项。";
+            if (validOptions.length > maxOptions) {
+                return `当前题型选项数量不能超过 ${maxOptions} 个。`;
+            }
+            if (validOptions.some((o) => o.trim().length > 200)) {
+                return "单个选项内容不能超过 200 字。";
+            }
             if (duplicateOptions.length > 0) return duplicateMessage;
         }
         if (type === "multiple") {
@@ -191,6 +248,18 @@ export function QuestionEditor({ open, onOpenChange, question, onSave }: Questio
             if (minSelect < 1) return "多选题最少选择数不能小于 1。";
             if (maxSelect < minSelect) return "最多选择数不能小于最少选择数。";
             if (maxSelect > validCount) return `最多选择数（${maxSelect}）不能超过当前有效选项数（${validCount}）。`;
+        }
+        if (type === "scale") {
+            if (!Number.isFinite(parsedScaleMin) || !Number.isInteger(parsedScaleMin)
+                || !Number.isFinite(parsedScaleMax) || !Number.isInteger(parsedScaleMax)) {
+                return "评分最小值和最大值须为 1–10 之间的整数。";
+            }
+            if (parsedScaleMin < 1 || parsedScaleMax > 10) {
+                return "评分范围须在 1–10 分之间。";
+            }
+            if (parsedScaleMin >= parsedScaleMax) {
+                return "评分最小值必须小于评分最大值，请调整量表范围。";
+            }
         }
         if (type === "numeric") {
             if (!Number.isSafeInteger(decimalPlaces) || decimalPlaces < 0 || decimalPlaces > 10) {
@@ -358,12 +427,14 @@ export function QuestionEditor({ open, onOpenChange, question, onSave }: Questio
                     {(type === "single" || type === "multiple") && (
                         <div className="space-y-3">
                             <div className="flex justify-between items-center">
-                                <Label className="text-foreground">选项（2-10个）</Label>
+                                <Label className="text-foreground">
+                                    选项（{allowExtendedSingle ? `2-${maxOptions}个，超10项需关联字典变量` : "2-10个"}）
+                                </Label>
                                 <Button
                                     variant="outline"
                                     size="sm"
                                     onClick={addOption}
-                                    disabled={options.length >= 10}
+                                    disabled={options.length >= maxOptions}
                                     data-testid="student-question-add-option"
                                     className="border-primary-border text-primary hover:bg-primary-muted hover:text-primary"
                                 >
@@ -371,13 +442,55 @@ export function QuestionEditor({ open, onOpenChange, question, onSave }: Questio
                                     添加选项
                                 </Button>
                             </div>
+                            {type === "single" && dictionaryCategoricalVariables.length > 0 && (
+                                <div className="space-y-1.5 rounded-surface border border-border bg-muted px-3 py-2.5">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <Label className="text-meta font-medium text-foreground">从变量字典一键填充选项（可选）</Label>
+                                        <span className="text-meta text-muted-foreground">按字典有效类别顺序填充，便于精确绑定</span>
+                                    </div>
+                                    <Select
+                                        value=""
+                                        onValueChange={(field) => {
+                                            const variable = dictionaryCategoricalVariables.find((v) => v.field === field);
+                                            if (!variable) return;
+                                            const labels = bindingCategories(variable).map((c) => c.label);
+                                            if (labels.length >= 2) {
+                                                setOptions(labels);
+                                            }
+                                        }}
+                                    >
+                                        <SelectTrigger
+                                            aria-label="从变量字典填充选项"
+                                            data-testid="question-editor-fill-from-dictionary"
+                                            className="bg-card"
+                                        >
+                                            <SelectValue placeholder="选择分类变量以填充其全部有效类别" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {dictionaryCategoricalVariables.map((variable) => {
+                                                const catCount = bindingCategories(variable).length;
+                                                return (
+                                                    <SelectItem key={variable.field} value={variable.field}>
+                                                        {variable.label}（{variable.field} · {catCount} 类{variable.missing.length > 0 ? " · 含缺失定义" : ""}）
+                                                    </SelectItem>
+                                                );
+                                            })}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            )}
+                            {type === "single" && options.length > STANDARD_MAX_CHOICE_OPTIONS && !hasActiveValidBinding && (
+                                <p className="text-meta text-muted-foreground">
+                                    当前单选题共 {options.length} 个选项；超过 10 个选项的单选题须在保存后关联对应的变量字典字段才能提交。
+                                </p>
+                            )}
                             {duplicateOptions.length > 0 && <p id={optionErrorId} role="alert" className="text-meta text-destructive" data-testid="question-option-error">{duplicateMessage}</p>}
-                            <div className="space-y-2">
+                            <div className={options.length > STANDARD_MAX_CHOICE_OPTIONS ? "max-h-72 space-y-2 overflow-y-auto pr-1" : "space-y-2"}>
                                 {options.map((option, index) => (
                                     <div key={index} className="flex items-center gap-2">
                                         <GripVertical className="w-4 h-4 text-muted-foreground" />
-                                        <span className="text-label text-muted-foreground w-6 font-mono">
-                                            {String.fromCharCode(65 + index)}.
+                                        <span className="text-label text-muted-foreground w-8 shrink-0 font-mono">
+                                            {formatOptionPrefix(index)}
                                         </span>
                                         <Input
                                             placeholder={`选项 ${index + 1}`}
@@ -447,14 +560,14 @@ export function QuestionEditor({ open, onOpenChange, question, onSave }: Questio
                                             key={idx}
                                             type="button"
                                             onClick={() => {
-                                                setScaleMin(preset.scaleMin);
-                                                setScaleMax(preset.scaleMax);
+                                                setScaleMin(String(preset.scaleMin));
+                                                setScaleMax(String(preset.scaleMax));
                                                 setScaleMinLabel(preset.scaleMinLabel);
                                                 setScaleMaxLabel(preset.scaleMaxLabel);
                                             }}
                                             data-testid={`student-question-scale-preset-${idx}`}
                                             className={`text-left px-3 py-2 text-meta rounded-surface border transition-none ${
-                                                scaleMin === preset.scaleMin && scaleMax === preset.scaleMax && scaleMinLabel === preset.scaleMinLabel && scaleMaxLabel === preset.scaleMaxLabel
+                                                parsedScaleMin === preset.scaleMin && parsedScaleMax === preset.scaleMax && scaleMinLabel === preset.scaleMinLabel && scaleMaxLabel === preset.scaleMaxLabel
                                                     ? "border-primary bg-primary-muted text-primary"
                                                     : "border-border text-muted-foreground hover:border-input"
                                             }`}
@@ -471,9 +584,11 @@ export function QuestionEditor({ open, onOpenChange, question, onSave }: Questio
                                         id="scaleMin"
                                         type="number"
                                         min={1}
-                                        max={scaleMax - 1}
+                                        max={10}
+                                        step={1}
+                                        aria-invalid={!isValidScaleRange || undefined}
                                         value={scaleMin}
-                                        onChange={(e) => setScaleMin(parseInt(e.target.value) || 1)}
+                                        onChange={(e) => setScaleMin(e.target.value)}
                                         data-testid="student-question-scale-min"
                                         className="bg-card border-input text-foreground focus:border-ring"
                                     />
@@ -483,26 +598,28 @@ export function QuestionEditor({ open, onOpenChange, question, onSave }: Questio
                                     <Input
                                         id="scaleMax"
                                         type="number"
-                                        min={scaleMin + 1}
+                                        min={1}
                                         max={10}
+                                        step={1}
+                                        aria-invalid={!isValidScaleRange || undefined}
                                         value={scaleMax}
-                                        onChange={(e) => setScaleMax(parseInt(e.target.value) || 10)}
+                                        onChange={(e) => setScaleMax(e.target.value)}
                                         data-testid="student-question-scale-max"
                                         className="bg-card border-input text-foreground focus:border-ring"
                                     />
                                 </div>
                             </div>
                             <p className="text-label text-muted-foreground">
-                                评分范围：{scaleMin} - {scaleMax} 分
+                                评分范围：{scaleMin.trim() || "—"} - {scaleMax.trim() || "—"} 分
                             </p>
-                            {(scaleMax - scaleMin + 1) % 2 === 0 && (
+                            {isValidScaleRange && (parsedScaleMax - parsedScaleMin + 1) % 2 === 0 && (
                                 <p className="rounded-surface border border-warning-border bg-warning-muted px-3 py-2 text-meta text-warning">
                                     当前为偶数个评分点。典型 Likert 型题项通常使用 5 点或 7 点以保留中立选项；10 点一般评分可以使用，但应明确它不是典型 Likert 型题项。
                                 </p>
                             )}
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-2">
-                                    <Label htmlFor="scaleMinLabel" className="text-muted-foreground">左端标签 ({scaleMin}分)</Label>
+                                    <Label htmlFor="scaleMinLabel" className="text-muted-foreground">左端标签 ({scaleMin.trim() || "—"}分)</Label>
                                     <Input
                                         id="scaleMinLabel"
                                         placeholder="例如：非常不同意"
@@ -514,7 +631,7 @@ export function QuestionEditor({ open, onOpenChange, question, onSave }: Questio
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <Label htmlFor="scaleMaxLabel" className="text-muted-foreground">右端标签 ({scaleMax}分)</Label>
+                                    <Label htmlFor="scaleMaxLabel" className="text-muted-foreground">右端标签 ({scaleMax.trim() || "—"}分)</Label>
                                     <Input
                                         id="scaleMaxLabel"
                                         placeholder="例如：非常同意"
@@ -541,7 +658,7 @@ export function QuestionEditor({ open, onOpenChange, question, onSave }: Questio
                     )}
                 </div>
 
-                {dirty && currentValidationHint && duplicateOptions.length === 0 && (
+                {(dirty || isEditing) && currentValidationHint && duplicateOptions.length === 0 && (
                     <p role="status" data-testid="question-validation-hint" className="text-meta text-warning">
                         {currentValidationHint}
                     </p>

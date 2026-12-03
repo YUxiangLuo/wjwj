@@ -2,6 +2,12 @@ import { expect, test } from "bun:test";
 import { createTeaPricingDictionary, teaPricingQuestionnaire } from "@/db/seeds/happiness-topic";
 import { autoBindQuestionnaireVariables } from "@/domain/fieldwork";
 import { validateQuestionBindings } from "@/domain/variables/question-binding";
+import type { VariableDictionary } from "@/domain/variables/types";
+import { validateQuestionnaireForSubmit } from "../../experiment/submit-validation";
+import { buildStageCompletionUpdates } from "../../experiment/update-service";
+import { ExperimentStatus } from "@/domain/experiment/status";
+import { buildRecommendedQuestionsFromMapping } from "@/teacher/components/TopicWizardDialog";
+import { calculateQuestionnaireScoreSummary, getInvalidOptionQuestionIndexes } from "./questionnaire-scoring";
 import { canAdvanceQuestionnaireStep, getPreviewCompletionState, smartBindQuestionnaireVariables } from "./QuestionnaireDesign";
 
 const baseValidation = {
@@ -80,4 +86,107 @@ test("smartBindQuestionnaireVariables binds recommended scale, numeric-unit, and
         targetField: "最高支付意愿",
     });
     expect(stage4Parity).toEqual(result);
+});
+
+test("22-category proportion topic and 10+1 missing option complete Stage 1 end-to-end without deadlock", () => {
+    const cats22 = Array.from({ length: 22 }, (_, i) => `C${String(i + 1).padStart(2, "0")}`);
+    const cats10 = Array.from({ length: 10 }, (_, i) => `D${String(i + 1).padStart(2, "0")}`);
+    const dictionary: VariableDictionary = {
+        source: "prop22-source",
+        revision: 2,
+        variables: [
+            { field: "id", label: "编号", unit: "", kind: "identifier", categories: [], missing: [] },
+            { field: "cat22", label: "主分类22", unit: "", kind: "nominal", categories: cats22.map((c) => ({ value: c, label: c })), missing: [null] },
+            { field: "cat10", label: "十类辅助", unit: "", kind: "nominal", categories: cats10.map((c) => ({ value: c, label: c })), missing: [null] },
+        ],
+    };
+    const fieldMapping = {
+        identifier: "id",
+        stratified: [],
+        numeric: [],
+        others: ["cat22", "cat10"],
+        analysisTarget: { kind: "proportion" as const, field: "cat22", value: "C01" },
+    };
+
+    const generated = buildRecommendedQuestionsFromMapping({
+        fieldMapping,
+        excelInfo: null,
+        variableDictionary: dictionary,
+        existingQuestions: [],
+        idPrefix: "q_gen",
+    });
+    const qCat22 = generated.generated.find((q) => q.content.includes("主分类22"));
+    expect(qCat22?.type).toBe("single");
+    expect(qCat22?.options).toEqual(cats22);
+
+    const rawQuestionnaire = {
+        title: "22类比例研究问卷",
+        welcomeText: "<p>感谢参与本次22类比例商业调查问卷，预计用时两分钟，数据仅用于统计教学分析。</p>",
+        endingText: "<p>问卷已全部填写完毕，衷心感谢您的认真作答与宝贵支持！</p>",
+        questions: [
+            qCat22!,
+            { id: "q_cat10_missing", type: "single" as const, section: "main" as const, content: "请选择十类辅助（含缺失选项）", options: [...cats10, "暂不适用"] },
+            { id: "q3", type: "boolean" as const, section: "screening" as const, content: "您是否为目标受访者？" },
+            { id: "q4", type: "scale" as const, section: "main" as const, content: "总体满意度评分", scaleMin: 1, scaleMax: 5 },
+            { id: "q5", type: "numeric" as const, section: "background" as const, content: "您的年龄（周岁）", unit: "岁", decimalPlaces: 0, numericMin: 18 },
+        ],
+    };
+
+    const bound = smartBindQuestionnaireVariables({
+        questionnaire: rawQuestionnaire,
+        dictionary,
+        taskId: 77,
+        targetField: "cat22",
+    });
+    expect(bound.newlyBoundCount).toBe(2);
+    expect(getInvalidOptionQuestionIndexes(bound.questionnaire.questions)).toEqual([]);
+    expect(calculateQuestionnaireScoreSummary({
+        ...bound.questionnaire,
+    }).structureScore).toBe(100);
+    expect(validateQuestionnaireForSubmit(bound.questionnaire)).toBeNull();
+    expect(() => validateQuestionBindings(bound.questionnaire, dictionary, 77)).not.toThrow();
+
+    const completion = buildStageCompletionUpdates({
+        experimentRecord: {
+            id: 10,
+            taskId: 77,
+            studentId: 3,
+            status: ExperimentStatus.IN_PROGRESS,
+            currentStage: 1,
+            version: 1,
+            samplingGeneration: 0,
+            activeWaveNumber: 1,
+            questionnaire: null,
+            samplePlan: null,
+            samplingResults: null,
+            adjustmentPlan: null,
+            wavesData: [],
+            analysisReferences: [],
+            submissionSnapshot: null,
+            reportContent: null,
+            stage1CompletedAt: null,
+            stage2CompletedAt: null,
+            stage3CompletedAt: null,
+            stage4CompletedAt: null,
+            stage5CompletedAt: null,
+            submittedAt: null,
+            gradedAt: null,
+            scoreQuestionnaire: null,
+            scoreProcess: null,
+            scoreReport: null,
+            totalScore: null,
+            teacherComment: null,
+            gradedByTeacherId: null,
+            rejectReason: null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+        },
+        stage: 1,
+        payload: { questionnaire: bound.questionnaire },
+        populationSize: 500,
+        deadlinePassed: false,
+        fieldMapping,
+        variableDictionary: dictionary,
+    });
+    expect(completion.ok).toBe(true);
 });

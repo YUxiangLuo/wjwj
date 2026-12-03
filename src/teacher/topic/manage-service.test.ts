@@ -2,6 +2,7 @@ import { expect, mock, test } from "bun:test";
 import { auditEvent, topic } from "../../db/schema";
 import { createMockDb } from "../../test-utils/mock-db";
 import { buildDefaultSamplingPolicy } from "../../lib/sampling-policy";
+import { DEFAULT_FIELDWORK_CONFIG } from "../../domain/fieldwork";
 
 async function loadManageService(options: {
     select?: unknown[];
@@ -408,5 +409,42 @@ test("field mapping sanitizes stale fieldworkConfig.stratumField and updateTopic
         expect(rejectedFw).toMatchObject({ ok: false, code: "VALIDATION_ERROR" });
     } finally {
         await Bun.file(`${process.cwd()}${meanPath}`).delete().catch(() => undefined);
+    }
+});
+
+test("replaceTopicExcelData resets samplingPolicy alongside fieldMapping, fieldworkConfig, and variableDictionary", async () => {
+    const previousPath = `/storage/uploads/replace-old-${crypto.randomUUID()}.csv`;
+    await Bun.write(`${process.cwd()}${previousPath}`, "id,tier,score,size\n1,VIP,10,5\n2,Std,20,8\n");
+    const { module, operations } = await loadManageService({
+        select: [
+            [{ excelFilePath: previousPath, status: 0, variableRevision: 3 }],
+            [],
+            [{ count: 0 }],
+            [{ count: 0 }],
+        ],
+    });
+
+    const replacementFile = new File(["uid,value\nU1,100\nU2,200\n"], "new-schema.csv", { type: "text/csv" });
+    const result = await module.replaceTopicExcelData({
+        teacherId: 9,
+        topicId: 12,
+        file: replacementFile,
+    });
+
+    const updateSet = operations.find((op) => op.kind === "update")?.set as Record<string, unknown> | undefined;
+    const writtenPath = typeof updateSet?.excelFilePath === "string" ? updateSet.excelFilePath : null;
+    try {
+        expect(result.ok).toBe(true);
+        expect(updateSet).toMatchObject({
+            fieldMapping: null,
+            samplingPolicy: buildDefaultSamplingPolicy({ ppsEnabled: false, stratifiedEnabled: false }),
+            fieldworkConfig: { ...DEFAULT_FIELDWORK_CONFIG },
+            variableDictionary: null,
+            variableRevision: 4,
+        });
+        expect((updateSet?.samplingPolicy as { ppsSizeFields?: unknown })?.ppsSizeFields).toBeUndefined();
+    } finally {
+        await Bun.file(`${process.cwd()}${previousPath}`).delete().catch(() => undefined);
+        if (writtenPath) await Bun.file(`${process.cwd()}${writtenPath}`).delete().catch(() => undefined);
     }
 });

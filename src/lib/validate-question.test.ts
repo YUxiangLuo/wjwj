@@ -91,6 +91,40 @@ describe("validateQuestionAtIndex", () => {
 
     test("rejects scale with invalid range", () => {
         expect(validateQuestionAtIndex({ type: "scale", content: "?", scaleMin: 2, scaleMax: 2 }, 1)).toMatch(/量表范围/);
+        expect(validateQuestionAtIndex({ type: "scale", content: "?", scaleMin: 8, scaleMax: 5 }, 1)).toMatch(/量表范围/);
+        expect(validateQuestionAtIndex({ type: "scale", content: "?", scaleMin: 1.5, scaleMax: 5 }, 1)).toMatch(/量表范围/);
+        expect(validateQuestionAtIndex({ type: "scale", content: "?", scaleMin: 1, scaleMax: 5.5 }, 1)).toMatch(/量表范围/);
+    });
+
+    test("keeps 2-10 cap for unbound single/multiple while allowing dictionary-bound single up to 201 options", () => {
+        const makeOpts = (n: number) => Array.from({ length: n }, (_, i) => `C${String(i + 1).padStart(3, "0")}`);
+        const binding = {
+            taskId: 1,
+            source: "dict-source",
+            revision: 1,
+            signature: "sig",
+            mappings: [{ field: "cat", answers: [] }],
+        };
+
+        // Ordinary unbound single remains strictly capped at 10 options
+        expect(validateQuestionAtIndex({ type: "single", content: "未绑定11项", options: makeOpts(11) }, 1))
+            .toBe("第1题选项数量需在2-10个之间");
+        // Empty/malformed variableBinding without mappings does NOT unlock >10 options
+        expect(validateQuestionAtIndex({ type: "single", content: "空绑定11项", options: makeOpts(11), variableBinding: {} }, 1))
+            .toBe("第1题选项数量需在2-10个之间");
+        expect(validateQuestionAtIndex({ type: "single", content: "空映射11项", options: makeOpts(11), variableBinding: { mappings: [] } }, 1))
+            .toBe("第1题选项数量需在2-10个之间");
+
+        // Dictionary-bound single allows 11 (10 valid + 1 missing), 22, and up to 201 (200 valid + 1 missing)
+        expect(validateQuestionAtIndex({ type: "single", content: "10类+缺失", options: makeOpts(11), variableBinding: binding }, 1)).toBeNull();
+        expect(validateQuestionAtIndex({ type: "single", content: "22类目标", options: makeOpts(22), variableBinding: binding }, 1)).toBeNull();
+        expect(validateQuestionAtIndex({ type: "single", content: "200类+缺失", options: makeOpts(201), variableBinding: binding }, 1)).toBeNull();
+        expect(validateQuestionAtIndex({ type: "single", content: "超201项", options: makeOpts(202), variableBinding: binding }, 1))
+            .toBe("第1题关联变量的单选题选项数量需在2-201个之间");
+
+        // Multiple-choice stays capped at 10 even with variableBinding
+        expect(validateQuestionAtIndex({ type: "multiple", content: "多选11项", options: makeOpts(11), variableBinding: binding }, 1))
+            .toBe("第1题选项数量需在2-10个之间");
     });
 });
 
@@ -165,5 +199,22 @@ describe("parseRecommendQuestionsPayload", () => {
             minSelect: 1,
             maxSelect: 2,
         });
+    });
+
+    test("accepts 22-option teacher recommended single question while rejecting >201 or 11-option multiple", () => {
+        const opts22 = Array.from({ length: 22 }, (_, i) => `C${String(i + 1).padStart(2, "0")}`);
+        const ok = parseRecommendQuestionsPayload([{ id: "rq_cat22", type: "single", content: "cat22", options: opts22 }]);
+        expect(ok.ok).toBe(true);
+        if (ok.ok) expect(ok.questions[0]?.options).toEqual(opts22);
+
+        const tooMany = parseRecommendQuestionsPayload([
+            { id: "rq_202", type: "single", content: "cat202", options: Array.from({ length: 202 }, (_, i) => `C${i + 1}`) },
+        ]);
+        expect(tooMany).toEqual({ ok: false, error: "第1题关联变量的单选题选项数量需在2-201个之间" });
+
+        const multi11 = parseRecommendQuestionsPayload([
+            { id: "rq_m11", type: "multiple", content: "多选11项", options: Array.from({ length: 11 }, (_, i) => `M${i + 1}`) },
+        ]);
+        expect(multi11).toEqual({ ok: false, error: "第1题选项数量需在2-10个之间" });
     });
 });

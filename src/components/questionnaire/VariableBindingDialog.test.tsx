@@ -2,7 +2,9 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { installDomGlobals } from "@/test-utils/dom";
 import { createHappinessDictionary, happinessQuestionnaire } from "@/db/seeds/happiness-topic";
 import { validateQuestionBindings } from "@/domain/variables/question-binding";
+import { validateQuestionAtIndex } from "@/lib/validate-question";
 import type { Question } from "@/lib/questionnaire-types";
+import type { VariableDictionary } from "@/domain/variables/types";
 
 const bootstrap = installDomGlobals();
 const { cleanup, fireEvent, render, waitFor } = await import("@testing-library/react");
@@ -118,4 +120,56 @@ test("already-bound fields on other questions display a duplicate-measurement hi
     );
     await select(view, "选择变量字段", "健康低糖关注度（健康低糖关注度） · 已在 Q4 绑定");
     expect(view.getByText(/已在第 Q4 题绑定/)).toBeTruthy();
+});
+
+test("binds 22-category proportion variable directly, via option sync, and 10+1 missing option cleanly", async () => {
+    const cats22 = Array.from({ length: 22 }, (_, i) => `C${String(i + 1).padStart(2, "0")}`);
+    const cats10 = Array.from({ length: 10 }, (_, i) => `K${String(i + 1).padStart(2, "0")}`);
+    const bigDict: VariableDictionary = {
+        source: "big-dict",
+        revision: 3,
+        variables: [
+            { field: "cat22", label: "细分行业", unit: "", kind: "nominal", categories: cats22.map((c) => ({ value: c, label: c })), missing: [null] },
+            { field: "cat10", label: "消费渠道", unit: "", kind: "nominal", categories: cats10.map((c) => ({ value: c, label: c })), missing: [null] },
+        ],
+    };
+
+    // 1. Direct binding of a 22-option single question
+    const q22: Question = { id: "q22", type: "single", section: "main", content: "请选择细分行业", options: cats22 };
+    const savedDirect = mock((_value: Question) => {});
+    const viewDirect = render(<VariableBindingDialog open question={q22} dictionary={bigDict} taskId={5} onConfirm={savedDirect} onOpenChange={() => {}} />);
+    await select(viewDirect, "选择变量字段", "细分行业（cat22）");
+    expect(confirm(viewDirect).disabled).toBe(false);
+    fireEvent.click(confirm(viewDirect));
+    const bound22 = savedDirect.mock.calls[0]![0];
+    expect(validateQuestionAtIndex(bound22, 1)).toBeNull();
+    expect(() => validateQuestionBindings({ ...happinessQuestionnaire, questions: [bound22] }, bigDict, 5)).not.toThrow();
+    viewDirect.unmount();
+
+    // 2. Syncing options from dictionary inside VariableBindingDialog for a 2-option placeholder question
+    const placeholder: Question = { id: "q_sync", type: "single", section: "main", content: "请选择细分行业", options: ["待填1", "待填2"] };
+    const savedSync = mock((_value: Question) => {});
+    const viewSync = render(<VariableBindingDialog open question={placeholder} dictionary={bigDict} taskId={5} onConfirm={savedSync} onOpenChange={() => {}} />);
+    await select(viewSync, "按字典变量同步选项", "细分行业（cat22 · 22 类）");
+    expect(viewSync.getByTestId("variable-binding-synced-notice").textContent).toContain("22 个有效类别");
+    expect(confirm(viewSync).disabled).toBe(false);
+    fireEvent.click(confirm(viewSync));
+    const synced22 = savedSync.mock.calls[0]![0];
+    expect(synced22.options).toEqual(cats22);
+    expect(validateQuestionAtIndex(synced22, 1)).toBeNull();
+    expect(() => validateQuestionBindings({ ...happinessQuestionnaire, questions: [synced22] }, bigDict, 5)).not.toThrow();
+    viewSync.unmount();
+
+    // 3. Binding 10 valid categories + 1 explicit missing option (= 11 options total)
+    const q11: Question = { id: "q11", type: "single", section: "main", content: "请选择消费渠道", options: [...cats10, "未使用过"] };
+    const saved11 = mock((_value: Question) => {});
+    const view11 = render(<VariableBindingDialog open question={q11} dictionary={bigDict} taskId={5} onConfirm={saved11} onOpenChange={() => {}} />);
+    await select(view11, "选择变量字段", "消费渠道（cat10）");
+    expect(confirm(view11).disabled).toBe(true);
+    await select(view11, "选择缺失选项", "未使用过");
+    expect(confirm(view11).disabled).toBe(false);
+    fireEvent.click(confirm(view11));
+    const bound11 = saved11.mock.calls[0]![0];
+    expect(validateQuestionAtIndex(bound11, 1)).toBeNull();
+    expect(() => validateQuestionBindings({ ...happinessQuestionnaire, questions: [bound11] }, bigDict, 5)).not.toThrow();
 });

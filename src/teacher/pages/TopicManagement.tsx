@@ -28,9 +28,22 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { buildDefaultSamplingPolicy, resolveSamplingPolicy, type SamplingPolicyV1 } from "@/lib/sampling-policy";
 import { isScoringWeightTotalValid, isValidScoringWeightValue, sanitizeScoringWeights } from "@/lib/scoring-weights";
 import { DEFAULT_FIELDWORK_CONFIG, resolveFieldworkConfig, type FieldworkSimulationConfig } from "@/domain/fieldwork";
+import type { VariableDictionary } from "@/domain/variables/types";
 import { clearTeacherDraft, readTeacherDraft, useTeacherId, writeTeacherDraft } from "../teacher-draft";
 
 const NEW_TOPIC_DRAFT = "topic:new";
+
+function parseStoredVariableDictionary(raw: unknown): VariableDictionary | null {
+    const value = typeof raw === "string"
+        ? (() => { try { return JSON.parse(raw); } catch { return null; } })()
+        : raw;
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const obj = value as Record<string, unknown>;
+    if (typeof obj.source !== "string" || typeof obj.revision !== "number" || !Array.isArray(obj.variables)) {
+        return null;
+    }
+    return value as VariableDictionary;
+}
 
 export function TopicManagement() {
     const teacherId = useTeacherId();
@@ -63,6 +76,8 @@ export function TopicManagement() {
     const [samplingPolicy, setSamplingPolicy] = useState<SamplingPolicyV1>(() => buildDefaultSamplingPolicy());
     const [fieldworkConfig, setFieldworkConfig] = useState<FieldworkSimulationConfig>(() => ({ ...DEFAULT_FIELDWORK_CONFIG }));
     const [savedFieldworkConfig, setSavedFieldworkConfig] = useState<FieldworkSimulationConfig>(() => ({ ...DEFAULT_FIELDWORK_CONFIG }));
+    const [variableDictionary, setVariableDictionary] = useState<VariableDictionary | null>(null);
+    const [populationVersion, setPopulationVersion] = useState(0);
     const detailLoad = useAsyncLoad("实验模板详情加载失败");
     const [uploadingExcel, setUploadingExcel] = useState(false);
     const [uploadingAttachment, setUploadingAttachment] = useState(false);
@@ -134,10 +149,8 @@ export function TopicManagement() {
             };
             setFieldMapping(loadedMapping);
             setSavedFieldMapping(parsed ? loadedMapping : null);
-            if (data.excelInfo?.columns?.length) {
-                setColumns(data.excelInfo.columns);
-            }
             if (data.excelInfo) {
+                setColumns(data.excelInfo.columns ?? []);
                 setExcelInfo({
                     rowCount: data.topic?.excelRowCount ?? 0,
                     colCount: data.excelInfo.columns.length,
@@ -147,6 +160,9 @@ export function TopicManagement() {
                     columnValuesTruncated: data.excelInfo.columnValuesTruncated,
                     ppsEligibleFields: data.excelInfo.ppsEligibleFields,
                 });
+            } else {
+                setColumns([]);
+                setExcelInfo(null);
             }
             setAttachments(data.attachments ?? []);
             setRecommendQuestions(data.recommendQuestions ?? []);
@@ -161,6 +177,7 @@ export function TopicManagement() {
             const resolvedFw = resolveFieldworkConfig(data.topic?.fieldworkConfig);
             setFieldworkConfig(resolvedFw);
             setSavedFieldworkConfig(resolvedFw);
+            setVariableDictionary(parseStoredVariableDictionary(data.topic?.variableDictionary));
         });
     }
 
@@ -226,12 +243,14 @@ export function TopicManagement() {
         setSamplingPolicy(buildDefaultSamplingPolicy());
         setFieldworkConfig({ ...DEFAULT_FIELDWORK_CONFIG });
         setSavedFieldworkConfig({ ...DEFAULT_FIELDWORK_CONFIG });
+        setVariableDictionary(null);
         setShowCreateModal(true);
     }
 
     function openEditModal(topic: Topic) {
         setSaveError(null);
         setSavedFieldMapping(null);
+        setVariableDictionary(null);
         setEditingTopicId(topic.id);
         setTopicWizardMode("edit");
         setEditingTopicPublished(topic.status === 1);
@@ -306,6 +325,8 @@ export function TopicManagement() {
         const res = await teacherApi.uploadTopicExcel(editingTopicId, file);
         setUploadingExcel(false);
         if (res.success && res.data) {
+            const resetPolicy = buildDefaultSamplingPolicy({ ppsEnabled: false, stratifiedEnabled: false });
+            const resetFieldwork = { ...DEFAULT_FIELDWORK_CONFIG };
             setExcelInfo({
                 rowCount: res.data.rowCount ?? 0,
                 colCount: res.data.colCount ?? res.data.columns.length,
@@ -317,6 +338,11 @@ export function TopicManagement() {
             setColumns(res.data.columns ?? []);
             setFieldMapping({ stratified: [], numeric: [], others: [] });
             setSavedFieldMapping(null);
+            setSamplingPolicy(resetPolicy);
+            setFieldworkConfig(resetFieldwork);
+            setSavedFieldworkConfig(resetFieldwork);
+            setVariableDictionary(null);
+            setPopulationVersion((version) => version + 1);
         } else {
             reportSaveError(res.error?.message ?? "总体数据上传失败，请重新选择文件后重试。");
         }
@@ -669,6 +695,7 @@ export function TopicManagement() {
                         setSamplingPolicy(buildDefaultSamplingPolicy());
                         setFieldworkConfig({ ...DEFAULT_FIELDWORK_CONFIG });
                         setSavedFieldworkConfig({ ...DEFAULT_FIELDWORK_CONFIG });
+                        setVariableDictionary(null);
                         setSaveError(null);
                     }
                 }}
@@ -703,6 +730,8 @@ export function TopicManagement() {
                 setSamplingPolicy={setSamplingPolicy}
                 fieldworkConfig={fieldworkConfig}
                 setFieldworkConfig={setFieldworkConfig}
+                variableDictionary={variableDictionary}
+                populationVersion={populationVersion}
                 onSubmitTopic={handleSubmitTopic}
                 onSaveFieldMapping={handleSaveFieldMapping}
                 onSaveSamplingPolicy={handleSaveSamplingPolicy}

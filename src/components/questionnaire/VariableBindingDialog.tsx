@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { Question, QuestionType } from "@/lib/questionnaire-types";
 import type { RawValue, VariableDefinition, VariableDictionary } from "@/domain/variables/types";
 import { bindingCategories, questionSignature } from "@/domain/variables/question-binding";
-import { valueKey } from "@/domain/variables/dictionary";
+import { MAX_CATEGORIES_PER_VARIABLE, valueKey } from "@/domain/variables/dictionary";
 import { QUESTION_SECTION_LABELS } from "@/lib/questionnaire-templates";
 
 interface Props {
@@ -77,32 +77,57 @@ function missingLabel(value: RawValue, variable: VariableDefinition) {
 }
 
 export function VariableBindingDialog({ open, onOpenChange, question, dictionary, taskId, otherBoundFields, onConfirm }: Props) {
-    const slots = question.type === "multiple" ? question.options ?? [] : [undefined];
+    const [workingQuestion, setWorkingQuestion] = useState<Question>(question);
+    const slots = workingQuestion.type === "multiple" ? workingQuestion.options ?? [] : [undefined];
     const [fields, setFields] = useState<string[]>([]);
     const [missingAnswer, setMissingAnswer] = useState("");
     const [missingKey, setMissingKey] = useState("");
     useEffect(() => {
         if (!open) return;
-        const mappings = slots.map(option => question.variableBinding?.mappings.find(mapping => mapping.option === option));
+        setWorkingQuestion(question);
+        const initialSlots = question.type === "multiple" ? question.options ?? [] : [undefined];
+        const mappings = initialSlots.map(option => question.variableBinding?.mappings.find(mapping => mapping.option === option));
         setFields(mappings.map(mapping => mapping?.field ?? ""));
         const variable = dictionary.variables.find(item => item.field === mappings[0]?.field);
         const missing = mappings[0]?.answers.find(item => variable?.missing.some(value => valueKey(value) === valueKey(item.value)));
         setMissingAnswer(missing?.answer ?? "");
         setMissingKey(missing ? valueKey(missing.value) : variable?.missing.length === 1 ? valueKey(variable.missing[0]!) : "");
     }, [open, question, dictionary]);
-    const candidates = useMemo(() => dictionary.variables.filter(variable => eligible(question, variable)), [dictionary, question]);
+    const candidates = useMemo(() => dictionary.variables.filter(variable => eligible(workingQuestion, variable)), [dictionary, workingQuestion]);
+    const syncableVariables = useMemo(
+        () => workingQuestion.type === "single"
+            ? dictionary.variables.filter((variable) =>
+                (variable.kind === "nominal" || variable.kind === "ordinal")
+                && bindingCategories(variable).length >= 2
+                && bindingCategories(variable).length <= MAX_CATEGORIES_PER_VARIABLE
+                && !eligible(workingQuestion, variable),
+            )
+            : [],
+        [dictionary, workingQuestion],
+    );
     const selected = candidates.find(variable => variable.field === fields[0]);
-    const needsMissing = question.type === "single" && selected
-        && answerLabels(question).length === bindingCategories(selected).length + 1;
+    const needsMissing = workingQuestion.type === "single" && selected
+        && answerLabels(workingQuestion).length === bindingCategories(selected).length + 1;
     const missingValue = selected?.missing.find(value => valueKey(value) === missingKey);
     const valid = fields.length === slots.length && fields.every(field => candidates.some(variable => variable.field === field))
         && new Set(fields).size === fields.length
-        && (!needsMissing || (answerLabels(question).includes(missingAnswer) && missingValue !== undefined));
+        && (!needsMissing || (answerLabels(workingQuestion).includes(missingAnswer) && missingValue !== undefined));
+    const optionsSynced = workingQuestion !== question;
     const answersFor = (variable: VariableDefinition) => {
         let categoryIndex = 0;
         const categories = bindingCategories(variable);
-        return answerLabels(question).map(answer => ({ answer, value: needsMissing && answer === missingAnswer
+        return answerLabels(workingQuestion).map(answer => ({ answer, value: needsMissing && answer === missingAnswer
             ? missingValue! : categories[categoryIndex++]!.value }));
+    };
+    const applyDictionaryOptions = (field: string) => {
+        const variable = dictionary.variables.find((item) => item.field === field);
+        if (!variable || workingQuestion.type !== "single") return;
+        const nextOptions = bindingCategories(variable).map((category) => category.label);
+        if (nextOptions.length < 2) return;
+        setWorkingQuestion({ ...workingQuestion, options: nextOptions });
+        setFields([variable.field]);
+        setMissingAnswer("");
+        setMissingKey(variable.missing.length === 1 ? valueKey(variable.missing[0]!) : "");
     };
     const confirm = () => {
         if (!valid) return;
@@ -110,12 +135,21 @@ export function VariableBindingDialog({ open, onOpenChange, question, dictionary
             const variable = candidates.find(item => item.field === field)!;
             return { field, ...(slots[index] === undefined ? {} : { option: slots[index] }), answers: answersFor(variable) };
         });
-        onConfirm({ ...question, variableBinding: { taskId, source: dictionary.source, revision: dictionary.revision, signature: questionSignature(question), mappings } });
+        onConfirm({
+            ...workingQuestion,
+            variableBinding: {
+                taskId,
+                source: dictionary.source,
+                revision: dictionary.revision,
+                signature: questionSignature(workingQuestion),
+                mappings,
+            },
+        });
         onOpenChange(false);
     };
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-xl bg-card">
+            <DialogContent className="max-h-[85vh] max-w-xl overflow-y-auto bg-card">
                 <DialogHeader>
                     <DialogTitle>关联总体变量</DialogTitle>
                     <DialogDescription>
@@ -125,20 +159,52 @@ export function VariableBindingDialog({ open, onOpenChange, question, dictionary
                 <div className="space-y-4 py-2">
                     <div className="rounded-surface border border-border bg-muted p-3 space-y-1">
                         <div className="text-meta font-medium text-muted-foreground">
-                            {QUESTION_SECTION_LABELS[question.section ?? "main"]} · {QUESTION_TYPE_LABELS[question.type]}
-                            {question.type === "numeric" && ` · 单位：${question.unit?.trim() || "无"}`}
-                            {question.type === "scale" && ` · ${question.scaleMin ?? 1}–${question.scaleMax ?? 5} 分`}
+                            {QUESTION_SECTION_LABELS[workingQuestion.section ?? "main"]} · {QUESTION_TYPE_LABELS[workingQuestion.type]}
+                            {workingQuestion.type === "numeric" && ` · 单位：${workingQuestion.unit?.trim() || "无"}`}
+                            {workingQuestion.type === "scale" && ` · ${workingQuestion.scaleMin ?? 1}–${workingQuestion.scaleMax ?? 5} 分`}
+                            {workingQuestion.type === "single" && ` · ${(workingQuestion.options ?? []).length} 个选项`}
                         </div>
-                        <p className="text-label font-medium text-foreground break-words">{question.content}</p>
+                        <p className="text-label font-medium text-foreground break-words">{workingQuestion.content}</p>
                     </div>
 
                     {candidates.length === 0 ? (
-                        <div role="alert" className="rounded-surface border border-warning-border bg-warning-muted p-3.5 space-y-1.5 text-warning">
-                            <p className="text-label font-semibold">当前字典没有类型、类别数量及单位均匹配的字段。</p>
-                            <p className="text-meta leading-relaxed">{describeMatchingRule(question)}</p>
+                        <div className="space-y-3">
+                            <div role="alert" className="rounded-surface border border-warning-border bg-warning-muted p-3.5 space-y-1.5 text-warning">
+                                <p className="text-label font-semibold">当前字典没有类型、类别数量及单位均匹配的字段。</p>
+                                <p className="text-meta leading-relaxed">{describeMatchingRule(workingQuestion)}</p>
+                            </div>
+                            {syncableVariables.length > 0 && (
+                                <div className="space-y-2 rounded-surface border border-border bg-muted p-3.5">
+                                    <Label className="text-foreground">按字典变量同步本题选项并关联</Label>
+                                    <p className="text-meta text-muted-foreground">
+                                        可直接采用下方分类变量的全部有效类别作为本题选项（支持最多 {MAX_CATEGORIES_PER_VARIABLE} 个类别）。
+                                    </p>
+                                    <Select value="" onValueChange={applyDictionaryOptions}>
+                                        <SelectTrigger className="w-full bg-card" aria-label="按字典变量同步选项" data-testid="variable-binding-sync-select">
+                                            <SelectValue placeholder="选择分类变量以同步其全部有效类别" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {syncableVariables.map(variable => {
+                                                const catCount = bindingCategories(variable).length;
+                                                const otherQNum = otherBoundFields?.get(variable.field);
+                                                return (
+                                                    <SelectItem key={variable.field} value={variable.field}>
+                                                        {variable.label}（{variable.field} · {catCount} 类）{otherQNum ? ` · 已在 Q${otherQNum} 绑定` : ""}
+                                                    </SelectItem>
+                                                );
+                                            })}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            )}
                         </div>
                     ) : (
                         <>
+                            {optionsSynced && selected && (
+                                <p role="status" data-testid="variable-binding-synced-notice" className="rounded-surface border border-info-border bg-info-muted px-3 py-2 text-meta text-info">
+                                    已按「{selected.label}」的 {workingQuestion.options?.length ?? 0} 个有效类别同步本题选项；点击「确认关联」后将一并更新本题选项与绑定。
+                                </p>
+                            )}
                             {slots.map((option, index) => (
                                 <div className="space-y-2" key={option ?? "single"}>
                                     <Label>{option === undefined ? "变量字段" : `选项“${option}”的二值字段`}</Label>
@@ -171,17 +237,22 @@ export function VariableBindingDialog({ open, onOpenChange, question, dictionary
                                             提示：字段「{fields[index]}」已在第 Q{otherBoundFields.get(fields[index]!)} 题绑定，建议避免重复测量同一指标。
                                         </p>
                                     )}
-                                    {fields[index] && question.type !== "numeric" && (!needsMissing || valid) && (
-                                        <p className="text-meta text-muted-foreground">
-                                            {(() => {
-                                                const variable = candidates.find(item => item.field === fields[index]);
-                                                if (!variable) return "";
-                                                return answersFor(variable).map(item => `${item.answer} → ${variable.missing.some(value => valueKey(value) === valueKey(item.value))
-                                                    ? missingLabel(item.value, variable)
-                                                    : bindingCategories(variable).find(category => valueKey(category.value) === valueKey(item.value))?.label}`).join("；");
-                                            })()}
-                                        </p>
-                                    )}
+                                    {fields[index] && workingQuestion.type !== "numeric" && (!needsMissing || valid) && (() => {
+                                        const variable = candidates.find(item => item.field === fields[index]);
+                                        if (!variable) return null;
+                                        const previewAnswers = answersFor(variable);
+                                        const previewText = previewAnswers.map(item => `${item.answer} → ${variable.missing.some(value => valueKey(value) === valueKey(item.value))
+                                            ? missingLabel(item.value, variable)
+                                            : bindingCategories(variable).find(category => valueKey(category.value) === valueKey(item.value))?.label}`).join("；");
+                                        return (
+                                            <p className={previewAnswers.length > 10
+                                                ? "max-h-40 overflow-y-auto rounded-control border border-border bg-muted px-3 py-2 text-meta text-muted-foreground"
+                                                : "text-meta text-muted-foreground"}
+                                            >
+                                                {previewText}
+                                            </p>
+                                        );
+                                    })()}
                                 </div>
                             ))}
                             {needsMissing && selected && (
@@ -192,7 +263,7 @@ export function VariableBindingDialog({ open, onOpenChange, question, dictionary
                                             <SelectValue placeholder="请选择，系统不会自动推断" />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            {answerLabels(question).map(answer => (
+                                            {answerLabels(workingQuestion).map(answer => (
                                                 <SelectItem key={answer} value={answer}>{answer}</SelectItem>
                                             ))}
                                         </SelectContent>
@@ -215,6 +286,31 @@ export function VariableBindingDialog({ open, onOpenChange, question, dictionary
                                         <p className="text-meta text-muted-foreground">对应{missingLabel(selected.missing[0]!, selected)}</p>
                                     )}
                                 </div>
+                            )}
+                            {syncableVariables.length > 0 && (
+                                <details className="rounded-surface border border-border bg-muted px-3 py-2.5">
+                                    <summary className="cursor-pointer text-meta font-medium text-muted-foreground">
+                                        需要关联其他类别数的变量？可按字典有效类别同步本题选项
+                                    </summary>
+                                    <div className="mt-2">
+                                        <Select value="" onValueChange={applyDictionaryOptions}>
+                                            <SelectTrigger className="w-full bg-card" aria-label="按字典变量同步选项" data-testid="variable-binding-sync-select">
+                                                <SelectValue placeholder="选择分类变量以同步其全部有效类别" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {syncableVariables.map(variable => {
+                                                    const catCount = bindingCategories(variable).length;
+                                                    const otherQNum = otherBoundFields?.get(variable.field);
+                                                    return (
+                                                        <SelectItem key={variable.field} value={variable.field}>
+                                                            {variable.label}（{variable.field} · {catCount} 类）{otherQNum ? ` · 已在 Q${otherQNum} 绑定` : ""}
+                                                        </SelectItem>
+                                                    );
+                                                })}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                </details>
                             )}
                         </>
                     )}

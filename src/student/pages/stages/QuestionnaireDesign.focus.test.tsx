@@ -93,3 +93,127 @@ test("confirming question deletion in Stage 1 QuestionnaireDesign restores focus
     const addQuestionBtn = view.getByTestId("student-questionnaire-add-question");
     await waitFor(() => expect(document.activeElement === addQuestionBtn).toBe(true));
 });
+
+test("Stage 1 Step 4 checklist flags inverted scale consistently with structureScore and blocks preview", async () => {
+    dom = installDomGlobals("http://localhost/student/task/1/experiment");
+    localStorage.clear();
+    globalThis.fetch = (async () => Response.json({ success: true, data: { dictionary: null, recommendQuestions: [] } })) as unknown as typeof fetch;
+
+    mockExperimentContext = {
+        experiment: {
+            id: 22,
+            taskId: 1,
+            version: 1,
+            currentStage: 1,
+            status: "in_progress",
+            questionnaire: {
+                title: "倒置量表检测问卷",
+                welcomeText: "<p>感谢参与本次商业统计调研问卷，本问卷预计耗时三分钟，数据仅用于教学分析。</p>",
+                endingText: "<p>问卷已全部填写完毕，非常感谢您的认真作答与大力支持！</p>",
+                questions: [
+                    { id: "q1", type: "scale", content: "倒置评分题", scaleMin: 8, scaleMax: 5 },
+                    { id: "q2", type: "boolean", content: "是否同意参与" },
+                    { id: "q3", type: "boolean", content: "是否近期消费" },
+                    { id: "q4", type: "boolean", content: "是否会员" },
+                    { id: "q5", type: "boolean", content: "是否推荐他人" },
+                ],
+            },
+            samplePlan: null,
+            samplingResults: null,
+            reportContent: null,
+            stage1CompletedAt: null,
+            stage2CompletedAt: null,
+            stage3CompletedAt: null,
+            stage4CompletedAt: null,
+            populationSize: 500,
+        },
+        populationSize: 500,
+        isSaving: false,
+        refreshRequired: false,
+        requireRefresh: () => undefined,
+        updateExperiment: () => undefined,
+        reloadExperiment: async () => undefined,
+        completeStage: async () => true,
+    };
+
+    const view = render(<QuestionnaireDesign />);
+    fireEvent.click(view.getByTestId("student-questionnaire-step-4"));
+
+    await waitFor(() => expect(view.getByText(/作答配置：Q1 需检查/)).toBeTruthy());
+    expect(view.getByTestId("student-questionnaire-structure").textContent).toContain("Q1 的作答配置无效");
+    expect((view.getByTestId("student-questionnaire-start-preview") as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("Stage 1 imports a 22-category recommended target question, auto-binds it, and unlocks dry-run preview", async () => {
+    dom = installDomGlobals("http://localhost/student/task/9/experiment");
+    localStorage.clear();
+    const cats22 = Array.from({ length: 22 }, (_, i) => `C${String(i + 1).padStart(2, "0")}`);
+    const dictionary = {
+        source: "cat22-source",
+        revision: 1,
+        variables: [
+            { field: "id", label: "编号", unit: "", kind: "identifier", categories: [], missing: [] },
+            { field: "cat22", label: "主分类22", unit: "", kind: "nominal", categories: cats22.map((c) => ({ value: c, label: c })), missing: [null] },
+        ],
+    };
+    const recommended = [
+        { id: "rq_cat22", type: "single", section: "main", content: "请问您的「主分类22」属于以下哪一类别？", options: cats22 },
+    ];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (url.includes("/variables")) {
+            return Response.json({ success: true, data: { dictionary } });
+        }
+        return Response.json({ success: true, data: { recommendQuestions: recommended } });
+    }) as unknown as typeof fetch;
+
+    mockExperimentContext = {
+        experiment: {
+            id: 23,
+            taskId: 9,
+            version: 1,
+            currentStage: 1,
+            status: "in_progress",
+            analysisTarget: { inferred: false, target: { kind: "proportion", field: "cat22", value: "C01" } },
+            questionnaire: {
+                title: "22类目标比例调研",
+                welcomeText: "<p>感谢参与本次商业统计调研问卷，本问卷预计耗时三分钟，数据仅用于教学分析。</p>",
+                endingText: "<p>问卷已全部填写完毕，非常感谢您的认真作答与大力支持！</p>",
+                questions: [
+                    { id: "q2", type: "boolean", content: "是否目标受访者" },
+                    { id: "q3", type: "boolean", content: "是否近期消费" },
+                    { id: "q4", type: "boolean", content: "是否会员" },
+                    { id: "q5", type: "boolean", content: "是否推荐他人" },
+                ],
+            },
+            samplePlan: null,
+            samplingResults: null,
+            reportContent: null,
+            stage1CompletedAt: null,
+            stage2CompletedAt: null,
+            stage3CompletedAt: null,
+            stage4CompletedAt: null,
+            populationSize: 500,
+        },
+        populationSize: 500,
+        isSaving: false,
+        refreshRequired: false,
+        requireRefresh: () => undefined,
+        updateExperiment: () => undefined,
+        reloadExperiment: async () => undefined,
+        completeStage: async () => true,
+    };
+
+    const view = render(<QuestionnaireDesign />);
+    fireEvent.click(view.getByTestId("student-questionnaire-step-2"));
+    await waitFor(() => expect(view.getByTestId("student-questionnaire-use-all-recommend")).toBeTruthy());
+    fireEvent.click(view.getByTestId("student-questionnaire-use-all-recommend"));
+
+    await waitFor(() => expect(view.getByText(/已关联变量：cat22（主指标）/)).toBeTruthy());
+    expect((view.getByTestId("student-questionnaire-next") as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(view.getByTestId("student-questionnaire-step-4"));
+    await waitFor(() => expect(view.getByText("作答配置：配置有效")).toBeTruthy());
+    expect(view.getByTestId("student-questionnaire-structure").textContent).toContain("100 / 100");
+    expect((view.getByTestId("student-questionnaire-start-preview") as HTMLButtonElement).disabled).toBe(false);
+});

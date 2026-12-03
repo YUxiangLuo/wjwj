@@ -468,9 +468,14 @@ export function QuestionnaireDesign() {
 
     const canProceed = basicValidationPassed && validation.previewCompleted;
     const canAdvanceToNextStep = canAdvanceQuestionnaireStep(step, validation);
+    const hasUnboundExtendedSingle = questions.some(
+        (q) => q.type === "single"
+            && (q.options?.filter((o) => o.trim()).length ?? 0) > 10
+            && !(q.variableBinding?.mappings?.length),
+    );
     const stepHint = step === 1
         ? !validation.title ? "请填写 1–100 字的问卷标题。" : !validation.welcomeText ? "欢迎语需 20–1000 字，说明调查目的与隐私保护方式。" : "开场已就绪，可以继续设计题目。"
-        : step === 2 ? !validation.questionCount ? "本实验需要 5–50 道题，请先补齐题目。" : !validation.optionCount ? "部分题目的选项不完整，请先编辑修正。" : !targetBindingPassed ? `请将核心指标「${primaryTargetField}」关联到对应题目（可点上方一键智能绑定）。` : "题目与核心测量绑定已就绪，可以继续写结束语。"
+        : step === 2 ? !validation.questionCount ? "本实验需要 5–50 道题，请先补齐题目。" : !validation.optionCount ? (hasUnboundExtendedSingle ? "超过 10 个选项的单选题须先关联数据字典变量，或删减至 10 项以内。" : "部分题目的选项或量表范围配置无效，请先编辑修正。") : !targetBindingPassed ? `请将核心指标「${primaryTargetField}」关联到对应题目（可点上方一键智能绑定）。` : "题目与核心测量绑定已就绪，可以继续写结束语。"
             : step === 3 ? !validation.endingText ? "结束语需 20–1000 字，感谢受访者并说明调查结束。" : "结束语已就绪，接下来检查并试填。"
                 : !basicValidationPassed ? "请先修正校验清单中的必填或核心变量绑定项，再开始试填。" : !isPreviewValid ? "请完整试填当前版本，检查题意和作答方式。" : "检查已完成，可以保存问卷并进入首轮试投。";
 
@@ -647,7 +652,13 @@ export function QuestionnaireDesign() {
                                                                 {QUESTION_SECTION_LABELS[q.section ?? "main"]}
                                                             </Badge>
                                                         </div>
-                                                        {q.options && q.options.length > 0 && <p className="text-meta leading-relaxed text-muted-foreground">选项：{q.options.join("；")}</p>}
+                                                        {q.options && q.options.length > 0 && (
+                                                            <p className="text-meta leading-relaxed text-muted-foreground">
+                                                                {q.options.length > 12
+                                                                    ? `选项（共 ${q.options.length} 项）：${q.options.slice(0, 10).join("；")} …`
+                                                                    : `选项：${q.options.join("；")}`}
+                                                            </p>
+                                                        )}
                                                         {q.type === "scale" && (
                                                             <p className="text-meta leading-relaxed text-muted-foreground">
                                                                 量表：{q.scaleMin ?? 1}–{q.scaleMax ?? 5} 分（{q.scaleMinLabel || "最低"} — {q.scaleMaxLabel || "最高"}）
@@ -1003,7 +1014,7 @@ export function QuestionnaireDesign() {
                                                 <AlertCircle className="w-4 h-4 text-destructive shrink-0" />
                                             )}
                                             <span className={`text-label ${validation.optionCount ? "text-foreground" : "text-destructive"}`}>
-                                                选项配置：{validation.optionCount ? "配置有效" : `Q${invalidOptionQuestions.slice(0, 5).join("、")} 需检查`}
+                                                作答配置：{validation.optionCount ? "配置有效" : `Q${invalidOptionQuestions.slice(0, 5).join("、")} 需检查`}
                                             </span>
                                         </div>
                                         {!validation.optionCount && (
@@ -1232,6 +1243,7 @@ export function QuestionnaireDesign() {
                 open={editorOpen}
                 onOpenChange={setEditorOpen}
                 question={editingQuestion}
+                dictionary={dictionary}
                 onSave={handleSaveQuestion}
             />
             {bindingQuestion && dictionary && experiment?.taskId && <VariableBindingDialog

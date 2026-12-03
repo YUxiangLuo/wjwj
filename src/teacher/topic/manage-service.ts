@@ -296,6 +296,7 @@ export async function replaceTopicExcelData(params: {
                     excelFilePath: filePath,
                     excelRowCount: parsed.rowCount,
                     fieldMapping: null,
+                    samplingPolicy: buildDefaultSamplingPolicy({ ppsEnabled: false, stratifiedEnabled: false }),
                     fieldworkConfig: { ...DEFAULT_FIELDWORK_CONFIG },
                     variableDictionary: null,
                     variableRevision: currentTopic.variableRevision + 1,
