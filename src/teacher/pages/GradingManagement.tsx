@@ -14,9 +14,18 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { StatusBadge } from "@/components/StatusBadge";
+import { IconTile } from "@/components/IconTile";
 import { PageHeader } from "@/components/PageHeader";
+import { cn } from "@/lib/utils";
 import { formatDateTimeDisplay } from "@/utils/format";
-import { teacherApi, type GradingItem } from "../api-client";
+import { teacherApi, type GradingItem, type GradingStatus } from "../api-client";
+import { resolveCaseTone } from "../case-tone";
+
+const AVATAR_TONE_CLASSES: Record<GradingStatus, string> = {
+    submitted: "border border-warning-border bg-warning-muted text-warning",
+    graded: "border border-success-border bg-success-muted text-success",
+    rejected: "border border-destructive-border bg-destructive-muted text-destructive",
+};
 
 const PAGE_SIZE = 20;
 
@@ -83,23 +92,28 @@ export function GradingManagement() {
     };
 
     const badge = (item: GradingItem) => {
-        if (item.status === "submitted") return <StatusBadge intent="warning">待批改</StatusBadge>;
-        if (item.status === "graded") return <StatusBadge intent="success">已批改 {item.score ?? 0} 分</StatusBadge>;
-        return <StatusBadge intent="destructive">已驳回</StatusBadge>;
+        if (item.status === "submitted") return <StatusBadge intent="warning" dot>待批改</StatusBadge>;
+        if (item.status === "graded") return <StatusBadge intent="success" dot>已批改 {item.score ?? 0} 分</StatusBadge>;
+        return <StatusBadge intent="destructive" dot>已驳回</StatusBadge>;
     };
     const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
     return (
         <div className="space-y-4">
             <p className="text-label text-muted-foreground">评分直接写入学生当前实验；驳回后学生可修改并覆盖重交。</p>
-            {taskId !== null && <div className="flex items-center justify-between gap-3 rounded-surface border border-border bg-muted px-4 py-2.5 text-label text-foreground">
-                <span>当前仅显示任务 #{taskId} 的作业，搜索和连续批改均限于此任务。</span>
-                <Button variant="outline" size="sm" className="bg-card" onClick={() => setSearchParams(listQuery(status, appliedKeyword, 1, null))}>查看全部任务</Button>
-            </div>}
-            <Card className="gap-0 overflow-hidden border-border bg-card py-0">
-                <PageHeader as={CardHeader} className="flex-wrap border-b border-border px-5 py-4 [.border-b]:pb-4">
+            {taskId !== null && (
+                <div
+                    data-testid="teacher-grading-task-banner"
+                    className="flex items-center justify-between gap-3 rounded-surface border border-info-border bg-info-muted px-4 py-2.5 text-label text-info"
+                >
+                    <span className="font-medium">当前仅显示任务 #{taskId} 的作业，搜索和连续批改均限于此任务。</span>
+                    <Button variant="outline" size="sm" className="shrink-0 bg-surface-container-lowest" onClick={() => setSearchParams(listQuery(status, appliedKeyword, 1, null))}>查看全部任务</Button>
+                </div>
+            )}
+            <Card variant="elevated" className="gap-0 overflow-hidden py-0">
+                <PageHeader as={CardHeader} className="flex-wrap border-b border-outline-variant px-5 py-4 [.border-b]:pb-4">
                     <div>
-                        <CardTitle className="text-section-title font-medium text-foreground">批改列表</CardTitle>
+                        <CardTitle className="text-section-title font-semibold text-foreground">批改列表</CardTitle>
                         <p className="mt-0.5 text-meta text-muted-foreground">共 {total} 条记录</p>
                     </div>
                     <div className="flex w-auto flex-row flex-wrap items-center gap-2.5">
@@ -139,18 +153,24 @@ export function GradingManagement() {
                     {loading ? (
                         <p className="py-12 text-center text-label text-muted-foreground" role="status">加载中...</p>
                     ) : items.length > 0 ? (
-                        <div className="divide-y divide-border">
+                        <div className="divide-y divide-outline-variant">
                             {items.map((item) => {
                                 const detailHref = `/grading/${item.id}${searchParams.size ? `?${searchParams}` : ""}`;
                                 const isPending = item.status === "submitted";
+                                const caseTone = resolveCaseTone(item.topicId, item.topic);
                                 return (
                                     <div
                                         key={item.id}
-                                        className="flex cursor-pointer flex-row items-center gap-3.5 px-5 py-3.5 transition-none hover:bg-muted"
+                                        data-testid={`teacher-grading-row-${item.id}`}
+                                        data-task-tone={caseTone}
+                                        className="flex cursor-pointer flex-row items-center gap-3.5 px-5 py-3.5 transition-colors duration-100 hover:bg-surface-container-low"
                                         onClick={() => navigate(detailHref)}
                                     >
                                         <Avatar className="h-9 w-9">
-                                            <AvatarFallback className="bg-accent font-medium text-accent-foreground">
+                                            <AvatarFallback
+                                                data-status-tone={item.status}
+                                                className={cn("font-semibold", AVATAR_TONE_CLASSES[item.status])}
+                                            >
                                                 {item.studentName.charAt(0)}
                                             </AvatarFallback>
                                         </Avatar>
@@ -159,7 +179,14 @@ export function GradingManagement() {
                                                 {item.studentName}{" "}
                                                 <span className="font-mono text-meta font-normal text-muted-foreground">{item.studentId}</span>
                                             </div>
-                                            <p className="mt-0.5 truncate text-meta text-muted-foreground">{item.className} · {item.topic}</p>
+                                            <p className="mt-0.5 flex items-center gap-1.5 text-meta text-muted-foreground">
+                                                <span
+                                                    aria-hidden="true"
+                                                    data-task-tone={caseTone}
+                                                    className="task-tone-dot h-2 w-2 shrink-0 rounded-circle"
+                                                />
+                                                <span className="min-w-0 truncate">{item.className} · {item.topic}</span>
+                                            </p>
                                         </div>
                                         <div className="shrink-0 text-right">
                                             {badge(item)}
@@ -186,7 +213,9 @@ export function GradingManagement() {
                         </div>
                     ) : !loadError ? (
                         <div className="grid place-items-center gap-2 py-14 text-muted-foreground">
-                            <ClipboardList className="h-7 w-7" />
+                            <IconTile intent="neutral">
+                                <ClipboardList className="h-5 w-5" aria-hidden="true" />
+                            </IconTile>
                             <p className="text-label">{status === "pending" ? "当前没有待批改作业" : "暂无记录"}</p>
                             {appliedKeyword ? (
                                 <Button

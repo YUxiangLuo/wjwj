@@ -7,9 +7,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { Users, Search } from "lucide-react";
+import { Calendar, School, Search, Users } from "lucide-react";
+import { KpiStatCard } from "@/components/KpiStatCard";
 import { teacherApi, type TeacherClass } from "../api-client";
 import { PageHeader } from "@/components/PageHeader";
+import { cn } from "@/lib/utils";
 
 export function ClassManagement() {
     const [classes, setClasses] = useState<TeacherClass[]>([]);
@@ -50,19 +52,34 @@ export function ClassManagement() {
         <div className="space-y-4">
             <p className="text-label text-muted-foreground">查看班级名单与学期分布。</p>
 
-            <dl aria-label="班级概览" className="grid grid-cols-3 gap-3.5">
-                {[["班级总数", summary.total], ["学生总数", summary.studentTotal], ["学期数量", summary.semesterCount]].map(([label, value]) => (
-                    <div key={label} className="rounded-surface border border-border bg-card px-4 py-3">
-                        <dt className="text-meta font-medium text-muted-foreground">{label}</dt>
-                        <dd className="mt-1 text-page-title font-medium tabular-nums text-foreground">{loading || loadError ? "-" : value}</dd>
-                    </div>
-                ))}
-            </dl>
+            <section aria-label="班级概览" className="grid grid-cols-3 gap-3.5">
+                <KpiStatCard
+                    label="班级总数"
+                    value={loading || loadError ? "-" : summary.total}
+                    icon={School}
+                    intent="primary"
+                    className="py-3"
+                />
+                <KpiStatCard
+                    label="学生总数"
+                    value={loading || loadError ? "-" : summary.studentTotal}
+                    icon={Users}
+                    intent="tertiary"
+                    className="py-3"
+                />
+                <KpiStatCard
+                    label="学期数量"
+                    value={loading || loadError ? "-" : summary.semesterCount}
+                    icon={Calendar}
+                    intent="neutral"
+                    className="py-3"
+                />
+            </section>
 
-            <Card className="gap-0 overflow-hidden border-border bg-card py-0">
-                <PageHeader as={CardHeader} className="flex-wrap border-b border-border px-5 py-4 [.border-b]:pb-4">
+            <Card variant="elevated" className="gap-0 overflow-hidden py-0">
+                <PageHeader as={CardHeader} className="flex-wrap border-b border-outline-variant px-5 py-4 [.border-b]:pb-4">
                     <div>
-                        <CardTitle className="text-section-title font-medium text-foreground">班级列表</CardTitle>
+                        <CardTitle className="text-section-title font-semibold text-foreground">班级列表</CardTitle>
                         <p className="mt-0.5 text-meta text-muted-foreground">
                             {loading || loadError ? "共 - 条数据" : `共 ${filteredClasses.length} 条数据`}
                         </p>
@@ -104,21 +121,28 @@ export function ClassManagement() {
                     ) : (
                         <Table aria-label="班级列表">
                             <TableHeader>
-                                <TableRow className="border-border">
-                                    <TableHead className="text-muted-foreground">班级名称</TableHead>
-                                    <TableHead className="text-muted-foreground">学期</TableHead>
-                                    <TableHead className="text-muted-foreground">学生人数</TableHead>
-                                    <TableHead className="text-muted-foreground">创建时间</TableHead>
-                                    <TableHead className="text-right text-muted-foreground">操作</TableHead>
+                                <TableRow>
+                                    <TableHead>班级名称</TableHead>
+                                    <TableHead>学期</TableHead>
+                                    <TableHead>学生人数</TableHead>
+                                    <TableHead>创建时间</TableHead>
+                                    <TableHead className="text-right">操作</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {filteredClasses.map((cls) => (
-                                    <TableRow data-testid={`teacher-class-row-${cls.id}`} key={cls.id} className="border-border transition-none hover:bg-muted">
+                                    <TableRow data-testid={`teacher-class-row-${cls.id}`} key={cls.id}>
                                         <TableCell className="font-medium text-foreground">{cls.name}</TableCell>
                                         <TableCell className="text-foreground">{cls.semester || "-"}</TableCell>
                                         <TableCell>
-                                            <span className="inline-flex items-center rounded-control bg-muted px-2 py-0.5 text-meta font-medium tabular-nums text-foreground">
+                                            <span
+                                                className={cn(
+                                                    "inline-flex items-center rounded-control border px-2 py-0.5 text-meta font-medium tabular-nums",
+                                                    cls.studentCount > 0
+                                                        ? "border-primary-border bg-primary-muted text-primary"
+                                                        : "border-outline-variant bg-muted text-muted-foreground",
+                                                )}
+                                            >
                                                 {cls.studentCount} 人
                                             </span>
                                         </TableCell>

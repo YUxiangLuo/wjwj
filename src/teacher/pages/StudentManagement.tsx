@@ -254,8 +254,8 @@ export function StudentManagement() {
     return (
         <div className="space-y-4">
             {loadError && <RequestError message={loadError} onRetry={() => void loadData()} retrying={loading} backTo="/class" backLabel="返回班级列表" />}
-            <div className="flex items-center gap-3">
-                <Button asChild variant="ghost" size="sm" className="text-muted-foreground hover:bg-muted hover:text-foreground">
+            <div className="flex items-center gap-3 rounded-surface border border-outline-variant bg-surface-container-low px-3 py-1.5">
+                <Button asChild variant="ghost" size="sm" className="text-muted-foreground hover:bg-surface-container hover:text-foreground">
                     <Link to="/class">
                         <ArrowLeft className="mr-1 h-4 w-4" />
                         返回
@@ -263,13 +263,13 @@ export function StudentManagement() {
                 </Button>
                 <span className="text-muted-foreground" aria-hidden="true">/</span>
                 <span className="text-label text-muted-foreground">班级</span>
-                <span className="text-label font-medium text-foreground">{classInfo?.name}</span>
+                <span className="text-label font-semibold text-foreground">{classInfo?.name}</span>
             </div>
 
-            <Card className="gap-0 overflow-hidden border-border bg-card py-0">
-                <PageHeader as={CardHeader} className="flex-wrap border-b border-border px-5 py-4 [.border-b]:pb-4">
+            <Card variant="elevated" className="gap-0 overflow-hidden py-0">
+                <PageHeader as={CardHeader} className="flex-wrap border-b border-outline-variant px-5 py-4 [.border-b]:pb-4">
                     <div>
-                        <CardTitle className="text-section-title font-medium text-foreground">学生列表</CardTitle>
+                        <CardTitle className="text-section-title font-semibold text-foreground">学生列表</CardTitle>
                         <p className="mt-0.5 text-meta text-muted-foreground">
                             {loading || loadError ? "共 - 人" : `共 ${totalStudents} 人${appliedSearch ? `（筛选：${appliedSearch}）` : ""}`}
                         </p>
@@ -323,11 +323,11 @@ export function StudentManagement() {
                 <CardContent className="p-0">
                     <Table aria-label="学生列表">
                         <TableHeader>
-                            <TableRow className="border-border">
-                                <TableHead className="text-muted-foreground">学号</TableHead>
-                                <TableHead className="text-muted-foreground">姓名</TableHead>
-                                <TableHead className="text-muted-foreground">邮箱</TableHead>
-                                <TableHead className="text-right text-muted-foreground">操作</TableHead>
+                            <TableRow>
+                                <TableHead>学号</TableHead>
+                                <TableHead>姓名</TableHead>
+                                <TableHead>邮箱</TableHead>
+                                <TableHead className="text-right">操作</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -364,7 +364,7 @@ export function StudentManagement() {
                                     </TableCell>
                                 </TableRow>
                             ) : filteredStudents.map((student) => (
-                                <TableRow data-testid={`teacher-student-row-${student.id}`} key={student.id} className="border-border transition-none hover:bg-muted">
+                                <TableRow data-testid={`teacher-student-row-${student.id}`} key={student.id}>
                                     <TableCell className="font-mono text-foreground">{student.studentId}</TableCell>
                                     <TableCell className="font-medium text-foreground">{student.name}</TableCell>
                                     <TableCell className="text-muted-foreground">{student.email || "-"}</TableCell>

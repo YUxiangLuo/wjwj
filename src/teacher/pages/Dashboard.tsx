@@ -6,9 +6,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { RichTextContent } from "@/components/RichTextContent";
-import { KpiStatCard } from "@/components/KpiStatCard";
+import { KpiStatCard, type KpiStatIntent } from "@/components/KpiStatCard";
 import { TeacherActiveTasksStructureCard } from "@/components/charts/PortalAnalyticsCharts";
 import { teacherApi, type TeacherStats, type TeacherAnnouncement } from "../api-client";
+import { resolveCaseTone } from "../case-tone";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatDateTimeDisplay } from "@/utils/format";
 
@@ -55,18 +56,18 @@ export function Dashboard() {
         setSelectedAnnouncement(item);
     }
 
-    const statMeta = (label: string) => {
+    const statMeta = (label: string, value: number): { to?: string; icon: typeof ClipboardList; hint?: string; intent: KpiStatIntent } => {
         switch (label) {
             case "我的班级":
-                return { to: "/class", icon: School, hint: "授课班级与名册" };
+                return { to: "/class", icon: School, hint: "授课班级与名册", intent: "neutral" };
             case "我的实验模板":
-                return { to: "/topic", icon: BookOpen, hint: "案例与投放配置" };
+                return { to: "/topic", icon: BookOpen, hint: "案例与投放配置", intent: "tertiary" };
             case "待批改作业":
-                return { to: "/grading", icon: PenLine, hint: "多轮调优批改" };
+                return { to: "/grading", icon: PenLine, hint: "多轮调优批改", intent: value > 0 ? "warning" : "success" };
             case "进行中实验任务":
-                return { to: "/task", icon: ClipboardList, hint: "五阶段实训跟踪" };
+                return { to: "/task", icon: ClipboardList, hint: "五阶段实训跟踪", intent: "primary" };
             default:
-                return { to: undefined, icon: ClipboardList, hint: undefined };
+                return { to: undefined, icon: ClipboardList, hint: undefined, intent: "neutral" };
         }
     };
 
@@ -84,14 +85,19 @@ export function Dashboard() {
             {announcements.length > 0 && (() => {
                 const latest = announcements[0]!;
                 return (
-                    <div className="flex items-center gap-3 rounded-surface border border-border bg-muted px-3.5 py-2">
-                        <Megaphone className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <div
+                        data-testid="teacher-dashboard-announcements"
+                        className="flex items-center gap-3 rounded-surface border border-primary-border bg-primary-muted px-3.5 py-2"
+                    >
+                        <Megaphone className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                         <span className="min-w-0 flex-1 truncate text-label font-medium text-foreground">{latest.title}</span>
-                        <span className="shrink-0 text-meta tabular-nums text-muted-foreground">{announcements.length} 条通知</span>
+                        <span className="shrink-0 rounded-pill border border-primary-border bg-surface-container-lowest px-2.5 py-0.5 text-meta font-medium tabular-nums text-primary">
+                            {announcements.length} 条通知
+                        </span>
                         <Button
                             variant="ghost"
                             size="sm"
-                            className="h-7 shrink-0 px-2.5 text-primary hover:bg-accent hover:text-accent-foreground"
+                            className="h-7 shrink-0 px-2.5 text-primary hover:bg-primary-container hover:text-primary-container-foreground"
                             onClick={() => setShowAnnouncements(true)}
                         >
                             查看详情
@@ -103,7 +109,7 @@ export function Dashboard() {
 
             <div className="grid grid-cols-4 gap-3.5">
                 {stats.length > 0 ? stats.map((stat) => {
-                    const meta = statMeta(stat.label);
+                    const meta = statMeta(stat.label, stat.value);
                     return (
                         <KpiStatCard
                             key={stat.label}
@@ -112,7 +118,7 @@ export function Dashboard() {
                             loading={loading}
                             to={meta.to}
                             icon={meta.icon}
-                            intent="neutral"
+                            intent={meta.intent}
                             hint={meta.hint}
                             className="py-3"
                         />
@@ -124,15 +130,15 @@ export function Dashboard() {
                 ) : null}
             </div>
 
-            <Card className="gap-0 overflow-hidden border-border bg-card py-0" data-testid="teacher-dashboard-active-tasks">
-                <CardHeader className="flex flex-row items-center justify-between border-b border-border px-5 py-3.5 [.border-b]:pb-3.5">
+            <Card variant="elevated" className="gap-0 overflow-hidden py-0" data-testid="teacher-dashboard-active-tasks">
+                <CardHeader className="flex flex-row items-center justify-between border-b border-outline-variant bg-surface-container-low px-5 py-3.5 [.border-b]:pb-3.5">
                     <div>
-                        <CardTitle className="text-section-title font-medium text-foreground">当前活动商务调研任务</CardTitle>
+                        <CardTitle className="text-section-title font-semibold text-foreground">当前活动商务调研任务</CardTitle>
                         <p className="mt-0.5 text-meta text-muted-foreground">实时追踪各班试投质检、二轮抽样调优与商业报告提交进度</p>
                     </div>
                     <Button variant="outline" size="sm" asChild><Link to="/task">全部实验任务</Link></Button>
                 </CardHeader>
-                <CardContent className="divide-y divide-border p-0">
+                <CardContent className="divide-y divide-outline-variant p-0">
                     {loading ? (
                         <div role="status" aria-live="polite" className="flex items-center justify-center py-8 text-label text-muted-foreground">加载中...</div>
                     ) : loadError ? (
@@ -162,23 +168,47 @@ export function Dashboard() {
                         </div>
                     ) : activeTasks.map((item) => {
                         const progress = item.total > 0 ? Math.round(item.completed / item.total * 100) : 0;
+                        const caseTone = resolveCaseTone(item.topicId, item.templateName);
                         return (
-                            <Link key={item.id} to={`/task/${item.id}/progress`} className="grid grid-cols-[minmax(0,1fr)_minmax(11rem,14rem)_10.5rem_1rem] items-center gap-x-4 px-5 py-3.5 transition-none hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+                            <Link
+                                key={item.id}
+                                to={`/task/${item.id}/progress`}
+                                data-task-tone={caseTone}
+                                className="grid grid-cols-[minmax(0,1fr)_minmax(11rem,14rem)_10.5rem_1rem] items-center gap-x-4 px-5 py-3.5 transition-colors duration-100 hover:bg-surface-container-low focus-visible:bg-surface-container-low focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                            >
                                 <div className="min-w-0">
-                                    <p className="break-words text-label font-medium text-foreground">{item.templateName}</p>
-                                    <p className="mt-0.5 truncate text-meta text-muted-foreground">{item.className}</p>
+                                    <div className="flex items-start gap-2">
+                                        <span
+                                            aria-hidden="true"
+                                            data-task-tone={caseTone}
+                                            className="task-tone-dot mt-1.5 h-2.5 w-2.5 shrink-0 rounded-circle"
+                                        />
+                                        <p className="min-w-0 flex-1 break-words text-label font-medium text-foreground">{item.templateName}</p>
+                                    </div>
+                                    <p className="mt-0.5 truncate pl-4.5 text-meta text-muted-foreground">{item.className}</p>
                                 </div>
                                 <div className="min-w-0">
                                     <div className="flex justify-between text-meta tabular-nums text-muted-foreground">
                                         <span>已提交 {item.completed}/{item.total}</span>
-                                        <span aria-hidden="true" className="font-medium text-foreground">{progress}%</span>
+                                        <span aria-hidden="true" className="font-semibold text-foreground">{progress}%</span>
                                     </div>
-                                    <Progress aria-label={`${item.templateName}提交进度`} value={progress} className="mt-1.5 h-2" />
+                                    <Progress
+                                        aria-label={`${item.templateName}提交进度`}
+                                        value={progress}
+                                        intent={progress >= 100 ? "success" : "primary"}
+                                        className="mt-1.5 h-2"
+                                    />
                                 </div>
                                 <div className="min-w-0 text-right">
                                     <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
-                                        <StatusBadge intent={item.pending > 0 ? "warning" : "neutral"}>待批改 {item.pending}</StatusBadge>
-                                        {item.rejected > 0 && <StatusBadge intent="destructive">需重做 {item.rejected}</StatusBadge>}
+                                        {item.pending > 0 ? (
+                                            <StatusBadge intent="warning" dot>待批改 {item.pending}</StatusBadge>
+                                        ) : item.completed > 0 && item.rejected === 0 ? (
+                                            <StatusBadge intent="success">已全批</StatusBadge>
+                                        ) : item.rejected === 0 ? (
+                                            <span className="text-meta text-muted-foreground">暂无待批</span>
+                                        ) : null}
+                                        {item.rejected > 0 && <StatusBadge intent="destructive" dot>需重做 {item.rejected}</StatusBadge>}
                                     </div>
                                     <span className="mt-1 flex items-center justify-end gap-1 whitespace-nowrap text-meta tabular-nums text-muted-foreground">
                                         <Clock className="h-3.5 w-3.5 shrink-0" />
@@ -202,8 +232,8 @@ export function Dashboard() {
             <Dialog open={showAnnouncements} onOpenChange={setShowAnnouncements}>
                 <DialogContent className="flex max-h-[80vh] max-w-lg flex-col border-border bg-card text-foreground">
                     <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2 text-foreground">
-                            <Megaphone className="h-5 w-5 text-muted-foreground" />
+                        <DialogTitle className="flex items-center gap-2 font-semibold text-foreground">
+                            <Megaphone className="h-5 w-5 text-primary" />
                             系统公告
                         </DialogTitle>
                         <DialogDescription className="sr-only">
@@ -217,7 +247,7 @@ export function Dashboard() {
                             announcements.map(item => (
                                 <button
                                     key={item.id}
-                                    className="flex w-full items-center justify-between gap-3 bg-card px-4 py-3 text-left transition-none hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+                                    className="flex w-full items-center justify-between gap-3 bg-card px-4 py-3 text-left transition-colors duration-100 hover:bg-surface-container-low focus-visible:bg-surface-container-low focus-visible:outline-none"
                                     onClick={() => handleAnnouncementClick(item)}
                                 >
                                     <div className="min-w-0 flex-1">

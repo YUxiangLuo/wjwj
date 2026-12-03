@@ -39,6 +39,7 @@ const dashboardRoutes: RouteDefinition = {
 
         const activeTaskRows = await db.select({
             id: task.id,
+            topicId: topic.id,
             className: class_.name,
             topicName: topic.name,
             deadline: task.deadline,
@@ -71,6 +72,7 @@ const dashboardRoutes: RouteDefinition = {
             ],
             activeTasks: activeTaskRows.map((row) => ({
                 id: row.id,
+                ...(row.topicId != null ? { topicId: Number(row.topicId) } : {}),
                 className: row.className,
                 templateName: row.topicName,
                 deadline: row.deadline?.toISOString() ?? null,

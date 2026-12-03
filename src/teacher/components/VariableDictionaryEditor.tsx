@@ -34,7 +34,7 @@ function missingValuesDescription(input: string) {
     }
 }
 
-export function VariableDictionaryEditor({ topicId, readOnly = false, disabled = false, onStateChange }: { topicId: number; readOnly?: boolean; disabled?: boolean; onStateChange?: (state: { dirty: boolean; busy: boolean }) => void }) {
+export function VariableDictionaryEditor({ topicId, readOnly = false, disabled = false, onStateChange, onConfirmedChange }: { topicId: number; readOnly?: boolean; disabled?: boolean; onStateChange?: (state: { dirty: boolean; busy: boolean }) => void; onConfirmedChange?: (confirmed: boolean) => void }) {
     const [snapshot, setSnapshot] = useState<VariableDictionaryResponse | null>(null);
     const [draft, setDraft] = useState<VariableDictionary | null>(null);
     const [loading, setLoading] = useState(true);
@@ -45,6 +45,9 @@ export function VariableDictionaryEditor({ topicId, readOnly = false, disabled =
     const dirty = baseline !== null && baseline !== JSON.stringify([draft, missingInputs]);
     useEffect(() => { onStateChange?.({ dirty, busy: loading || saving }); }, [dirty, loading, saving, onStateChange]);
     useEffect(() => () => onStateChange?.({ dirty: false, busy: false }), [onStateChange]);
+    useEffect(() => {
+        if (snapshot) onConfirmedChange?.(Boolean(snapshot.dictionary));
+    }, [snapshot, onConfirmedChange]);
     useEffect(() => {
         if (!dirty && !saving) return;
         const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
@@ -106,8 +109,8 @@ export function VariableDictionaryEditor({ topicId, readOnly = false, disabled =
         <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-section-title">变量字典</h3>
-                    <StatusBadge intent={dirty ? "warning" : isConfirmed ? "success" : "neutral"}>
+                    <h3 className="text-section-title font-semibold text-foreground">变量字典</h3>
+                    <StatusBadge intent={dirty ? "warning" : isConfirmed ? "success" : "neutral"} dot>
                         {dirty ? "有未保存修改" : isConfirmed ? "已确认生效" : "未确认保存"}
                     </StatusBadge>
                 </div>
@@ -124,19 +127,19 @@ export function VariableDictionaryEditor({ topicId, readOnly = false, disabled =
             )}
         </div>
         {!readOnly && !snapshot?.locked && !isConfirmed && (
-            <p className="rounded-surface border border-border bg-muted px-3.5 py-2.5 text-meta text-muted-foreground">
+            <p className="rounded-surface border border-info-border bg-info-muted px-3.5 py-2.5 text-meta text-info">
                 当前展示的是系统自动推断草案，尚未对学生启用。若需开放学生端「题目变量绑定」与「单变量/交叉分析工作台」，请核对后点击右上角「明确确认并保存」；若本实验无需变量绑定，可直接继续下一步。
             </p>
         )}
         {readOnly && !isConfirmed && (
-            <p className="rounded-surface border border-border bg-muted px-3.5 py-2.5 text-meta text-muted-foreground">
+            <p className="rounded-surface border border-outline-variant bg-surface-container px-3.5 py-2.5 text-meta text-muted-foreground">
                 该实验模板未保存变量字典（以下为默认字段推断预览，学生端不启用题目变量绑定与自主分析）。
             </p>
         )}
         <p className="text-label text-muted-foreground">标记为缺失的值不作为该变量的有效数据。以下是处理规则，不代表数据中一定存在缺失。</p>
         {error && <div role="alert" className="rounded-surface border border-destructive-border bg-destructive-muted p-3 text-label text-destructive">{error} <Button data-testid="teacher-dictionary-reload" variant="outline" className="ml-2 bg-card" disabled={saving || disabled} onClick={reload}>重新载入</Button></div>}
-        {draft.variables.map((variable, index) => <section key={variable.field} className="space-y-2.5 rounded-surface border border-border bg-card p-3">
-            <div className="text-subheading font-medium text-foreground">{variable.field}</div>
+        {draft.variables.map((variable, index) => <section key={variable.field} className="space-y-2.5 rounded-surface border border-outline-variant bg-surface-container-lowest p-3">
+            <div className="text-subheading font-semibold text-foreground">{variable.field}</div>
             <div className="grid grid-cols-3 gap-2.5">
                 <Input aria-label={`${variable.field} 标签`} maxLength={120} disabled={locked} value={variable.label} onChange={e => update(index, { label: e.target.value })} />
                 <Input aria-label={`${variable.field} 单位`} maxLength={60} disabled={locked} placeholder="单位（可空）" value={variable.unit} onChange={e => update(index, { unit: e.target.value })} />
@@ -151,7 +154,7 @@ export function VariableDictionaryEditor({ topicId, readOnly = false, disabled =
             </div>)}</div>}
             <div className="space-y-1.5">
                 <p className="text-label" data-testid={`teacher-missing-summary-${index}`}><span className="font-medium">缺失值处理：</span><span className="whitespace-pre-wrap break-words">{missingValuesDescription(missingInputs[variable.field] ?? "[]")}</span></p>
-                {!readOnly && !snapshot?.locked && <details className="rounded-control border border-border bg-muted px-3 py-2">
+                {!readOnly && !snapshot?.locked && <details className="rounded-control border border-outline-variant bg-surface-container-low px-3 py-2">
                     <summary data-testid={`teacher-missing-settings-${index}`} className="cursor-pointer text-label text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">高级设置：自定义缺失值</summary>
                     <div className="mt-3 space-y-2">
                         <label className="text-label font-medium text-foreground" htmlFor={`missing-${index}`}>缺失值编码（高级）</label>

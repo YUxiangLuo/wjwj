@@ -979,3 +979,80 @@ test("step 4 preset select uses full width and step 5 uses a localized Chinese u
     expect(input.value).toBe("");
     expect(await getAccessibilityViolations(step5.getByRole("dialog"))).toEqual([]);
 });
+
+test("TopicWizardDialog applies MD3 tonal step rail, Step 3 three-zone hierarchy, Step 4 state-tinted policy cards, and Step 7 stacked weight bar", async () => {
+    const step3 = render(<TopicWizardDialog {...makeProps({
+        mode: "create",
+        editingTopicId: 7,
+        currentStep: 3,
+        columns: ["id", "score"],
+        fieldMapping: completeMapping,
+        excelInfo: { rowCount: 120, colCount: 2, columns: ["id", "score"], preview: [] },
+    })} />);
+
+    // Tonal step rail with success completed steps + primary-container active pill
+    const stepNav = step3.getByTestId("teacher-topic-step-navigation");
+    expect(stepNav.className).toContain("bg-surface-container");
+    expect(step3.getByTestId("teacher-topic-step-1").className).toContain("bg-success-muted");
+    expect(step3.getByTestId("teacher-topic-step-1").className).toContain("text-success");
+    expect(step3.getByTestId("teacher-topic-step-3").parentElement?.className).toContain("bg-primary-container");
+
+    // Step 3 3-zone hierarchy: recommendation callout -> elevated StudyContractEditor -> recessed VariableDictionaryEditor
+    const callout = step3.getByTestId("teacher-topic-recommend-callout");
+    expect(callout.className).toContain("bg-primary-muted");
+    expect(callout.className).toContain("border-primary-border");
+
+    const contractCard = step3.getByTestId("teacher-study-contract-editor");
+    expect(contractCard.className).toContain("border-primary-border");
+    expect(contractCard.className).toContain("shadow-surface");
+
+    const labelInput = await step3.findByLabelText("score 标签");
+    const dictDetails = step3.getByTestId("teacher-variable-dictionary");
+    await waitFor(() => expect(dictDetails.getAttribute("data-dictionary-state")).toBe("confirmed"));
+    expect(dictDetails.className).toContain("bg-surface-container-low");
+    expect(dictDetails.className).toContain("border-success-border");
+
+    fireEvent.change(labelInput, { target: { value: "已修改未保存标签" } });
+    await waitFor(() => expect(dictDetails.getAttribute("data-dictionary-state")).toBe("dirty"));
+    expect(dictDetails.className).toContain("border-warning-border");
+    expect(dictDetails.className).toContain("bg-warning-muted");
+    step3.unmount();
+
+    // Step 4 state-tinted sampling policy cards
+    const policy = buildDefaultSamplingPolicy();
+    policy.methods.simple = "required";
+    policy.methods.systematic = "optional";
+    policy.methods.pps = "disabled";
+    policy.methods.stratified = "disabled";
+    const step4 = render(<TopicWizardDialog {...makeProps({
+        currentStep: 4,
+        fieldMapping: completeMapping,
+        samplingPolicy: policy,
+    })} />);
+    const simpleCard = step4.getByTestId("teacher-topic-sampling-card-simple");
+    const systematicCard = step4.getByTestId("teacher-topic-sampling-card-systematic");
+    const ppsCard = step4.getByTestId("teacher-topic-sampling-card-pps");
+    expect(simpleCard.className).toContain("bg-primary-muted");
+    expect(simpleCard.className).toContain("border-primary-border");
+    expect(systematicCard.className).toContain("bg-surface-container-lowest");
+    expect(ppsCard.className).toContain("bg-surface-container");
+    step4.unmount();
+
+    // Step 7 3-color stacked proportional weight bar + valid/invalid tonal summary
+    const step7 = render(<TopicWizardDialog {...makeProps({
+        currentStep: 7,
+        weightConfig: { questionnaire: 25, process: 35, report: 40 },
+    })} />);
+    const bar = step7.getByTestId("teacher-topic-weight-bar");
+    expect(bar.querySelector(".bg-chart-2")).toBeTruthy();
+    expect(bar.querySelector(".bg-chart-3")).toBeTruthy();
+    expect(bar.querySelector(".bg-chart-4")).toBeTruthy();
+    expect(step7.getByTestId("teacher-topic-weight-summary").className).toContain("bg-success-muted");
+
+    step7.rerender(<TopicWizardDialog {...makeProps({
+        currentStep: 7,
+        weightConfig: { questionnaire: 25, process: 35, report: 20 },
+    })} />);
+    expect(step7.getByTestId("teacher-topic-weight-summary").className).toContain("bg-destructive-muted");
+    expect(await getAccessibilityViolations(step7.getByRole("dialog"))).toEqual([]);
+});

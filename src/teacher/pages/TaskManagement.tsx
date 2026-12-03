@@ -17,8 +17,10 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Search, Plus, Trash2 } from "lucide-react";
+import { CheckCircle2, ClipboardList, PenLine, Plus, Search, Trash2, Users } from "lucide-react";
+import { KpiStatCard } from "@/components/KpiStatCard";
 import { teacherApi, type Task, type Topic, type TeacherClass, type DeletionImpact } from "../api-client";
+import { resolveCaseTone } from "../case-tone";
 import { describeCascadeImpact } from "@/lib/deletion-impact-copy";
 import { TaskExtendDialog } from "../components/TaskExtendDialog";
 import { TaskPublishDialog } from "../components/TaskPublishDialog";
@@ -278,17 +280,46 @@ export function TaskManagement() {
 
     return (
         <div className="space-y-4">
-            <dl aria-label="实验任务概览" className="grid grid-cols-4 gap-3.5">
-                <div className="rounded-surface border border-border bg-card px-4 py-3"><dt className="text-meta font-medium text-muted-foreground">实验任务总数</dt><dd className="mt-1 text-page-title font-medium tabular-nums text-foreground">{loading || loadError ? "-" : summary.total}</dd></div>
-                <div className="rounded-surface border border-border bg-card px-4 py-3"><dt className="text-meta font-medium text-muted-foreground">待批改</dt><dd className="mt-1 text-page-title font-medium tabular-nums text-foreground">{loading || loadError ? "-" : summary.pendingTotal}</dd></div>
-                <div className="rounded-surface border border-border bg-card px-4 py-3"><dt className="text-meta font-medium text-muted-foreground">已完成</dt><dd className="mt-1 text-page-title font-medium tabular-nums text-foreground">{loading || loadError ? "-" : summary.completedTotal}</dd></div>
-                <div className="rounded-surface border border-border bg-card px-4 py-3"><dt className="text-meta font-medium text-muted-foreground">应交人次</dt><dd className="mt-1 flex items-baseline justify-between gap-2"><span className="text-page-title font-medium tabular-nums text-foreground">{loading || loadError ? "-" : summary.expectedCount}</span><span className="truncate text-meta text-muted-foreground">覆盖班级累计</span></dd></div>
-            </dl>
+            <section aria-label="实验任务概览" className="grid grid-cols-4 gap-3.5">
+                <KpiStatCard
+                    label="实验任务总数"
+                    value={loading || loadError ? "-" : summary.total}
+                    hint="当前授课任务"
+                    icon={ClipboardList}
+                    intent="primary"
+                    className="py-3"
+                />
+                <KpiStatCard
+                    label="待批改"
+                    value={loading || loadError ? "-" : summary.pendingTotal}
+                    hint={!loading && !loadError && summary.pendingTotal > 0 ? "前往待批改队列" : "已全部批改"}
+                    icon={PenLine}
+                    intent={!loading && !loadError && summary.pendingTotal > 0 ? "warning" : "success"}
+                    to={!loading && !loadError && summary.pendingTotal > 0 ? "/grading" : undefined}
+                    className="py-3"
+                />
+                <KpiStatCard
+                    label="已完成"
+                    value={loading || loadError ? "-" : summary.completedTotal}
+                    hint="已提交与归档人次"
+                    icon={CheckCircle2}
+                    intent="success"
+                    className="py-3"
+                />
+                <KpiStatCard
+                    label="应交人次"
+                    value={loading || loadError ? "-" : summary.expectedCount}
+                    hint="覆盖班级累计"
+                    icon={Users}
+                    intent="neutral"
+                    className="py-3"
+                />
+            </section>
 
-            <Card className="gap-0 overflow-hidden border-border bg-card py-0">
-                <PageHeader as={CardHeader} className="flex-wrap border-b border-border px-5 py-3.5 [.border-b]:pb-3.5">
+            <Card variant="elevated" className="gap-0 overflow-hidden py-0">
+                <PageHeader as={CardHeader} className="flex-wrap border-b border-outline-variant px-5 py-3.5 [.border-b]:pb-3.5">
                     <div>
-                        <CardTitle className="text-section-title font-medium text-foreground">实验任务列表</CardTitle>
+                        <CardTitle className="text-section-title font-semibold text-foreground">实验任务列表</CardTitle>
                         <p className="mt-0.5 text-meta text-muted-foreground">
                             {loading || loadError ? "共 - 条数据" : `共 ${filteredTasks.length} 条数据`}
                         </p>
@@ -332,27 +363,36 @@ export function TaskManagement() {
                     ) : (
                         <Table aria-label="实验任务列表">
                             <TableHeader>
-                                <TableRow className="border-border">
-                                    <TableHead className="px-3 text-muted-foreground">实验模板 / 班级</TableHead>
-                                    <TableHead className="px-2.5 text-muted-foreground">截止时间 (UTC+8)</TableHead>
-                                    <TableHead className="px-2.5 text-muted-foreground">完成进度</TableHead>
-                                    <TableHead className="px-2.5 text-muted-foreground">待批改</TableHead>
-                                    <TableHead className="sticky right-0 z-10 border-l border-border bg-muted px-2.5 text-right text-muted-foreground before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-px before:bg-border">操作</TableHead>
+                                <TableRow>
+                                    <TableHead className="px-3">实验模板 / 班级</TableHead>
+                                    <TableHead className="px-2.5">截止时间 (UTC+8)</TableHead>
+                                    <TableHead className="px-2.5">完成进度</TableHead>
+                                    <TableHead className="px-2.5">待批改</TableHead>
+                                    <TableHead className="sticky right-0 z-10 border-l border-border bg-surface-container px-2.5 text-right before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-px before:bg-border">操作</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {filteredTasks.map((task) => (
-                                    <TableRow data-testid={`teacher-task-row-${task.id}`} key={task.id} className="group border-border transition-none hover:bg-muted">
+                                {filteredTasks.map((task) => {
+                                    const caseTone = resolveCaseTone(task.topicId, task.topic);
+                                    const progress = task.total > 0 ? Math.round((task.completed / task.total) * 100) : 0;
+                                    const deadlinePassed = isTaskDeadlinePassed(task.deadline);
+                                    return (
+                                    <TableRow data-testid={`teacher-task-row-${task.id}`} data-task-tone={caseTone} key={task.id} className="group">
                                         <TableCell className="min-w-[11rem] max-w-[17rem] whitespace-normal px-3 py-2.5 font-medium text-foreground">
                                             <div className="flex flex-wrap items-center gap-1.5">
+                                                <span
+                                                    aria-hidden="true"
+                                                    data-task-tone={caseTone}
+                                                    className="task-tone-dot h-2 w-2 shrink-0 rounded-circle"
+                                                />
                                                 <span className="leading-snug">{task.topic}</span>
                                                 {isTaskNotOpenYet(task.publishedAt) && <StatusBadge intent="info">尚未开放</StatusBadge>}
-                                                {isTaskDeadlinePassed(task.deadline) && <StatusBadge intent="neutral">已截止</StatusBadge>}
+                                                {deadlinePassed && <StatusBadge intent="neutral">已截止</StatusBadge>}
                                             </div>
-                                            <div className="mt-0.5 text-meta font-normal text-muted-foreground">{task.className}</div>
+                                            <div className="mt-0.5 pl-3.5 text-meta font-normal text-muted-foreground">{task.className}</div>
                                         </TableCell>
                                         <TableCell className="px-2.5 py-2.5">
-                                            <div className="text-meta tabular-nums text-foreground">
+                                            <div className={`text-meta tabular-nums ${deadlinePassed ? "text-muted-foreground" : "text-foreground"}`}>
                                                 {task.deadline ? formatDateTimeDisplay(task.deadline) : "无"}
                                             </div>
                                             <div className="mt-0.5 text-meta tabular-nums text-muted-foreground">
@@ -361,20 +401,20 @@ export function TaskManagement() {
                                         </TableCell>
                                         <TableCell className="px-2.5 py-2.5">
                                             <div className="w-[4.75rem] space-y-1">
-                                                <span className="block text-meta tabular-nums text-foreground">{task.completed}/{task.total}</span>
-                                                <Progress aria-label={`${task.topic}完成进度`} value={task.total > 0 ? Math.round((task.completed / task.total) * 100) : 0} className="h-1.5 w-full" />
+                                                <span className="block text-meta font-medium tabular-nums text-foreground">{task.completed}/{task.total}</span>
+                                                <Progress aria-label={`${task.topic}完成进度`} value={progress} intent={progress >= 100 ? "success" : "primary"} className="h-1.5 w-full" />
                                             </div>
                                         </TableCell>
                                         <TableCell className="px-2.5 py-2.5">
                                             {task.pending && task.pending > 0 ? (
-                                                <StatusBadge intent="warning">
+                                                <StatusBadge intent="warning" dot>
                                                     {task.pending}
                                                 </StatusBadge>
                                             ) : (
                                                 <span className="text-meta text-muted-foreground">-</span>
                                             )}
                                         </TableCell>
-                                        <TableCell className="sticky right-0 z-10 border-l border-border bg-card px-2.5 py-2.5 text-right before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-px before:bg-border group-hover:bg-muted">
+                                        <TableCell className="sticky right-0 z-10 border-l border-border bg-surface-container-lowest px-2.5 py-2.5 text-right before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-px before:bg-border group-hover:bg-surface-container-low">
                                             <div className="flex items-center justify-end gap-1 whitespace-nowrap">
                                                 <Button variant="ghost" size="sm" asChild className="h-8 px-2">
                                                     <Link to={`/task/${task.id}/progress${listSearch ? `?${listSearch}` : ""}`}>
@@ -418,7 +458,8 @@ export function TaskManagement() {
                                             </div>
                                         </TableCell>
                                     </TableRow>
-                                ))}
+                                    );
+                                })}
                                 {filteredTasks.length === 0 && (
                                     <TableRow>
                                         <TableCell colSpan={5} className="whitespace-normal py-14 text-center text-muted-foreground">

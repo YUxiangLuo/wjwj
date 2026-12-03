@@ -2,7 +2,9 @@ import { RequestError } from "@/components/RequestError";
 import { requireApiData, useAsyncLoad } from "@/hooks/useAsyncLoad";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
-import { Search, Layers } from "lucide-react";
+import { BookOpen, CheckCircle2, FileEdit, Layers, Lock, Search } from "lucide-react";
+import { KpiStatCard } from "@/components/KpiStatCard";
+import { resolveCaseTone } from "../case-tone";
 import { getRichTextPlainText } from "@/utils/rich-text";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -523,17 +525,41 @@ export function TopicManagement() {
 
     return (
         <div className="space-y-5">
-            <dl aria-label="实验模板概览" className="grid grid-cols-4 gap-3.5">
-                <div className="rounded-surface border border-border bg-card px-4 py-3.5"><dt className="text-meta font-medium text-muted-foreground">商业实验模板总数</dt><dd className="mt-1.5 text-page-title font-medium tabular-nums text-foreground">{loading || loadError ? "-" : summary.total}</dd></div>
-                <div className="rounded-surface border border-border bg-card px-4 py-3.5"><dt className="text-meta font-medium text-muted-foreground">已发布模板</dt><dd className="mt-1.5 text-page-title font-medium tabular-nums text-foreground">{loading || loadError ? "-" : summary.published}</dd></div>
-                <div className="rounded-surface border border-border bg-card px-4 py-3.5"><dt className="text-meta font-medium text-muted-foreground">草稿配置中</dt><dd className="mt-1.5 text-page-title font-medium tabular-nums text-foreground">{loading || loadError ? "-" : summary.draft}</dd></div>
-                <div className="rounded-surface border border-border bg-card px-4 py-3.5"><dt className="text-meta font-medium text-muted-foreground">虚拟总体总行数</dt><dd className="mt-1.5 text-page-title font-medium tabular-nums text-foreground">{loading || loadError ? "-" : summary.totalRows.toLocaleString()}</dd></div>
-            </dl>
+            <section aria-label="实验模板概览" className="grid grid-cols-4 gap-3.5">
+                <KpiStatCard
+                    label="商业实验模板总数"
+                    value={loading || loadError ? "-" : summary.total}
+                    icon={BookOpen}
+                    intent="primary"
+                    className="py-3"
+                />
+                <KpiStatCard
+                    label="已发布模板"
+                    value={loading || loadError ? "-" : summary.published}
+                    icon={CheckCircle2}
+                    intent="success"
+                    className="py-3"
+                />
+                <KpiStatCard
+                    label="草稿配置中"
+                    value={loading || loadError ? "-" : summary.draft}
+                    icon={FileEdit}
+                    intent={!loading && !loadError && summary.draft > 0 ? "warning" : "neutral"}
+                    className="py-3"
+                />
+                <KpiStatCard
+                    label="虚拟总体总行数"
+                    value={loading || loadError ? "-" : summary.totalRows.toLocaleString()}
+                    icon={Layers}
+                    intent="tertiary"
+                    className="py-3"
+                />
+            </section>
 
-            <Card className="gap-0 overflow-hidden border-border bg-card py-0">
-                <PageHeader as={CardHeader} className="flex-wrap border-b border-border px-5 py-4 [.border-b]:pb-4">
+            <Card variant="elevated" className="gap-0 overflow-hidden py-0">
+                <PageHeader as={CardHeader} className="flex-wrap border-b border-outline-variant px-5 py-4 [.border-b]:pb-4">
                     <div>
-                        <h2 className="text-section-title font-medium text-foreground">实验模板列表</h2>
+                        <h2 className="text-section-title font-semibold text-foreground">实验模板列表</h2>
                         <p className="mt-0.5 text-meta text-muted-foreground">
                             {loading || loadError ? "共 - 条数据" : `共 ${filteredTopics.length} 条数据`}
                         </p>
@@ -597,21 +623,34 @@ export function TopicManagement() {
                                 清空搜索与筛选
                             </Button>
                         </div>
-                    ) : filteredTopics.map((topic) => (
+                    ) : filteredTopics.map((topic) => {
+                        const caseTone = resolveCaseTone(topic.id, topic.name);
+                        return (
                         <div
                             data-testid={`teacher-topic-row-${topic.id}`}
+                            data-task-tone={caseTone}
                             key={topic.id}
-                            className="flex items-start justify-between gap-6 px-5 py-4 transition-none hover:bg-muted"
+                            className="flex items-start justify-between gap-6 px-5 py-4 transition-colors duration-100 hover:bg-surface-container-low"
                         >
                             <div className="min-w-0 flex-1 space-y-1.5">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <h3 className="break-words text-subheading font-medium text-foreground">{topic.name}</h3>
+                                    <span
+                                        aria-hidden="true"
+                                        data-task-tone={caseTone}
+                                        className="task-tone-dot h-2.5 w-2.5 shrink-0 rounded-circle"
+                                    />
+                                    <h3 className="break-words text-subheading font-semibold text-foreground">{topic.name}</h3>
                                     {topic.status === 1 ? (
-                                        <StatusBadge intent="success">已发布</StatusBadge>
+                                        <StatusBadge intent="success" dot>已发布</StatusBadge>
                                     ) : (
-                                        <StatusBadge intent="neutral">草稿</StatusBadge>
+                                        <StatusBadge intent="warning" dot>草稿</StatusBadge>
                                     )}
-                                    {topic.hasTasks && <StatusBadge intent="neutral">实验任务已分配 · 内容只读</StatusBadge>}
+                                    {topic.hasTasks && (
+                                        <StatusBadge intent="auxiliary">
+                                            <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                            已分配·已锁定
+                                        </StatusBadge>
+                                    )}
                                 </div>
                                 <p className="max-w-3xl line-clamp-2 text-label text-muted-foreground">
                                     {getRichTextPlainText(topic.description) || "暂无描述"}
@@ -669,7 +708,8 @@ export function TopicManagement() {
                                 )}
                             </div>
                         </div>
-                    ))}
+                        );
+                    })}
                 </CardContent>
             </Card>
 

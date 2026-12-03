@@ -17,6 +17,7 @@ import { SamplePlanSnapshot } from "@/components/SamplePlanSnapshot";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/StatusBadge";
+import { cn } from "@/lib/utils";
 import { formatDateTimeDisplay } from "@/utils/format";
 import { teacherApi, teacherResourceUrl, type SubmissionDetail } from "../api-client";
 import { AnalysisAppendices } from "@/components/AnalysisAppendices";
@@ -208,19 +209,22 @@ export function GradingDetail() {
             {loadError && <RequestError message={loadError} onRetry={() => void load()} retrying={loading} />}
             {conflict && <div role="alert" className="space-y-3 rounded-surface border border-warning-border bg-warning-muted p-4 text-label text-warning"><p>记录已在其他页面更新，请加载最新记录后重新核对。</p><Button variant="outline" className="bg-card" disabled={loading} onClick={() => void load()}>重新加载最新记录</Button></div>}
             <div ref={navigationRef} className="space-y-3 scroll-mt-20">
-            <div className="flex items-center justify-between">
-                <Button variant="ghost" size="sm" className="text-muted-foreground hover:bg-muted hover:text-foreground" disabled={saving} onClick={returnToList}><ArrowLeft className="mr-1.5 h-4 w-4" />返回列表</Button>
+            <div className="flex items-center justify-between gap-3 rounded-surface border border-outline-variant bg-surface-container-low px-3 py-1.5">
+                <Button variant="ghost" size="sm" className="text-muted-foreground hover:bg-surface-container hover:text-foreground" disabled={saving} onClick={returnToList}><ArrowLeft className="mr-1.5 h-4 w-4" />返回列表</Button>
                 <div className="flex items-center gap-2">
-                    <StatusBadge intent={data.status === "graded" ? "success" : data.status === "rejected" ? "destructive" : "warning"}>
+                    <StatusBadge
+                        dot
+                        intent={data.status === "graded" ? "success" : data.status === "rejected" ? "destructive" : "warning"}
+                    >
                         {data.status === "graded" ? "已批改" : data.status === "rejected" ? "已驳回" : "待批改"}
                     </StatusBadge>
                 </div>
             </div>
             <div className="flex items-start gap-3" data-testid="teacher-grading-workspace">
-            <Card className="min-w-0 flex-1 gap-3 border-border bg-card py-4">
+            <Card variant="outlined" className="min-w-0 flex-1 gap-3 py-4" data-testid="teacher-grading-evidence">
                 <CardHeader className="px-4">
                     <CardTitle>
-                        <h2 ref={identityRef} tabIndex={-1} aria-describedby="grading-student-identity" className="text-section-title font-medium text-foreground outline-none">{data.studentName} · {data.topic}</h2>
+                        <h2 ref={identityRef} tabIndex={-1} aria-describedby="grading-student-identity" className="text-section-title font-semibold text-foreground outline-none">{data.studentName} · {data.topic}</h2>
                     </CardTitle>
                     <p id="grading-student-identity" className="text-meta text-muted-foreground">{data.className} · {data.studentId}</p>
                 </CardHeader>
@@ -251,7 +255,7 @@ export function GradingDetail() {
                         <TabsContent value="plan" className="mt-4"><SamplePlanSnapshot value={data.samplePlan} populationSize={data.populationSize} /></TabsContent>
                         <TabsContent value="sampling" className="mt-4 space-y-4">
                             {data.samplingResults && (
-                                <div className="flex flex-wrap items-center justify-between gap-3 rounded-surface border border-border bg-muted px-4 py-3">
+                                <div className="flex flex-wrap items-center justify-between gap-3 rounded-surface border border-outline-variant bg-surface-container-low px-4 py-3">
                                     <p className="min-w-0 flex-1 text-label text-muted-foreground">页面最多预览每种抽样方法的前 50 行；CSV 包含本次提交的完整样本。</p>
                                     <Button asChild variant="outline" size="sm" className="shrink-0 bg-card">
                                         <a
@@ -268,8 +272,8 @@ export function GradingDetail() {
                             <div className="[&_[data-testid=sampling-results-snapshot]_.grid-cols-4>div>p:first-child]:whitespace-nowrap">
                                 <SamplingResultsSnapshot value={data.samplingResults} samplingPolicy={data.samplingPolicy} />
                             </div>
-                            <div className="rounded-surface border border-border bg-card p-4">
-                                <h3 className="flex items-center gap-2 text-label font-medium text-foreground"><History className="h-4 w-4 text-muted-foreground" />抽样执行记录</h3>
+                            <div className="rounded-surface border border-outline-variant bg-surface-container-lowest p-4">
+                                <h3 className="flex items-center gap-2 text-label font-semibold text-foreground"><History className="h-4 w-4 text-muted-foreground" />抽样执行记录</h3>
                                 <p className="mt-1 text-meta text-muted-foreground">每个实验保留最近 100 次服务端抽样记录。</p>
                                 {data.samplingAttempts?.length ? (
                                     <div
@@ -287,7 +291,7 @@ export function GradingDetail() {
                                             }[attempt.method];
                                             const waveNumber = (attempt as { waveNumber?: number | null }).waveNumber;
                                             return (
-                                                <div key={attempt.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-control bg-muted px-3 py-2 text-label">
+                                                <div key={attempt.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-control bg-surface-container-low px-3 py-2 text-label">
                                                     <span className="font-medium tabular-nums text-foreground">{waveNumber ? `第 ${waveNumber} 轮 · ` : ""}{methodLabel} · {attempt.sampleCount.toLocaleString()} 个</span>
                                                     <span className="text-meta tabular-nums text-muted-foreground">seed {attempt.seed} · {formatDateTimeDisplay(attempt.createdAt)}</span>
                                                 </div>
@@ -302,23 +306,56 @@ export function GradingDetail() {
                 </CardContent>
             </Card>
             {data.status === "rejected" ? (
-                <Card className="sticky top-20 w-[17.5rem] shrink-0 border-destructive-border bg-card">
-                    <CardHeader><CardTitle className="flex items-center gap-2 text-subheading font-medium text-destructive"><XCircle className="h-5 w-5" />驳回理由</CardTitle></CardHeader>
-                    <CardContent><p className="whitespace-pre-wrap text-label text-foreground">{data.rejectReason}</p></CardContent>
+                <Card
+                    variant="elevated"
+                    className="sticky top-20 w-[17.5rem] shrink-0 gap-0 overflow-hidden border-destructive-border py-0"
+                    data-testid="teacher-grading-rejected-panel"
+                >
+                    <CardHeader
+                        data-testid="teacher-grading-panel-header"
+                        className="border-b border-destructive-border bg-destructive-muted px-4 py-3.5 [.border-b]:pb-3.5"
+                    >
+                        <CardTitle className="flex items-center gap-2 text-subheading font-semibold text-destructive">
+                            <XCircle className="h-5 w-5" />
+                            驳回理由
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-4">
+                        <p className="whitespace-pre-wrap text-label text-foreground">{data.rejectReason}</p>
+                    </CardContent>
                 </Card>
             ) : (
-                <Card className="sticky top-20 max-h-[calc(100dvh-6rem)] w-[17.5rem] shrink-0 gap-3 overflow-y-auto border-border bg-card py-4" data-testid="teacher-grading-panel">
-                    <CardHeader className="border-b border-border px-4 [.border-b]:pb-3.5">
+                <Card
+                    variant="elevated"
+                    className={cn(
+                        "sticky top-20 flex max-h-[calc(100dvh-6rem)] w-[17.5rem] shrink-0 flex-col gap-0 overflow-hidden py-0",
+                        data.status === "graded" ? "border-success-border" : "border-primary-border",
+                    )}
+                    data-testid="teacher-grading-panel"
+                >
+                    <CardHeader
+                        data-testid="teacher-grading-panel-header"
+                        className={cn(
+                            "shrink-0 border-b px-4 py-3.5 [.border-b]:pb-3.5",
+                            data.status === "graded"
+                                ? "border-success-border bg-success-muted"
+                                : "border-primary-border bg-primary-muted",
+                        )}
+                    >
                         <div className="flex items-center justify-between gap-2">
-                            <CardTitle className="text-section-title font-medium text-foreground">评分</CardTitle>
-                            {data.status === "graded" && <StatusBadge intent="success">可重评</StatusBadge>}
+                            <CardTitle className={cn("text-section-title font-semibold", data.status === "graded" ? "text-success" : "text-primary")}>评分</CardTitle>
+                            {data.status === "graded" ? (
+                                <StatusBadge intent="success" dot className="bg-surface-container-lowest">可重评</StatusBadge>
+                            ) : (
+                                <StatusBadge intent="primary" dot className="bg-surface-container-lowest">评分中</StatusBadge>
+                            )}
                         </div>
-                        <p className="break-words text-meta text-muted-foreground">{data.studentName} · {data.studentId}</p>
+                        <p className="break-words text-meta text-foreground">{data.studentName} · {data.studentId}</p>
                         {data.status === "graded" && (
                             <p className="text-meta text-muted-foreground">修改分项或评语后点击「更新评分」即可覆盖原记录。</p>
                         )}
                     </CardHeader>
-                    <CardContent className="space-y-3.5 px-4">
+                    <CardContent className="custom-scrollbar space-y-3.5 overflow-y-auto p-4">
                         <div className="space-y-2.5">
                             {(["questionnaire", "process", "report"] as const).map((key) => {
                                 const inputId = `grading-score-${key}`;
@@ -351,13 +388,27 @@ export function GradingDetail() {
                             <Label htmlFor="grading-comment">教师评语</Label>
                             <Textarea id="grading-comment" rows={3} maxLength={2000} value={comment} disabled={!canGrade} onChange={(event) => { setComment(event.target.value); setDraftChanged(true); }} />
                         </div>
-                        <div className="space-y-2.5 rounded-surface bg-muted p-3.5">
+                        <div
+                            data-testid="teacher-grading-total-dock"
+                            data-ready={scoresReady ? "true" : "false"}
+                            className={cn(
+                                "space-y-2.5 rounded-surface border p-3.5 transition-colors duration-100",
+                                scoresReady
+                                    ? "border-primary-border bg-primary-muted"
+                                    : "border-outline-variant bg-surface-container",
+                            )}
+                        >
                             {!scoresReady && (
                                 <p className={`text-meta ${([scores.questionnaire, scores.process, scores.report]).some((v) => v.trim() !== "" && parseScoreField(v) === null) ? "text-destructive" : "text-muted-foreground"}`} role="status">
                                     {scoreFieldMessage(scores)}
                                 </p>
                             )}
-                            <p className="text-label text-muted-foreground">加权总分：<span className="text-page-title font-medium tabular-nums text-foreground">{total === null ? "—" : total.toFixed(2)}</span></p>
+                            <p className={cn("text-label", scoresReady ? "text-foreground" : "text-muted-foreground")}>
+                                加权总分：
+                                <span className={cn("text-page-title font-semibold tabular-nums", scoresReady ? "text-primary" : "text-foreground")}>
+                                    {total === null ? "—" : total.toFixed(2)}
+                                </span>
+                            </p>
                             <div className="flex flex-wrap items-center justify-end gap-2">
                                 {data.status === "submitted" && (
                                     <Button

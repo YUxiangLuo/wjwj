@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
-import { act, cleanup, render, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { installDomGlobals } from "@/test-utils/dom";
 import { GradeExport } from "./GradeExport";
 
@@ -153,4 +153,52 @@ test("grade export enforces single batch Filled CTA, Tonal per-row export capsul
     const exportList = view.getByTestId("teacher-export-list");
     const analyticsSection = view.getByRole("region", { name: "成绩统计参考" });
     expect(Boolean(exportList.compareDocumentPosition(analyticsSection) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+});
+
+test("GradeExport reactivates semantic KPI intents and highlights selected rows via data-state=selected", async () => {
+    globalThis.fetch = mock(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/api/teacher/classes") || url.endsWith("/api/teacher/topics")) return success([]);
+        if (url.includes("/api/teacher/grade-export/preview")) {
+            return success([
+                { taskId: 11, topicId: 1, topic: "咖啡消费", classId: 1, className: "一班", total: 10, graded: 10, avgScore: 88 },
+                { taskId: 12, topicId: 4, topic: "茶饮定价", classId: 2, className: "二班", total: 12, graded: 6, avgScore: 84 },
+            ]);
+        }
+        if (url.includes("/api/teacher/grade-export/analytics")) {
+            return success({
+                funnel: { total: 22, notStarted: 2, inProgress: 2, pendingGrading: 2, graded: 16, rejected: 0 },
+                scores: {
+                    count: 16,
+                    average: 86.5,
+                    median: 87,
+                    componentAverages: { questionnaire: 85, process: 86, report: 88 },
+                    bands: ["<60", "60–69", "70–79", "80–89", "90–100"].map((label) => ({ label, count: 0 })),
+                },
+            });
+        }
+        throw new Error(`Unhandled fetch: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const view = render(<GradeExport />);
+    await waitFor(() => expect(view.getByTestId("teacher-export-row-11")).toBeTruthy());
+
+    const kpis = Array.from(view.container.querySelectorAll('[data-slot="kpi-stat-card"]'));
+    expect(kpis.map((card) => card.getAttribute("data-intent"))).toEqual([
+        "warning",
+        "success",
+        "primary",
+        "auxiliary",
+    ]);
+
+    const row11 = view.getByTestId("teacher-export-row-11");
+    expect(row11.getAttribute("data-state")).toBeNull();
+    expect(row11.querySelector('.task-tone-dot[data-task-tone="1"]')).toBeTruthy();
+
+    fireEvent.click(view.getByTestId("teacher-export-check-11"));
+    expect(row11.getAttribute("data-state")).toBe("selected");
+    expect(row11.className).toContain("data-[state=selected]:bg-primary-muted");
+
+    fireEvent.click(view.getByTestId("teacher-export-check-11"));
+    expect(row11.getAttribute("data-state")).toBeNull();
 });

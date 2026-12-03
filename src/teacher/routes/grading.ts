@@ -105,6 +105,7 @@ const gradingRoutes: RouteDefinition = {
                 .where(where),
             db.select({
                 id: experiment.id,
+                topicId: topic.id,
                 studentName: student.name,
                 studentId: student.studentId,
                 topic: topic.name,
@@ -136,6 +137,7 @@ const gradingRoutes: RouteDefinition = {
                 } = row;
                 return {
                     ...item,
+                    ...(row.topicId != null ? { topicId: Number(row.topicId) } : {}),
                     studentName: snapshot?.studentName ?? row.studentName,
                     topic: snapshot?.topicName ?? row.topic,
                     score: numeric(row.score),

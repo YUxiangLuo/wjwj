@@ -20,7 +20,7 @@ export interface VariableDictionaryResponse {
 export interface TeacherUser { id: number; employeeId: string; name: string; type: "teacher" }
 export interface TeacherStats {
     stats: Array<{ label: string; value: number }>;
-    activeTasks: Array<{ id: number; templateName: string; className: string; deadline: string | null; total: number; completed: number; pending: number; rejected: number }>;
+    activeTasks: Array<{ id: number; topicId?: number; templateName: string; className: string; deadline: string | null; total: number; completed: number; pending: number; rejected: number }>;
 }
 export interface TeacherClass { id: number; name: string; semester: string | null; studentCount: number; createdAt: string }
 export interface Topic { id: number; name: string; description: string | null; status: number; dataRows: number; hasTasks?: boolean; createdAt: string }
@@ -48,7 +48,7 @@ export interface TaskProgressData {
 }
 export type GradingStatus = "submitted" | "graded" | "rejected";
 export interface GradingItem {
-    id: number; studentName: string; studentId: string; topic: string; className: string;
+    id: number; topicId?: number; studentName: string; studentId: string; topic: string; className: string;
     submittedAt: string; status: GradingStatus; score: number | null; gradedByName?: string | null; gradedAt?: string | null;
 }
 export interface GradingListResponse { items: GradingItem[]; total: number; page: number; pageSize: number }

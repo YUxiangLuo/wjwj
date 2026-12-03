@@ -16,21 +16,22 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDateTimeDisplay } from "@/utils/format";
+import { cn } from "@/lib/utils";
 import { teacherApi, type TaskProgressData } from "../api-client";
 
-const STATUS_CONFIG = {
-    not_started: { label: "未开始", intent: "neutral" },
-    stage1: { label: "商业问卷设计", intent: "info" },
-    stage2: { label: "首轮试投发放", intent: "info" },
-    stage3: { label: "回收质检与诊断", intent: "auxiliary" },
-    stage4: { label: "调整思路与二轮投放", intent: "primary" },
-    stage5: { label: "商务分析与决策报告", intent: "warning" },
-    submitted: { label: "已提交", intent: "warning" },
-    graded: { label: "已批改", intent: "success" },
-    rejected: { label: "已驳回", intent: "destructive" },
+export const TASK_PROGRESS_STATUS_CONFIG = {
+    not_started: { label: "未开始", intent: "neutral", dot: false },
+    stage1: { label: "商业问卷设计", intent: "tertiary", dot: false },
+    stage2: { label: "首轮试投发放", intent: "auxiliary", dot: false },
+    stage3: { label: "回收质检与诊断", intent: "auxiliary", dot: false },
+    stage4: { label: "调整思路与二轮投放", intent: "primary", dot: false },
+    stage5: { label: "商务分析与决策报告", intent: "info", dot: false },
+    submitted: { label: "已提交", intent: "warning", dot: true },
+    graded: { label: "已批改", intent: "success", dot: true },
+    rejected: { label: "已驳回", intent: "destructive", dot: true },
 } as const;
 
-type StatusConfig = { label: string; intent: StatusBadgeIntent };
+type StatusConfig = { label: string; intent: StatusBadgeIntent; dot: boolean };
 
 type StatusKey = TaskProgressStatusKey;
 
@@ -75,6 +76,10 @@ export function TaskProgressDetail() {
     if (!data) return <div className="p-12 text-center text-muted-foreground">未找到任务</div>;
 
     const ppsUnavailable = data.ppsUnavailable;
+    const inProgressCount = IN_PROGRESS_STATUSES.reduce((sum, key) => sum + (data.counts[key] ?? 0), 0);
+    const pendingCount = data.counts.submitted ?? 0;
+    const gradedCount = data.counts.graded ?? 0;
+    const rejectedCount = data.counts.rejected ?? 0;
 
     return (
         <div className="space-y-4">
@@ -91,14 +96,14 @@ export function TaskProgressDetail() {
                     </p>
                 </div>
             )}
-            <div className="flex items-center gap-3">
-                <Button variant="ghost" size="sm" className="text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => navigate(`/task${search}`)}>
+            <div className="flex items-center gap-3 rounded-surface border border-outline-variant bg-surface-container-low px-3.5 py-2.5">
+                <Button variant="ghost" size="sm" className="text-muted-foreground hover:bg-surface-container hover:text-foreground" onClick={() => navigate(`/task${search}`)}>
                     <ArrowLeft className="mr-1 h-4 w-4" />
                     返回列表
                 </Button>
-                <div className="h-5 w-px bg-border" aria-hidden="true" />
-                <div>
-                    <h2 className="text-subheading font-medium text-foreground">{data.task.topicName}</h2>
+                <div className="h-5 w-px bg-outline-variant" aria-hidden="true" />
+                <div className="min-w-0">
+                    <h2 className="truncate text-subheading font-semibold text-foreground">{data.task.topicName}</h2>
                     <div className="mt-0.5 flex flex-wrap items-center gap-3 text-meta text-muted-foreground">
                         <span className="flex items-center gap-1"><Users className="h-3.5 w-3.5" />{data.task.className}</span>
                         <span className="flex items-center gap-1">
@@ -112,10 +117,30 @@ export function TaskProgressDetail() {
 
             {/* Executive BI Status Donut + 5-Stage Pipeline Bar */}
             {total > 0 && (
-                <div className="rounded-surface border border-border bg-muted px-4 py-2.5" data-testid="teacher-progress-distribution">
-                    <Button variant="ghost" size="sm" aria-expanded={distributionOpen} aria-controls="teacher-progress-charts" onClick={() => setDistributionOpen(open => !open)}>
-                        {distributionOpen ? "收起阶段分布" : "查看阶段分布"} · {total} 名学生
-                    </Button>
+                <div
+                    className={cn(
+                        "rounded-surface border px-4 py-2 transition-colors duration-100",
+                        distributionOpen
+                            ? "border-outline-variant bg-surface-container-lowest shadow-surface"
+                            : "border-outline-variant bg-surface-container-low",
+                    )}
+                    data-testid="teacher-progress-distribution"
+                >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Button variant="ghost" size="sm" aria-expanded={distributionOpen} aria-controls="teacher-progress-charts" onClick={() => setDistributionOpen(open => !open)}>
+                            {distributionOpen ? "收起阶段分布" : "查看阶段分布"} · {total} 名学生
+                        </Button>
+                        <div role="group" aria-label="状态人数摘要" className="flex flex-wrap items-center gap-1.5">
+                            {pendingCount > 0 && (
+                                <StatusBadge intent="warning" dot className="tabular-nums">待批改 {pendingCount}</StatusBadge>
+                            )}
+                            {rejectedCount > 0 && (
+                                <StatusBadge intent="destructive" dot className="tabular-nums">已驳回 {rejectedCount}</StatusBadge>
+                            )}
+                            <StatusBadge intent="success" className="tabular-nums">已批改 {gradedCount}</StatusBadge>
+                            <StatusBadge intent="primary" className="tabular-nums">进行中 {inProgressCount}</StatusBadge>
+                        </div>
+                    </div>
                     {distributionOpen && (
                         <TaskProgressExecutiveCharts
                             counts={data.counts}
@@ -127,9 +152,9 @@ export function TaskProgressDetail() {
             )}
 
             {/* Student list */}
-            <Card className="gap-0 overflow-hidden border-border bg-card py-0" data-testid="teacher-progress-students">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
-                    <span className="text-section-title font-medium text-foreground">
+            <Card variant="elevated" className="gap-0 overflow-hidden py-0" data-testid="teacher-progress-students">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant px-5 py-3.5">
+                    <span className="text-section-title font-semibold text-foreground">
                         学生列表
                         {(searchTerm || statusFilter !== "all") && (
                             <span className="ml-2 text-meta font-normal text-muted-foreground">（匹配 {filteredStudents.length} / {data.students.length} 人）</span>
@@ -170,24 +195,24 @@ export function TaskProgressDetail() {
                 <CardContent className="p-0">
                     <Table aria-label="任务学生进度">
                         <TableHeader>
-                            <TableRow className="border-border">
-                                <TableHead className="text-muted-foreground">学号</TableHead>
-                                <TableHead className="text-muted-foreground">姓名</TableHead>
-                                <TableHead className="text-muted-foreground">状态</TableHead>
-                                <TableHead className="text-muted-foreground">当前阶段</TableHead>
-                                <TableHead className="text-muted-foreground">最近活动 (UTC+8)</TableHead>
-                                <TableHead className="text-right text-muted-foreground">操作</TableHead>
+                            <TableRow>
+                                <TableHead>学号</TableHead>
+                                <TableHead>姓名</TableHead>
+                                <TableHead>状态</TableHead>
+                                <TableHead>当前阶段</TableHead>
+                                <TableHead>最近活动 (UTC+8)</TableHead>
+                                <TableHead className="text-right">操作</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {filteredStudents.map((s) => {
-                                const cfg: StatusConfig = STATUS_CONFIG[s.status as StatusKey] ?? STATUS_CONFIG.not_started;
+                                const cfg: StatusConfig = TASK_PROGRESS_STATUS_CONFIG[s.status as StatusKey] ?? TASK_PROGRESS_STATUS_CONFIG.not_started;
                                 return (
-                                    <TableRow key={s.studentId} className="border-border transition-none hover:bg-muted">
+                                    <TableRow key={s.studentId}>
                                         <TableCell className="font-mono text-label text-foreground">{s.studentId}</TableCell>
                                         <TableCell className="font-medium text-foreground">{s.name}</TableCell>
                                         <TableCell>
-                                            <StatusBadge intent={cfg.intent}>
+                                            <StatusBadge intent={cfg.intent} dot={cfg.dot}>
                                                 {cfg.label}
                                             </StatusBadge>
                                         </TableCell>

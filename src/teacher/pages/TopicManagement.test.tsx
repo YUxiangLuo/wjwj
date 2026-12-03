@@ -107,11 +107,36 @@ test("draft, assigned and published topics expose the right actions", async () =
     await waitFor(() => expect(view.getByTestId("teacher-topic-row-1")).toBeTruthy());
     expect(view.getByTestId("teacher-topic-publish-1")).toBeTruthy();
     expect(view.getByTestId("teacher-topic-delete-1")).toBeTruthy();
-    expect(view.getByTestId("teacher-topic-row-2").textContent).toContain("实验任务已分配 · 内容只读");
+    expect(view.getByTestId("teacher-topic-row-2").textContent).toContain("已分配·已锁定");
     expect(view.queryByTestId("teacher-topic-publish-2")).toBeNull();
     expect(view.queryByTestId("teacher-topic-delete-2")).toBeNull();
     expect(view.getByTestId("teacher-topic-row-3").textContent).toContain("已发布");
     expect(view.getByTestId("teacher-topic-copy-3")).toBeTruthy();
+
+    // Lifecycle triad badges + case tone dots + KpiStatCard intents
+    const draftBadge = view.getByTestId("teacher-topic-row-1").querySelector('[data-intent="warning"]');
+    expect(draftBadge?.textContent).toContain("草稿");
+    expect(draftBadge?.querySelector('[data-slot="status-badge-dot"]')).toBeTruthy();
+
+    const lockedBadge = view.getByTestId("teacher-topic-row-2").querySelector('[data-intent="auxiliary"]');
+    expect(lockedBadge?.textContent).toContain("已分配·已锁定");
+    expect(lockedBadge?.querySelector("svg")).toBeTruthy();
+
+    const publishedBadge = view.getByTestId("teacher-topic-row-3").querySelector('[data-intent="success"]');
+    expect(publishedBadge?.textContent).toContain("已发布");
+    expect(publishedBadge?.querySelector('[data-slot="status-badge-dot"]')).toBeTruthy();
+
+    expect(view.getByTestId("teacher-topic-row-1").querySelector('.task-tone-dot[data-task-tone="1"]')).toBeTruthy();
+    expect(view.getByTestId("teacher-topic-row-2").querySelector('.task-tone-dot[data-task-tone="2"]')).toBeTruthy();
+    expect(view.getByTestId("teacher-topic-row-3").querySelector('.task-tone-dot[data-task-tone="3"]')).toBeTruthy();
+
+    const kpis = Array.from(view.container.querySelectorAll('[data-slot="kpi-stat-card"]'));
+    expect(kpis.map((card) => card.getAttribute("data-intent"))).toEqual([
+        "primary",
+        "success",
+        "warning",
+        "tertiary",
+    ]);
 });
 
 test("publishing a draft asks for confirmation then updates and reloads", async () => {

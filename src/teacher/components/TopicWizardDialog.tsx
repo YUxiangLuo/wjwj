@@ -11,6 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
+import { StatusBadge } from "@/components/StatusBadge";
+import { cn } from "@/lib/utils";
 import { RichTextEditor } from "@/components/RichTextEditor";
 import type { TopicDetail, Question } from "../api-client";
 import { teacherApi } from "../api-client";
@@ -497,7 +499,10 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
     const errorRef = useRef<HTMLDivElement>(null);
     const dictionaryDetailsRef = useRef<HTMLDetailsElement>(null);
     const [dictionaryState, setDictionaryState] = useState({ dirty: false, busy: false });
+    const [dictionaryConfirmedOverride, setDictionaryConfirmedOverride] = useState<boolean | null>(null);
     const [dictionaryLoadVersion, setDictionaryLoadVersion] = useState(0);
+    const dictionaryConfirmed = dictionaryConfirmedOverride ?? Boolean(propVariableDictionary);
+    useEffect(() => { setDictionaryConfirmedOverride(null); }, [open, editingTopicId, dictionaryLoadVersion]);
     const [step6FetchedDictionary, setStep6FetchedDictionary] = useState<VariableDictionary | null | undefined>(undefined);
     const [generateNotice, setGenerateNotice] = useState<string | null>(null);
     const prevDictionaryBusyRef = useRef(false);
@@ -789,7 +794,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                 onInteractOutside={(e) => e.preventDefault()}
             >
                 <DialogHeader>
-                    <DialogTitle className="text-section-title font-medium text-foreground">{editMode ? "编辑实验模板" : "创建实验模板"}</DialogTitle>
+                    <DialogTitle className="text-section-title font-semibold text-foreground">{editMode ? "编辑实验模板" : "创建实验模板"}</DialogTitle>
                     <DialogDescription className="sr-only">
                         通过七个步骤配置实验模板的基础信息、总体数据、研究目标、抽样策略与虚拟投放参数、教学资料、推荐题目和评分规则。
                     </DialogDescription>
@@ -799,7 +804,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                         tabIndex={0}
                         aria-label="实验模板配置步骤导航"
                         data-testid="teacher-topic-step-navigation"
-                        className="custom-scrollbar flex shrink-0 items-center justify-between gap-0.5 overflow-x-auto border-b border-border pb-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="custom-scrollbar flex shrink-0 items-center justify-between gap-0.5 overflow-x-auto rounded-surface border border-outline-variant bg-surface-container px-2.5 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                         {["基本信息", "总体数据", "研究目标与字段", "抽样策略", "教学资料", "推荐题目", "评分规则"].map((step, idx) => {
                             const isCompleted = !editMode && idx + 1 < currentStep;
@@ -811,16 +816,29 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                         tabIndex={isCurrent ? -1 : undefined}
                                         aria-current={isCurrent ? "step" : undefined}
                                         data-testid={`teacher-topic-step-${idx + 1}`}
-                                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-circle text-meta font-medium tabular-nums outline-none ${isCurrent
-                                            ? "bg-primary text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                                            : isCompleted
-                                                ? "bg-accent text-accent-foreground"
-                                                : "bg-muted text-muted-foreground"
-                                        }`}
+                                        className={cn(
+                                            "flex h-6 w-6 shrink-0 items-center justify-center rounded-circle text-meta font-semibold tabular-nums outline-none",
+                                            isCurrent
+                                                ? "bg-primary text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                                                : isCompleted
+                                                    ? "border border-success-border bg-success-muted text-success"
+                                                    : "border border-outline-variant bg-surface-container-lowest text-muted-foreground",
+                                        )}
                                     >
                                         {isCompleted ? <CheckCircle2 className="h-3.5 w-3.5" /> : idx + 1}
                                     </span>
-                                    <span className={`ml-1.5 whitespace-nowrap text-meta ${isCurrent ? "font-medium text-primary" : isCompleted ? "text-foreground" : "text-muted-foreground"}`}>{step}</span>
+                                    <span
+                                        className={cn(
+                                            "ml-1.5 whitespace-nowrap text-meta",
+                                            isCurrent
+                                                ? "font-semibold text-primary-container-foreground"
+                                                : isCompleted
+                                                    ? "font-medium text-success"
+                                                    : "text-muted-foreground",
+                                        )}
+                                    >
+                                        {step}
+                                    </span>
                             </>;
                             return (
                                 <div key={step} className="flex shrink-0 items-center">
@@ -831,9 +849,22 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                         title={needsPopulation ? "请先上传总体数据" : undefined}
                                         disabled={busy || loadingDetail || Boolean(detailError) || needsPopulation}
                                         onClick={() => goToStep(idx + 1)}
-                                        className="flex min-h-9 items-center rounded-pill px-1.5 py-1 transition-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed"
-                                    >{indicator}</button> : <div className="flex min-h-9 items-center px-1">{indicator}</div>}
-                                    {idx < 6 && <span aria-hidden="true" className="mx-1 h-px w-2 shrink-0 bg-border" />}
+                                        className={cn(
+                                            "flex min-h-9 items-center rounded-pill px-2 py-1 transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed",
+                                            isCurrent
+                                                ? "bg-primary-container text-primary-container-foreground"
+                                                : "hover:bg-surface-container-high",
+                                        )}
+                                    >{indicator}</button> : <div className={cn("flex min-h-9 items-center rounded-pill px-2 py-1", isCurrent && "bg-primary-container text-primary-container-foreground")}>{indicator}</div>}
+                                    {idx < 6 && (
+                                        <span
+                                            aria-hidden="true"
+                                            className={cn(
+                                                "mx-1 shrink-0 rounded-pill",
+                                                isCompleted ? "h-0.5 w-2.5 bg-success" : "h-px w-2 bg-outline-variant",
+                                            )}
+                                        />
+                                    )}
                                 </div>
                             );
                         })}
@@ -924,7 +955,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                     </p>
                                 )}
                                 <div
-                                    className={`rounded-surface border border-dashed border-input bg-muted p-8 text-center transition-none ${isPublishedTopic ? "pointer-events-none opacity-80" : "hover:border-primary-border"}`}
+                                    className={`rounded-surface border border-dashed border-input bg-surface-container-low p-8 text-center transition-colors duration-100 ${isPublishedTopic ? "pointer-events-none opacity-80" : "hover:border-primary-border"}`}
                                 >
                                     <Upload className="mx-auto mb-3 h-9 w-9 text-muted-foreground" />
                                     <p className="mb-1.5 text-label font-medium text-foreground">
@@ -1022,11 +1053,14 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                 {!isPublishedTopic && <p className="text-meta text-muted-foreground">
                                     更改字段角色或估计目标会重置抽样策略，请在下一步重新确认。仅修改文字说明不会重置。
                                 </p>}
-                                <div className={`rounded-surface border border-border bg-muted px-4 py-3 ${isPublishedTopic ? "opacity-70" : ""}`}>
+                                <div
+                                    data-testid="teacher-topic-recommend-callout"
+                                    className={cn("rounded-surface border border-primary-border bg-primary-muted px-4 py-3", isPublishedTopic && "opacity-70")}
+                                >
                                     <div className="flex items-center justify-between gap-3">
                                         <div>
-                                            <div className="text-label font-medium text-foreground">推荐字段映射</div>
-                                            <p className="mt-0.5 text-meta text-muted-foreground">
+                                            <div className="text-label font-semibold text-primary">推荐字段映射</div>
+                                            <p className="mt-0.5 text-meta text-foreground">
                                                 根据字段名称和样例数据推荐标识符、分层变量和数值变量，请核对后使用。
                                             </p>
                                         </div>
@@ -1035,7 +1069,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                             variant="outline"
                                             disabled={isPublishedTopic}
                                             onClick={applyRecommendedMapping}
-                                            className="shrink-0 bg-card"
+                                            className="shrink-0 bg-surface-container-lowest"
                                         >
                                             <Sparkles className="mr-1.5 h-4 w-4 text-primary" />
                                             智能推荐映射
@@ -1073,9 +1107,14 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                     {mappingRules.map((rule) => (
                                         <div
                                             key={rule.text}
-                                            className="flex items-center gap-2 rounded-control border border-border bg-muted px-3 py-1.5 text-meta text-foreground"
+                                            className={cn(
+                                                "flex items-center gap-2 rounded-control border px-3 py-1.5 text-meta",
+                                                rule.ok
+                                                    ? "border-success-border bg-success-muted font-medium text-success"
+                                                    : "border-outline-variant bg-surface-container-low text-muted-foreground",
+                                            )}
                                         >
-                                            <span className={rule.ok ? "font-medium text-success" : "text-muted-foreground"}>
+                                            <span className={rule.ok ? "font-semibold text-success" : "text-muted-foreground"}>
                                                 {rule.ok ? "✓" : "○"}
                                             </span>
                                             <span>{rule.text}</span>
@@ -1083,7 +1122,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                     ))}
                                 </div>
 
-                                <div className="space-y-1.5 rounded-surface border border-border bg-muted p-3">
+                                <div className="space-y-1.5 rounded-surface border border-outline-variant bg-surface-container-low p-3">
                                     <Label htmlFor="teacher-field-search">查找字段</Label>
                                     <div className="flex items-center gap-3">
                                         <Input id="teacher-field-search" data-testid="teacher-field-search" value={fieldSearch} onChange={event => setFieldSearch(event.target.value)} placeholder="按字段名称搜索" className="min-w-0 flex-1 bg-card" />
@@ -1115,9 +1154,9 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                                         title={reason}
                                                         className={`flex items-center gap-2.5 rounded-control px-2 py-1 text-label ${disabled
                                                             ? "cursor-not-allowed text-muted-foreground"
-                                                            : checked
-                                                                ? "cursor-pointer bg-muted font-medium text-foreground"
-                                                                : "cursor-pointer text-foreground hover:bg-muted"
+                                                                : checked
+                                                                    ? "cursor-pointer bg-primary-muted font-medium text-primary"
+                                                                    : "cursor-pointer text-foreground hover:bg-surface-container-low"
                                                             }`}
                                                     >
                                                         <input
@@ -1153,9 +1192,9 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                                         title={reason}
                                                         className={`flex items-center gap-2.5 rounded-control px-2 py-1 text-label ${disabled
                                                             ? "cursor-not-allowed text-muted-foreground"
-                                                            : checked
-                                                                ? "cursor-pointer bg-muted font-medium text-foreground"
-                                                                : "cursor-pointer text-foreground hover:bg-muted"
+                                                                : checked
+                                                                    ? "cursor-pointer bg-primary-muted font-medium text-primary"
+                                                                    : "cursor-pointer text-foreground hover:bg-surface-container-low"
                                                             }`}
                                                     >
                                                         <input
@@ -1190,8 +1229,8 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                                     className={`flex items-center gap-2.5 rounded-control px-2 py-1 text-label ${disabled
                                                         ? "cursor-not-allowed text-muted-foreground"
                                                         : checked
-                                                            ? "cursor-pointer bg-muted font-medium text-foreground"
-                                                            : "cursor-pointer text-foreground hover:bg-muted"
+                                                            ? "cursor-pointer bg-primary-muted font-medium text-primary"
+                                                            : "cursor-pointer text-foreground hover:bg-surface-container-low"
                                                     }`}
                                                 >
                                                     <input
@@ -1221,20 +1260,43 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                     <p>字段配置尚未保存，请先保存，再核对变量字典。更改字段角色或对照变量会使已保存的字典失效，需要重新确认。</p>
                                     <Button data-testid="teacher-topic-save-mapping" variant="secondary" disabled={busy || !canProceedMapping} onClick={() => void runAction(saveMappingForDictionary)}>保存字段配置并载入字典</Button>
                                 </div>}
-                                {mappingSavedNotice && !mappingNeedsSave && <p role="status" className="rounded-surface border border-border bg-muted px-4 py-2 text-label text-foreground">字段配置已保存，请核对并保存下方变量字典。不需要题目变量绑定与自主分析时，可直接继续。</p>}
-                                {editingTopicId && <details ref={dictionaryDetailsRef} data-testid="teacher-variable-dictionary" className="rounded-surface border border-border bg-muted p-3.5">
-                                    <summary data-testid="teacher-variable-dictionary-toggle" className="cursor-pointer text-label font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring">
-                                        变量字典（按需配置，单独保存）{dictionaryState.dirty ? " · 未保存" : ""}
-                                    </summary>
-                                    <p className="mt-1.5 text-meta text-muted-foreground">核对字段标签、单位、类别顺序和缺失值处理规则；不随“保存并继续”一起保存。</p>
-                                    <div className="mt-3"><VariableDictionaryEditor key={`${editingTopicId}-${dictionaryLoadVersion}`} topicId={editingTopicId} readOnly={isPublishedTopic} disabled={mappingNeedsSave} onStateChange={setDictionaryState} /></div>
-                                </details>}
+                                {mappingSavedNotice && !mappingNeedsSave && <p role="status" className="rounded-surface border border-success-border bg-success-muted px-4 py-2 text-label text-success">字段配置已保存，请核对并保存下方变量字典。不需要题目变量绑定与自主分析时，可直接继续。</p>}
+                                {editingTopicId && (
+                                    <details
+                                        ref={dictionaryDetailsRef}
+                                        data-testid="teacher-variable-dictionary"
+                                        data-dictionary-state={dictionaryState.dirty ? "dirty" : dictionaryConfirmed ? "confirmed" : "optional"}
+                                        className={cn(
+                                            "rounded-surface border p-3.5 transition-colors duration-100",
+                                            dictionaryState.dirty
+                                                ? "border-warning-border bg-warning-muted"
+                                                : dictionaryConfirmed
+                                                    ? "border-success-border bg-surface-container-low"
+                                                    : "border-outline-variant bg-surface-container-low",
+                                        )}
+                                    >
+                                        <summary data-testid="teacher-variable-dictionary-toggle" className="cursor-pointer text-label font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+                                            变量字典（按需配置，单独保存）{dictionaryState.dirty ? " · 未保存" : dictionaryConfirmed ? " · 已确认生效" : ""}
+                                        </summary>
+                                        <p className="mt-1.5 text-meta text-muted-foreground">核对字段标签、单位、类别顺序和缺失值处理规则；不随“保存并继续”一起保存。</p>
+                                        <div className="mt-3">
+                                            <VariableDictionaryEditor
+                                                key={`${editingTopicId}-${dictionaryLoadVersion}`}
+                                                topicId={editingTopicId}
+                                                readOnly={isPublishedTopic}
+                                                disabled={mappingNeedsSave}
+                                                onStateChange={setDictionaryState}
+                                                onConfirmedChange={setDictionaryConfirmedOverride}
+                                            />
+                                        </div>
+                                    </details>
+                                )}
                             </div>
                         )}
 
                         {!loadingDetail && currentStep === 4 && (
                             <div className="space-y-5">
-                                <div className="rounded-surface border border-border bg-muted px-4 py-3 text-label text-muted-foreground">
+                                <div className="rounded-surface border border-outline-variant bg-surface-container-low px-4 py-3 text-label text-foreground">
                                     简单随机抽样固定为必做。学生还需完成至少一种已启用的方法，并完成所有标记为“必做”的方法。
                                     {isPublishedTopic ? "该实验模板已发布，抽样策略不可修改，仅可查看当前配置。" : null}
                                 </div>
@@ -1246,10 +1308,22 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                         const methodUnavailable = ppsUnavailable || stratifiedUnavailable;
                                         const requirement = samplingPolicy.methods[method];
                                         return (
-                                            <div key={method} className="rounded-surface border border-border bg-card p-4">
+                                            <div
+                                                key={method}
+                                                data-testid={`teacher-topic-sampling-card-${method}`}
+                                                data-policy-state={requirement}
+                                                className={cn(
+                                                    "rounded-surface border p-4 transition-colors duration-100",
+                                                    requirement === "required"
+                                                        ? "border-primary-border bg-primary-muted"
+                                                        : requirement === "optional"
+                                                            ? "border-outline-variant bg-surface-container-lowest"
+                                                            : "border-outline-variant bg-surface-container",
+                                                )}
+                                            >
                                                 <div className="flex items-start justify-between gap-4">
                                                     <div>
-                                                        <h3 className="text-label font-medium text-foreground">{methodLabels[method]}</h3>
+                                                        <h3 className={cn("text-label font-semibold", requirement === "disabled" ? "text-muted-foreground" : "text-foreground")}>{methodLabels[method]}</h3>
                                                         <p className="mt-1 text-meta text-muted-foreground">
                                                             {isSimple
                                                                 ? "所有实验的等概率比较基准。"
@@ -1265,7 +1339,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                                         </p>
                                                     </div>
                                                     {isSimple ? (
-                                                        <span className="shrink-0 rounded-control border border-border bg-muted px-2.5 py-1 text-meta font-medium text-foreground">固定必做</span>
+                                                        <StatusBadge intent="primary" dot className="shrink-0 bg-surface-container-lowest">固定必做</StatusBadge>
                                                     ) : (
                                                         <Select
                                                             value={requirement}
@@ -1275,7 +1349,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                                                 methods: { ...current.methods, [method]: value as SamplingMethodRequirement },
                                                             }))}
                                                         >
-                                                            <SelectTrigger aria-label={`${methodLabels[method]}要求`} className="w-28 bg-card"><SelectValue /></SelectTrigger>
+                                                            <SelectTrigger aria-label={`${methodLabels[method]}要求`} className="w-28 bg-surface-container-lowest"><SelectValue /></SelectTrigger>
                                                             <SelectContent>
                                                                 <SelectItem value="required" disabled={methodUnavailable}>必做</SelectItem>
                                                                 <SelectItem value="optional" disabled={methodUnavailable}>选做</SelectItem>
@@ -1299,18 +1373,18 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                         : [];
                                     const presetMeta = FIELDWORK_PRESET_META[fieldworkConfig.preset] ?? FIELDWORK_PRESET_META.balanced;
                                     return (
-                                        <div className="space-y-4 rounded-surface border border-border bg-card p-5" data-testid="teacher-topic-fieldwork-config">
+                                        <div className="space-y-4 rounded-surface border border-outline-variant bg-surface-container-lowest p-5 shadow-surface" data-testid="teacher-topic-fieldwork-config">
                                             <div>
-                                                <h3 className="text-subheading font-medium text-foreground">虚拟问卷投放环境与参考经费参数</h3>
+                                                <h3 className="text-subheading font-semibold text-foreground">虚拟问卷投放环境与参考经费参数</h3>
                                                 <p className="mt-1 text-meta text-muted-foreground">
                                                     控制学生执行首轮试投及正式轮发放时的无回答率、敷衍废卷比例及单份参考成本（仅作教学成本效益参考，不阻断操作）。
                                                 </p>
                                             </div>
                                             <div
                                                 data-testid="teacher-topic-fw-preset-summary"
-                                                className="rounded-control bg-muted px-3.5 py-2.5 text-meta text-muted-foreground"
+                                                className="rounded-control border border-info-border bg-info-muted px-3.5 py-2.5 text-meta text-info"
                                             >
-                                                <span className="font-medium text-foreground">多波次教学效果（{presetMeta.label}）：</span>
+                                                <span className="font-semibold text-info">多波次教学效果（{presetMeta.label}）：</span>
                                                 {presetMeta.waveSummary}
                                             </div>
                                             {fieldMapping.stratified.length === 0 && (
@@ -1574,7 +1648,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                     <Label htmlFor="teacher-topic-attachment-file" className="text-foreground">教学资料上传</Label>
                                     <a className="text-meta font-medium text-primary hover:underline" href="/templates/调查问卷设计规范与模板.docx" download>下载标准问卷模板</a>
                                 </div>
-                                <div className="rounded-surface border border-dashed border-input bg-muted p-6 text-center transition-none hover:border-primary-border">
+                                <div className="rounded-surface border border-dashed border-input bg-surface-container-low p-6 text-center transition-colors duration-100 hover:border-primary-border">
                                     <Upload className="mx-auto mb-2.5 h-8 w-8 text-muted-foreground" aria-hidden="true" />
                                     <p className="mb-1 text-label font-medium text-foreground">上传教学资料附件</p>
                                     <p className="mb-4 text-meta text-muted-foreground">
@@ -1697,7 +1771,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                         const qt = q.type as QuestionType;
                                         const optionsArr = q.options ?? [];
                                         return (
-                                            <div key={q.id} className="group relative rounded-surface border border-border bg-card p-4 transition-none hover:border-input">
+                                            <div key={q.id} className="group relative rounded-surface border border-outline-variant bg-surface-container-lowest p-4 transition-colors duration-100 hover:border-input">
                                                 <div className="flex items-start gap-3">
                                                     <div className="flex flex-col gap-0.5 pt-0.5">
                                                         <Button
@@ -1823,10 +1897,17 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                             const totalValid = isScoringWeightTotalValid(weightConfig);
                             const formattedSum = formatScoringWeightTotal(weightConfig);
                             const weightsValid = !qOut && !pOut && !rOut && totalValid;
+                            const qSafe = Number.isFinite(weightConfig.questionnaire) ? Math.max(0, weightConfig.questionnaire) : 0;
+                            const pSafe = Number.isFinite(weightConfig.process) ? Math.max(0, weightConfig.process) : 0;
+                            const rSafe = Number.isFinite(weightConfig.report) ? Math.max(0, weightConfig.report) : 0;
+                            const barScale = Math.max(100, qSafe + pSafe + rSafe);
+                            const qBarPct = (qSafe / barScale) * 100;
+                            const pBarPct = (pSafe / barScale) * 100;
+                            const rBarPct = (rSafe / barScale) * 100;
                             return (
                                 <div className="space-y-5">
                                     {isPublishedTopic ? (
-                                        <div className="rounded-surface border border-border bg-muted px-4 py-3 text-label text-muted-foreground">
+                                        <div className="rounded-surface border border-outline-variant bg-surface-container-low px-4 py-3 text-label text-muted-foreground">
                                             该实验模板已发布，评分规则不可修改，仅可查看当前权重。
                                         </div>
                                     ) : (
@@ -1835,9 +1916,13 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                         </p>
                                     )}
                                     <div className="grid grid-cols-3 gap-5">
-                                        <div className={`space-y-3 rounded-surface border bg-card p-5 ${!isPublishedTopic && qOut ? "border-destructive-border" : "border-border"}`}>
+                                        <div className={cn("relative space-y-3 overflow-hidden rounded-surface border bg-surface-container-lowest p-5 shadow-surface", !isPublishedTopic && qOut ? "border-destructive-border" : "border-outline-variant")}>
+                                            <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-chart-2" />
                                             <div>
-                                                <Label htmlFor="teacher-topic-weight-questionnaire" className="text-subheading font-medium text-foreground">问卷设计权重</Label>
+                                                <div className="flex items-center gap-2">
+                                                    <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-circle bg-chart-2" />
+                                                    <Label htmlFor="teacher-topic-weight-questionnaire" className="text-subheading font-semibold text-foreground">问卷设计权重</Label>
+                                                </div>
                                                 <p className={`mt-1 text-meta tabular-nums ${!isPublishedTopic && qOut ? "text-destructive" : "text-muted-foreground"}`}>允许范围：10% – 50%</p>
                                             </div>
                                             <div className="flex items-center gap-2">
@@ -1855,14 +1940,18 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                                         ...prev,
                                                         questionnaire: parseWeightInput(e.target, prev.questionnaire),
                                                     }))}
-                                                    className="h-14 bg-card text-center text-page-title font-medium tabular-nums"
+                                                    className="h-14 bg-card text-center text-page-title font-semibold tabular-nums"
                                                 />
-                                                <span className="text-section-title font-medium text-muted-foreground">%</span>
+                                                <span className="text-section-title font-semibold text-muted-foreground">%</span>
                                             </div>
                                         </div>
-                                        <div className={`space-y-3 rounded-surface border bg-card p-5 ${!isPublishedTopic && pOut ? "border-destructive-border" : "border-border"}`}>
+                                        <div className={cn("relative space-y-3 overflow-hidden rounded-surface border bg-surface-container-lowest p-5 shadow-surface", !isPublishedTopic && pOut ? "border-destructive-border" : "border-outline-variant")}>
+                                            <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-chart-3" />
                                             <div>
-                                                <Label htmlFor="teacher-topic-weight-process" className="text-subheading font-medium text-foreground">实验过程权重</Label>
+                                                <div className="flex items-center gap-2">
+                                                    <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-circle bg-chart-3" />
+                                                    <Label htmlFor="teacher-topic-weight-process" className="text-subheading font-semibold text-foreground">实验过程权重</Label>
+                                                </div>
                                                 <p className={`mt-1 text-meta tabular-nums ${!isPublishedTopic && pOut ? "text-destructive" : "text-muted-foreground"}`}>允许范围：20% – 60%</p>
                                             </div>
                                             <div className="flex items-center gap-2">
@@ -1880,14 +1969,18 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                                         ...prev,
                                                         process: parseWeightInput(e.target, prev.process),
                                                     }))}
-                                                    className="h-14 bg-card text-center text-page-title font-medium tabular-nums"
+                                                    className="h-14 bg-card text-center text-page-title font-semibold tabular-nums"
                                                 />
-                                                <span className="text-section-title font-medium text-muted-foreground">%</span>
+                                                <span className="text-section-title font-semibold text-muted-foreground">%</span>
                                             </div>
                                         </div>
-                                        <div className={`space-y-3 rounded-surface border bg-card p-5 ${!isPublishedTopic && rOut ? "border-destructive-border" : "border-border"}`}>
+                                        <div className={cn("relative space-y-3 overflow-hidden rounded-surface border bg-surface-container-lowest p-5 shadow-surface", !isPublishedTopic && rOut ? "border-destructive-border" : "border-outline-variant")}>
+                                            <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-chart-4" />
                                             <div>
-                                                <Label htmlFor="teacher-topic-weight-report" className="text-subheading font-medium text-foreground">实验报告权重</Label>
+                                                <div className="flex items-center gap-2">
+                                                    <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-circle bg-chart-4" />
+                                                    <Label htmlFor="teacher-topic-weight-report" className="text-subheading font-semibold text-foreground">实验报告权重</Label>
+                                                </div>
                                                 <p className={`mt-1 text-meta tabular-nums ${!isPublishedTopic && rOut ? "text-destructive" : "text-muted-foreground"}`}>允许范围：10% – 50%</p>
                                             </div>
                                             <div className="flex items-center gap-2">
@@ -1905,28 +1998,53 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                                         ...prev,
                                                         report: parseWeightInput(e.target, prev.report),
                                                     }))}
-                                                    className="h-14 bg-card text-center text-page-title font-medium tabular-nums"
+                                                    className="h-14 bg-card text-center text-page-title font-semibold tabular-nums"
                                                 />
-                                                <span className="text-section-title font-medium text-muted-foreground">%</span>
+                                                <span className="text-section-title font-semibold text-muted-foreground">%</span>
                                             </div>
                                         </div>
                                     </div>
-                                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-surface bg-muted px-4 py-3.5">
-                                        <div>
-                                            <span className="text-label text-muted-foreground">当前总权重</span>
-                                            {!isPublishedTopic && !weightsValid && (
-                                                <p className="mt-0.5 text-meta text-destructive">
-                                                    {hasPrecisionErr
-                                                        ? "分项权重最多保留两位小数"
-                                                        : !totalValid
-                                                            ? `当前总和为 ${formattedSum}%，须调整至 100%`
-                                                            : "存在超出允许范围的分项权重，请按卡片范围提示调整"}
-                                                </p>
-                                            )}
+                                    <div
+                                        data-testid="teacher-topic-weight-summary"
+                                        className={cn(
+                                            "space-y-3 rounded-surface border px-4 py-3.5 transition-colors duration-100",
+                                            weightsValid
+                                                ? "border-success-border bg-success-muted"
+                                                : "border-destructive-border bg-destructive-muted",
+                                        )}
+                                    >
+                                        <div className="flex flex-wrap items-center justify-between gap-3">
+                                            <div>
+                                                <span className="text-label font-medium text-foreground">当前总权重</span>
+                                                {!isPublishedTopic && !weightsValid && (
+                                                    <p className="mt-0.5 text-meta text-destructive">
+                                                        {hasPrecisionErr
+                                                            ? "分项权重最多保留两位小数"
+                                                            : !totalValid
+                                                                ? `当前总和为 ${formattedSum}%，须调整至 100%`
+                                                                : "存在超出允许范围的分项权重，请按卡片范围提示调整"}
+                                                    </p>
+                                                )}
+                                            </div>
+                                            <span className={`text-page-title font-semibold tabular-nums ${weightsValid ? "text-success" : "text-destructive"}`}>
+                                                {formattedSum}%
+                                            </span>
                                         </div>
-                                        <span className={`text-page-title font-medium tabular-nums ${weightsValid ? "text-success" : "text-destructive"}`}>
-                                            {formattedSum}%
-                                        </span>
+                                        <div
+                                            data-testid="teacher-topic-weight-bar"
+                                            role="img"
+                                            aria-label={`评分权重比例：问卷设计 ${weightConfig.questionnaire}%，实验过程 ${weightConfig.process}%，实验报告 ${weightConfig.report}%`}
+                                            className="flex h-2.5 overflow-hidden rounded-pill bg-surface-container-highest"
+                                        >
+                                            <div className="bg-chart-2 transition-[width] duration-100" style={{ width: `${qBarPct}%` }} title={`问卷设计 ${weightConfig.questionnaire}%`} />
+                                            <div className="bg-chart-3 transition-[width] duration-100" style={{ width: `${pBarPct}%` }} title={`实验过程 ${weightConfig.process}%`} />
+                                            <div className="bg-chart-4 transition-[width] duration-100" style={{ width: `${rBarPct}%` }} title={`实验报告 ${weightConfig.report}%`} />
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-5 text-meta text-foreground">
+                                            <span className="flex items-center gap-1.5 tabular-nums"><span aria-hidden="true" className="h-2 w-2 rounded-circle bg-chart-2" />问卷设计 {weightConfig.questionnaire}%</span>
+                                            <span className="flex items-center gap-1.5 tabular-nums"><span aria-hidden="true" className="h-2 w-2 rounded-circle bg-chart-3" />实验过程 {weightConfig.process}%</span>
+                                            <span className="flex items-center gap-1.5 tabular-nums"><span aria-hidden="true" className="h-2 w-2 rounded-circle bg-chart-4" />实验报告 {weightConfig.report}%</span>
+                                        </div>
                                     </div>
                                 </div>
                             );

@@ -49,7 +49,7 @@ export function StudentImportDialog(props: StudentImportDialogProps) {
                     </DialogDescription>
                 </DialogHeader>
                 <div className="custom-scrollbar min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto py-1 pr-1">
-                    <div className="rounded-surface border border-dashed border-input bg-muted p-6 text-center transition-none hover:border-primary-border">
+                    <div className="rounded-surface border border-dashed border-input bg-surface-container-low p-6 text-center transition-colors duration-100 hover:border-primary-border">
                         <Upload className="mx-auto mb-3 h-10 w-10 text-muted-foreground" />
                         <p className="mb-1.5 text-label font-medium text-foreground">选择文件上传</p>
                         <p className="text-meta text-muted-foreground">支持 .xlsx、.csv；CSV 须先选择编码并核对预览。建议使用下载的模板填写</p>

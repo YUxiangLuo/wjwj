@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { teacherApi, downloadTeacherFile, type GradeAnalytics, type GradeExportPreviewItem, type TeacherClass, type Topic } from "../api-client";
+import { resolveCaseTone } from "../case-tone";
 import { toast } from "sonner";
 import { formatLocalDateStamp } from "@/utils/format";
 import { KpiStatCard } from "@/components/KpiStatCard";
@@ -138,36 +139,37 @@ export function GradeExport() {
         }
     }
 
+    const hasPendingGrading = Boolean(!loading && analytics && analytics.funnel.pendingGrading > 0);
     const analyticsContent = (
         <section aria-label="成绩统计参考" className="space-y-4">
             <div className="grid grid-cols-4 gap-3.5">
                 <KpiStatCard
                     label="应交人次"
                     value={loading || !analytics ? "-" : analytics.funnel.total}
-                    hint="按学生-任务人次统计"
+                    hint={hasPendingGrading ? `含 ${analytics!.funnel.pendingGrading} 人次待批改` : "按学生-任务人次统计"}
                     icon={Layers}
-                    intent="neutral"
+                    intent={hasPendingGrading ? "warning" : "primary"}
                 />
                 <KpiStatCard
                     label="已批改人次"
                     value={loading || !analytics ? "-" : analytics.funnel.graded}
                     hint="已完成评分归档"
                     icon={CheckCircle2}
-                    intent="neutral"
+                    intent="success"
                 />
                 <KpiStatCard
                     label="总分均值"
                     value={loading ? "-" : analytics?.scores.average?.toFixed(1) ?? "-"}
                     hint="仅统计已批改成绩"
                     icon={Users}
-                    intent="neutral"
+                    intent={analytics?.scores.average != null && analytics.scores.average < 60 ? "warning" : "primary"}
                 />
                 <KpiStatCard
                     label="总分中位数"
                     value={loading ? "-" : analytics?.scores.median?.toFixed(1) ?? "-"}
                     hint="已批改成绩中位水平"
                     icon={FileSpreadsheet}
-                    intent="neutral"
+                    intent="auxiliary"
                 />
             </div>
 
@@ -181,7 +183,7 @@ export function GradeExport() {
             )}
 
             {loading ? (
-                <Card className="border-border bg-card"><CardContent role="status" aria-live="polite" className="py-12 text-center text-label text-muted-foreground">正在加载成绩分析…</CardContent></Card>
+                <Card variant="elevated"><CardContent role="status" aria-live="polite" className="py-12 text-center text-label text-muted-foreground">正在加载成绩分析…</CardContent></Card>
             ) : analytics ? (
                 <>
                     <div className="grid grid-cols-2 gap-4" data-testid="teacher-grade-analytics">
@@ -199,10 +201,10 @@ export function GradeExport() {
     return (
         <div className="space-y-5">
             <p className="text-label text-muted-foreground">按学期、班级和实验模板分析学生任务人次，并支持单项与批量导出。</p>
-            <Card className="gap-0 overflow-hidden border-border bg-card py-0" data-testid="teacher-export-list">
-                <PageHeader as={CardHeader} className="flex-wrap border-b border-border px-5 py-4 [.border-b]:pb-4">
+            <Card variant="elevated" className="gap-0 overflow-hidden py-0" data-testid="teacher-export-list">
+                <PageHeader as={CardHeader} className="flex-wrap border-b border-outline-variant px-5 py-4 [.border-b]:pb-4">
                     <div>
-                        <CardTitle className="text-section-title font-medium text-foreground">导出列表</CardTitle>
+                        <CardTitle className="text-section-title font-semibold text-foreground">导出列表</CardTitle>
                         <p className="mt-0.5 text-meta text-muted-foreground">{previewError ? "导出任务加载失败" : `共 ${preview.length} 条数据`}</p>
                     </div>
                     <div className="flex w-auto flex-row flex-wrap items-center gap-3">
@@ -252,8 +254,8 @@ export function GradeExport() {
                 <CardContent className="p-0">
                     <Table aria-label="导出列表">
                         <TableHeader>
-                            <TableRow className="border-border">
-                                <TableHead className="w-12 text-center text-muted-foreground">
+                            <TableRow>
+                                <TableHead className="w-12 text-center">
                                     <span className="sr-only">选择任务</span>
                                     <input
                                         aria-label="选择全部导出任务"
@@ -271,11 +273,11 @@ export function GradeExport() {
                                         }}
                                     />
                                 </TableHead>
-                                <TableHead className="text-muted-foreground">实验模板</TableHead>
-                                <TableHead className="text-muted-foreground">班级</TableHead>
-                                <TableHead className="text-muted-foreground">批改进度</TableHead>
-                                <TableHead className="text-muted-foreground">平均分</TableHead>
-                                <TableHead className="text-right text-muted-foreground">操作</TableHead>
+                                <TableHead>实验模板</TableHead>
+                                <TableHead>班级</TableHead>
+                                <TableHead>批改进度</TableHead>
+                                <TableHead>平均分</TableHead>
+                                <TableHead className="text-right">操作</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -311,30 +313,53 @@ export function GradeExport() {
                                         </div>
                                     </TableCell>
                                 </TableRow>
-                            ) : preview.map((task) => (
-                                <TableRow data-testid={`teacher-export-row-${task.taskId}`} key={task.taskId} className="border-border transition-none hover:bg-muted">
+                            ) : preview.map((task) => {
+                                const isSelected = selectedTaskIds.includes(task.taskId);
+                                const caseTone = resolveCaseTone(task.topicId, task.topic);
+                                const gradedPct = task.total > 0 ? Math.round((task.graded / task.total) * 100) : 0;
+                                return (
+                                <TableRow
+                                    data-testid={`teacher-export-row-${task.taskId}`}
+                                    data-state={isSelected ? "selected" : undefined}
+                                    data-task-tone={caseTone}
+                                    key={task.taskId}
+                                >
                                     <TableCell className="text-center">
                                         <input
                                             aria-label={`选择导出任务：${task.topic}，${task.className}`}
                                             data-testid={`teacher-export-check-${task.taskId}`}
                                             type="checkbox"
                                             className="h-4 w-4 accent-primary"
-                                            checked={selectedTaskIds.includes(task.taskId)}
+                                            checked={isSelected}
                                             onChange={() => toggleTask(task.taskId)}
                                         />
                                     </TableCell>
-                                    <TableCell className="min-w-[11rem] whitespace-normal font-medium leading-snug text-foreground">{task.topic}</TableCell>
+                                    <TableCell className="min-w-[11rem] whitespace-normal font-medium leading-snug text-foreground">
+                                        <div className="flex items-center gap-2">
+                                            <span
+                                                aria-hidden="true"
+                                                data-task-tone={caseTone}
+                                                className="task-tone-dot h-2 w-2 shrink-0 rounded-circle"
+                                            />
+                                            <span>{task.topic}</span>
+                                        </div>
+                                    </TableCell>
                                     <TableCell className="min-w-[7.5rem] whitespace-normal text-foreground">{task.className}</TableCell>
                                     <TableCell>
                                         <div className="flex items-center gap-2 whitespace-nowrap">
-                                            <Progress aria-label={`${task.topic}批改进度`} value={task.total > 0 ? Math.round((task.graded / task.total) * 100) : 0} className="h-1.5 w-16" />
+                                            <Progress
+                                                aria-label={`${task.topic}批改进度`}
+                                                value={gradedPct}
+                                                intent={gradedPct >= 100 && task.total > 0 ? "success" : "primary"}
+                                                className="h-1.5 w-16"
+                                            />
                                             <span className="text-meta tabular-nums text-muted-foreground">{task.graded}/{task.total}</span>
                                             {task.graded === task.total && task.total > 0 && (
                                                 <StatusBadge intent="success">已完成</StatusBadge>
                                             )}
                                         </div>
                                     </TableCell>
-                                    <TableCell className="whitespace-nowrap font-mono font-medium tabular-nums text-foreground">{task.graded > 0 ? task.avgScore.toFixed(1) : "-"}</TableCell>
+                                    <TableCell className="whitespace-nowrap font-mono font-semibold tabular-nums text-foreground">{task.graded > 0 ? task.avgScore.toFixed(1) : "-"}</TableCell>
                                     <TableCell className="whitespace-nowrap text-right">
                                         <Button
                                             data-testid={`teacher-export-single-${task.taskId}`}
@@ -349,7 +374,8 @@ export function GradeExport() {
                                         </Button>
                                     </TableCell>
                                 </TableRow>
-                            ))}
+                                );
+                            })}
                         </TableBody>
                     </Table>
                 </CardContent>

@@ -44,3 +44,36 @@ test("only explicit scope clearing removes taskId, including an invalid empty ta
     await waitFor(() => expect(queries.at(-1)?.has("taskId")).toBe(false));
     expect(queries.at(-1)?.get("keyword")).toBe("S8");
 });
+
+test("GradingManagement tints active task banner, status avatars, and commercial case dots", async () => {
+    globalThis.fetch = (async () => Response.json({
+        success: true,
+        data: {
+            total: 3,
+            items: [
+                { id: 1, topicId: 2, studentName: "王一", studentId: "S1", className: "一班", topic: "茶饮定价", status: "submitted", submittedAt: "2026-10-01T08:00:00.000Z", score: null },
+                { id: 2, topicId: 3, studentName: "李二", studentId: "S2", className: "一班", topic: "零售复购", status: "graded", submittedAt: "2026-10-01T09:00:00.000Z", score: 91 },
+                { id: 3, topicId: 4, studentName: "张三", studentId: "S3", className: "一班", topic: "SaaS 续费", status: "rejected", submittedAt: "2026-10-01T10:00:00.000Z", score: null },
+            ],
+        },
+    })) as unknown as typeof fetch;
+
+    const view = render(
+        <MemoryRouter initialEntries={["/grading?taskId=12&status=all"]}>
+            <GradingManagement />
+        </MemoryRouter>,
+    );
+    await waitFor(() => expect(view.getByTestId("teacher-grading-row-1")).toBeTruthy());
+
+    const banner = view.getByTestId("teacher-grading-task-banner");
+    expect(banner.className).toContain("bg-info-muted");
+    expect(banner.className).toContain("border-info-border");
+
+    expect(view.getByTestId("teacher-grading-row-1").querySelector('[data-status-tone="submitted"]')?.className).toContain("bg-warning-muted");
+    expect(view.getByTestId("teacher-grading-row-2").querySelector('[data-status-tone="graded"]')?.className).toContain("bg-success-muted");
+    expect(view.getByTestId("teacher-grading-row-3").querySelector('[data-status-tone="rejected"]')?.className).toContain("bg-destructive-muted");
+
+    expect(view.getByTestId("teacher-grading-row-1").querySelector('.task-tone-dot[data-task-tone="2"]')).toBeTruthy();
+    expect(view.getByTestId("teacher-grading-row-2").querySelector('.task-tone-dot[data-task-tone="3"]')).toBeTruthy();
+    expect(view.getByTestId("teacher-grading-row-3").querySelector('.task-tone-dot[data-task-tone="4"]')).toBeTruthy();
+});

@@ -457,3 +457,48 @@ test("GradingDetail keeps single-row sticky tabs, nowrap sampling labels, and ke
     expect(attemptsRegion.getAttribute("tabindex")).toBe("0");
     expect(attemptsRegion.className).toContain("focus-visible:ring-2");
 });
+
+test("GradingDetail enforces MD3 outlined evidence vs elevated scoring workbench and tonal total dock", async () => {
+    globalThis.fetch = (async () => Response.json({
+        success: true,
+        data: { ...record(), status: "submitted", scoreQuestionnaire: null, scoreProcess: null, scoreReport: null },
+    })) as unknown as typeof fetch;
+    const submitting = page();
+    await waitFor(() => expect(submitting.getByTestId("teacher-grading-panel")).toBeTruthy());
+
+    expect(submitting.getByTestId("teacher-grading-evidence").getAttribute("data-variant")).toBe("outlined");
+    expect(submitting.getByTestId("teacher-grading-panel").getAttribute("data-variant")).toBe("elevated");
+    expect(submitting.getByTestId("teacher-grading-panel-header").className).toContain("bg-primary-muted");
+
+    const dock = submitting.getByTestId("teacher-grading-total-dock");
+    expect(dock.getAttribute("data-ready")).toBe("false");
+    expect(dock.className).toContain("bg-surface-container");
+
+    fireEvent.change(submitting.getByLabelText("问卷设计（30%）"), { target: { value: "85" } });
+    fireEvent.change(submitting.getByLabelText("实验过程（30%）"), { target: { value: "90" } });
+    fireEvent.change(submitting.getByLabelText("实验报告（40%）"), { target: { value: "88" } });
+
+    expect(dock.getAttribute("data-ready")).toBe("true");
+    expect(dock.className).toContain("bg-primary-muted");
+    expect(dock.className).toContain("border-primary-border");
+    submitting.unmount();
+
+    globalThis.fetch = (async () => Response.json({
+        success: true,
+        data: { ...record(), status: "graded", scoreQuestionnaire: 85, scoreProcess: 90, scoreReport: 88 },
+    })) as unknown as typeof fetch;
+    const graded = page();
+    await waitFor(() => expect(graded.getByTestId("teacher-grading-panel")).toBeTruthy());
+    expect(graded.getByTestId("teacher-grading-panel").getAttribute("data-variant")).toBe("elevated");
+    expect(graded.getByTestId("teacher-grading-panel-header").className).toContain("bg-success-muted");
+    graded.unmount();
+
+    globalThis.fetch = (async () => Response.json({
+        success: true,
+        data: { ...record(), status: "rejected", rejectReason: "请补充分层方差解释。" },
+    })) as unknown as typeof fetch;
+    const rejected = page();
+    await waitFor(() => expect(rejected.getByTestId("teacher-grading-rejected-panel")).toBeTruthy());
+    expect(rejected.getByTestId("teacher-grading-rejected-panel").getAttribute("data-variant")).toBe("elevated");
+    expect(rejected.getByTestId("teacher-grading-panel-header").className).toContain("bg-destructive-muted");
+});

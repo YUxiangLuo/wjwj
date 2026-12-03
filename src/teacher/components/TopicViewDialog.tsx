@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { BookOpen, FileText, Layers, ListChecks, PieChart, Table2, ExternalLink, CheckCircle2, ShieldCheck } from "lucide-react";
+import { BookOpen, FileText, Layers, ListChecks, Lock, PieChart, Table2, ExternalLink, CheckCircle2, ShieldCheck } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
@@ -125,11 +126,17 @@ export function TopicViewDialog({ open, onOpenChange, topic }: TopicViewDialogPr
                 <DialogHeader>
                     <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2.5">
-                            <DialogTitle className="text-section-title font-medium text-foreground">{topic.name}</DialogTitle>
+                            <DialogTitle className="text-section-title font-semibold text-foreground">{topic.name}</DialogTitle>
                             {topic.status === 1 ? (
-                                <StatusBadge intent="success">已发布</StatusBadge>
+                                <StatusBadge intent="success" dot>已发布</StatusBadge>
                             ) : (
-                                <StatusBadge intent="neutral">草稿</StatusBadge>
+                                <StatusBadge intent="warning" dot>草稿</StatusBadge>
+                            )}
+                            {topic.hasTasks && (
+                                <StatusBadge intent="auxiliary">
+                                    <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                    已分配·已锁定
+                                </StatusBadge>
                             )}
                         </div>
                         <DialogDescription className="sr-only">
@@ -156,10 +163,10 @@ export function TopicViewDialog({ open, onOpenChange, topic }: TopicViewDialogPr
                             aria-selected={activeTab === key}
                             aria-controls="topic-view-tabpanel"
                             onClick={() => setActiveTab(key)}
-                            className={`flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-meta font-medium transition-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+                            className={`flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-meta transition-colors duration-100 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
                                 activeTab === key
-                                    ? "border-primary text-primary"
-                                    : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground"
+                                    ? "border-primary bg-primary-muted font-semibold text-primary"
+                                    : "border-transparent font-medium text-muted-foreground hover:bg-surface-container-low hover:text-foreground"
                             }`}
                         >
                             <Icon className="h-3.5 w-3.5" />
@@ -280,38 +287,38 @@ export function TopicViewDialog({ open, onOpenChange, topic }: TopicViewDialogPr
                                 <div className="space-y-4 py-4">
                                     {resolvedStudyContract && (
                                         <div
-                                            className="space-y-3 rounded-surface border border-border bg-card p-4"
+                                            className="overflow-hidden rounded-surface border border-primary-border bg-surface-container-lowest shadow-surface"
                                             data-testid="teacher-topic-view-study-contract"
                                         >
-                                            <div className="flex items-center justify-between gap-3">
-                                                <div className="text-label font-medium text-foreground">研究合同</div>
+                                            <div className="flex items-center justify-between gap-3 border-b border-primary-border bg-primary-muted px-4 py-2.5">
+                                                <div className="text-label font-semibold text-primary">研究合同</div>
                                                 {resolvedStudyContract.inferred && (
-                                                    <StatusBadge intent="neutral">兼容推断</StatusBadge>
+                                                    <StatusBadge intent="neutral" className="bg-surface-container-lowest">兼容推断</StatusBadge>
                                                 )}
                                             </div>
-                                            <dl className="grid grid-cols-2 gap-3 text-label">
-                                                <div className="col-span-2 rounded-control bg-muted px-3.5 py-2.5">
+                                            <dl className="grid grid-cols-2 gap-3 p-4 text-label">
+                                                <div className="col-span-2 rounded-control border border-outline-variant bg-surface-container-low px-3.5 py-2.5">
                                                     <dt className="text-meta text-muted-foreground">研究问题</dt>
-                                                    <dd className="mt-1 text-foreground">{resolvedStudyContract.contract.researchQuestion}</dd>
+                                                    <dd className="mt-1 font-medium text-foreground">{resolvedStudyContract.contract.researchQuestion}</dd>
                                                 </div>
-                                                <div className="rounded-control bg-muted px-3.5 py-2.5">
+                                                <div className="rounded-control border border-outline-variant bg-surface-container-low px-3.5 py-2.5">
                                                     <dt className="text-meta text-muted-foreground">目标总体</dt>
                                                     <dd className="mt-1 text-foreground">{resolvedStudyContract.contract.targetPopulation}</dd>
                                                 </div>
-                                                <div className="rounded-control bg-muted px-3.5 py-2.5">
+                                                <div className="rounded-control border border-outline-variant bg-surface-container-low px-3.5 py-2.5">
                                                     <dt className="text-meta text-muted-foreground">分析单位</dt>
                                                     <dd className="mt-1 text-foreground">{resolvedStudyContract.contract.unitOfAnalysis}</dd>
                                                 </div>
-                                                <div className="col-span-2 rounded-control bg-muted px-3.5 py-2.5">
+                                                <div className="col-span-2 rounded-control border border-outline-variant bg-surface-container-low px-3.5 py-2.5">
                                                     <dt className="text-meta text-muted-foreground">估计目标</dt>
-                                                    <dd className="mt-1 text-foreground">
+                                                    <dd className="mt-1 font-medium text-foreground">
                                                         {resolvedStudyContract.contract.target.kind === "mean"
                                                             ? `${resolvedStudyContract.contract.target.field} 的均值`
                                                             : `${resolvedStudyContract.contract.target.field} 中「${resolvedStudyContract.contract.target.value}」的比例`}
                                                     </dd>
                                                 </div>
                                                 {resolvedStudyContract.contract.businessDecision && (
-                                                    <div className="col-span-2 rounded-control bg-muted px-3.5 py-2.5">
+                                                    <div className="col-span-2 rounded-control border border-outline-variant bg-surface-container-low px-3.5 py-2.5">
                                                         <dt className="text-meta text-muted-foreground">支撑的商业管理决策</dt>
                                                         <dd className="mt-1 text-foreground">{resolvedStudyContract.contract.businessDecision}</dd>
                                                     </div>
@@ -377,10 +384,24 @@ export function TopicViewDialog({ open, onOpenChange, topic }: TopicViewDialogPr
                                         {SAMPLING_METHODS.map((method) => {
                                             const requirement = samplingPolicy.methods[method];
                                             return (
-                                                <div key={method} className="space-y-3 rounded-surface border border-border bg-card p-4">
+                                                <div
+                                                    key={method}
+                                                    className={cn(
+                                                        "space-y-3 rounded-surface border p-4",
+                                                        requirement === "required"
+                                                            ? "border-primary-border bg-primary-muted"
+                                                            : requirement === "optional"
+                                                                ? "border-outline-variant bg-surface-container-lowest"
+                                                                : "border-outline-variant bg-surface-container",
+                                                    )}
+                                                >
                                                     <div className="flex items-center justify-between gap-3">
-                                                        <span className="text-label font-medium text-foreground">{samplingMethodLabels[method]}</span>
-                                                        <StatusBadge intent={requirement === "required" ? "primary" : "neutral"}>
+                                                        <span className={cn("text-label font-semibold", requirement === "disabled" ? "text-muted-foreground" : "text-foreground")}>{samplingMethodLabels[method]}</span>
+                                                        <StatusBadge
+                                                            intent={requirement === "required" ? "primary" : "neutral"}
+                                                            dot={requirement === "required"}
+                                                            className={requirement === "required" ? "bg-surface-container-lowest" : undefined}
+                                                        >
                                                             {requirement === "required" ? "必做" : requirement === "optional" ? "选做" : "不适用"}
                                                         </StatusBadge>
                                                     </div>
@@ -457,7 +478,7 @@ export function TopicViewDialog({ open, onOpenChange, topic }: TopicViewDialogPr
                                 <div className="space-y-2.5 py-4">
                                     {detail?.attachments && detail.attachments.length > 0 ? (
                                         detail.attachments.map((a) => (
-                                            <div key={a.id} className="flex items-center justify-between rounded-surface border border-border bg-card px-4 py-3 transition-none hover:bg-muted">
+                                            <div key={a.id} className="flex items-center justify-between rounded-surface border border-outline-variant bg-surface-container-lowest px-4 py-3 transition-colors duration-100 hover:bg-surface-container-low">
                                                 <div className="flex items-center gap-3">
                                                     <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
                                                     <div>
@@ -540,27 +561,30 @@ export function TopicViewDialog({ open, onOpenChange, topic }: TopicViewDialogPr
                             {activeTab === "weights" && (
                                 <div className="space-y-5 py-4">
                                     <div className="grid grid-cols-3 gap-4">
-                                        <div className="space-y-1.5 rounded-surface border border-border bg-card p-5 text-center">
+                                        <div className="relative space-y-1.5 overflow-hidden rounded-surface border border-outline-variant bg-surface-container-lowest p-5 text-center shadow-surface">
+                                            <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-chart-2" />
                                             <div className="text-meta font-medium text-muted-foreground">问卷设计</div>
-                                            <div className="text-page-title font-medium tabular-nums text-foreground">{weightConfig.questionnaire}%</div>
+                                            <div className="text-page-title font-semibold tabular-nums text-foreground">{weightConfig.questionnaire}%</div>
                                         </div>
-                                        <div className="space-y-1.5 rounded-surface border border-border bg-card p-5 text-center">
+                                        <div className="relative space-y-1.5 overflow-hidden rounded-surface border border-outline-variant bg-surface-container-lowest p-5 text-center shadow-surface">
+                                            <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-chart-3" />
                                             <div className="text-meta font-medium text-muted-foreground">实验过程</div>
-                                            <div className="text-page-title font-medium tabular-nums text-foreground">{weightConfig.process}%</div>
+                                            <div className="text-page-title font-semibold tabular-nums text-foreground">{weightConfig.process}%</div>
                                         </div>
-                                        <div className="space-y-1.5 rounded-surface border border-border bg-card p-5 text-center">
+                                        <div className="relative space-y-1.5 overflow-hidden rounded-surface border border-outline-variant bg-surface-container-lowest p-5 text-center shadow-surface">
+                                            <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-chart-4" />
                                             <div className="text-meta font-medium text-muted-foreground">实验报告</div>
-                                            <div className="text-page-title font-medium tabular-nums text-foreground">{weightConfig.report}%</div>
+                                            <div className="text-page-title font-semibold tabular-nums text-foreground">{weightConfig.report}%</div>
                                         </div>
                                     </div>
-                                    <div className="space-y-2.5 rounded-surface bg-muted p-4">
+                                    <div className="space-y-2.5 rounded-surface border border-outline-variant bg-surface-container-low p-4">
                                         <div className="flex items-center justify-between text-label">
-                                            <span className="text-muted-foreground">总权重</span>
-                                            <span className={`font-medium tabular-nums ${isScoringWeightTotalValid(weightConfig) ? "text-success" : "text-destructive"}`}>
+                                            <span className="font-medium text-muted-foreground">总权重</span>
+                                            <span className={`font-semibold tabular-nums ${isScoringWeightTotalValid(weightConfig) ? "text-success" : "text-destructive"}`}>
                                                 {formatScoringWeightTotal(weightConfig)}%
                                             </span>
                                         </div>
-                                        <div className="flex h-2.5 overflow-hidden rounded-pill bg-secondary">
+                                        <div className="flex h-2.5 overflow-hidden rounded-pill bg-surface-container-highest">
                                             <div className="bg-chart-2 transition-[width]" style={{ width: `${weightConfig.questionnaire}%` }} title={`问卷设计 ${weightConfig.questionnaire}%`} />
                                             <div className="bg-chart-3 transition-[width]" style={{ width: `${weightConfig.process}%` }} title={`实验过程 ${weightConfig.process}%`} />
                                             <div className="bg-chart-4 transition-[width]" style={{ width: `${weightConfig.report}%` }} title={`实验报告 ${weightConfig.report}%`} />

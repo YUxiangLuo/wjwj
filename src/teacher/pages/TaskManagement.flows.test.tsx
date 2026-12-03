@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { Task, Topic, DeletionImpact } from "../api-client";
+import { getAccessibilityViolations } from "@/test-utils/accessibility";
 import { installDomGlobals } from "@/test-utils/dom";
 
 const bootstrapDom = installDomGlobals();
@@ -38,7 +39,7 @@ mock.module("../api-client", () => ({
 }));
 
 const { TaskManagement } = await import("./TaskManagement");
-const { TaskProgressDetail } = await import("./TaskProgressDetail");
+const { TaskProgressDetail, TASK_PROGRESS_STATUS_CONFIG } = await import("./TaskProgressDetail");
 bootstrapDom.restore();
 
 const day = 86_400_000;
@@ -332,4 +333,34 @@ test("TaskPublishDialog uses full-width topic select, pinned footer, and restore
     const closeButton = within(dialog).getByRole("button", { name: "关闭" });
     fireEvent.click(closeButton);
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+});
+
+test("TaskManagement uses semantic KpiStatCard urgency and case tone dots, and TaskProgressDetail reserves warning strictly for submitted", async () => {
+    getTasks.mockResolvedValue({ success: true, data: [openTask, upcomingTask, expiredTask] });
+    const view = renderPage();
+    await waitFor(() => expect(view.getByTestId("teacher-task-row-1")).toBeTruthy());
+
+    const kpis = Array.from(view.container.querySelectorAll('[data-slot="kpi-stat-card"]'));
+    expect(kpis.map((card) => card.getAttribute("data-intent"))).toEqual([
+        "primary",
+        "warning",
+        "success",
+        "neutral",
+    ]);
+    expect(view.getByTestId("teacher-task-row-1").querySelector('.task-tone-dot[data-task-tone="1"]')).toBeTruthy();
+    expect(view.getByTestId("teacher-task-row-3").querySelector('.task-tone-dot[data-task-tone="2"]')).toBeTruthy();
+
+    // TaskProgressDetail status alignment: warning is strictly reserved for teacher-actionable submitted
+    expect(TASK_PROGRESS_STATUS_CONFIG.stage1.intent).toBe("tertiary");
+    expect(TASK_PROGRESS_STATUS_CONFIG.stage2.intent).toBe("auxiliary");
+    expect(TASK_PROGRESS_STATUS_CONFIG.stage3.intent).toBe("auxiliary");
+    expect(TASK_PROGRESS_STATUS_CONFIG.stage4.intent).toBe("primary");
+    expect(TASK_PROGRESS_STATUS_CONFIG.stage5.intent).toBe("info");
+    expect(TASK_PROGRESS_STATUS_CONFIG.submitted.intent).toBe("warning");
+    expect(TASK_PROGRESS_STATUS_CONFIG.submitted.dot).toBe(true);
+    const warningStatuses = Object.entries(TASK_PROGRESS_STATUS_CONFIG)
+        .filter(([, cfg]) => cfg.intent === "warning")
+        .map(([key]) => key);
+    expect(warningStatuses).toEqual(["submitted"]);
+    expect(await getAccessibilityViolations(view.container)).toEqual([]);
 });
