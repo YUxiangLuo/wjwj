@@ -79,20 +79,42 @@ export function exactPpsStandardErrors(
         weights[index] = minProbability / probabilities[position]!;
     });
     const selected = [...frame.certaintyIndices];
-    const events: Array<{ position: number; previous: number; next: number }> = [];
+    const events: Array<{ position: number; previous: number; next: number; tolerance: number }> = [];
+    const cumulativeSum = new StableSum();
+    let rawCumulative = 0;
     let cumulative = 0;
     for (let position = 0; position < probabilities.length; position++) {
         const probability = probabilities[position]!;
-        const upper = position === probabilities.length - 1 ? frame.systematicSampleSize : cumulative + probability;
+        cumulativeSum.add(probability);
+        const rawUpper = position === probabilities.length - 1 ? frame.systematicSampleSize : cumulativeSum.value;
         // Floating-point resolution must be sufficient to locate this unit's
         // interval. Do not report a spuriously precise result after losing it.
-        if (!Number.isFinite(upper) || Math.abs((upper - cumulative) - probability) > probability * 1e-6) return unavailable();
+        if (!Number.isFinite(rawUpper) || Math.abs((rawUpper - rawCumulative) - probability) > probability * 1e-6) return unavailable();
+        let upper = rawUpper;
+        let eventTolerance = 0;
+        if (position + 1 < probabilities.length) {
+            const nextProbability = probabilities[position + 1]!;
+            eventTolerance = Math.min(
+                Math.min(probability, nextProbability) * 1e-3,
+                32 * Number.EPSILON * rawUpper,
+            );
+            const nearestInt = Math.round(rawUpper);
+            if (nearestInt >= 1 && Math.abs(rawUpper - nearestInt) <= eventTolerance) {
+                upper = nearestInt;
+            }
+        }
         const index = frame.systematicIndices[position]!;
         if (Math.ceil(cumulative) < upper) selected.push(index);
         const boundary = upper - Math.floor(upper);
         if (position + 1 < probabilities.length && boundary > 0) {
-            events.push({ position: boundary, previous: index, next: frame.systematicIndices[position + 1]! });
+            events.push({
+                position: boundary,
+                previous: index,
+                next: frame.systematicIndices[position + 1]!,
+                tolerance: eventTolerance,
+            });
         }
+        rawCumulative = rawUpper;
         cumulative = upper;
     }
     // Match the right-hand limit at start zero, excluding a numerical endpoint
@@ -164,16 +186,36 @@ export function exactPpsStandardErrors(
         totalWeight = nextWeight;
     };
     let start = 0;
-    for (const event of events) {
-        include(event.position - start);
-        denominator.add(-weights[event.previous]!);
-        denominator.add(weights[event.next]!);
-        for (const accumulator of accumulators) {
-            if (!accumulator.valid) continue;
-            accumulator.numerator.add(-accumulator.weightedValues[event.previous]!);
-            accumulator.numerator.add(accumulator.weightedValues[event.next]!);
+    let eventIndex = 0;
+    while (eventIndex < events.length) {
+        const first = events[eventIndex]!;
+        let groupEnd = eventIndex + 1;
+        let anchorPosition = first.position;
+        let anchorTolerance = first.tolerance;
+        let groupTolerance = first.tolerance;
+        while (groupEnd < events.length) {
+            const candidate = events[groupEnd]!;
+            if (candidate.position - first.position > groupTolerance + candidate.tolerance) break;
+            if (candidate.tolerance > groupTolerance) groupTolerance = candidate.tolerance;
+            if (candidate.tolerance < anchorTolerance) {
+                anchorTolerance = candidate.tolerance;
+                anchorPosition = candidate.position;
+            }
+            groupEnd += 1;
         }
-        start = event.position;
+        include(anchorPosition - start);
+        for (let i = eventIndex; i < groupEnd; i++) {
+            const event = events[i]!;
+            denominator.add(-weights[event.previous]!);
+            denominator.add(weights[event.next]!);
+            for (const accumulator of accumulators) {
+                if (!accumulator.valid) continue;
+                accumulator.numerator.add(-accumulator.weightedValues[event.previous]!);
+                accumulator.numerator.add(accumulator.weightedValues[event.next]!);
+            }
+        }
+        start = anchorPosition;
+        eventIndex = groupEnd;
     }
     include(1 - start);
     return Object.fromEntries(accumulators.map(accumulator => {

@@ -1075,11 +1075,77 @@ test("QA-S2-02: parseMeanEstimationParams rejects non-finite populationVariance 
         })).toBeNull();
     }
 
-    // Legacy internal fallback for omitted / invalid deff and nrr remains intact (RK-C07)
+    // Omitted deff and nrr default cleanly to deff=1, nrr=0
     expect(calculateMeanEstimationSampleSize({
         confidenceLevel: "95",
         marginOfError: 2,
         populationSize: 1000,
         populationVariance: 100,
     })).toBe(88);
+});
+
+test("V-10 O-STAT-02 mean sample size planning avoids e^2 overflow/underflow and validates deff/nrr parity", () => {
+    // Large-scale topic: y = [0, 1e153, 2e153, 1.5e153], sigma2 = 5.46875e305, e = 1.4e154
+    // Exact n0 = (1.96 * sqrt(5.46875e305) / 1.4e154)^2 = 0.01071875 -> recommendedSize = 1
+    const sigma2 = 5.46875e305;
+    const e = 1.4e154;
+    const base = {
+        confidenceLevel: "95",
+        marginOfError: e,
+        populationSize: 4,
+        populationVariance: sigma2,
+        designEffect: 1,
+        nonResponseRate: 0,
+    };
+    expect(calculateMeanEstimationSampleSize(base)).toBe(1);
+
+    const steps = calculateSampleSizeStepDetails({ ...base, estimationType: "mean" });
+    expect(steps.n0Raw).toBeCloseTo(0.01071875, 12);
+    expect(steps.n0).toBe(1);
+    expect(steps.n1).toBe(1);
+    expect(steps.n2).toBe(1);
+    expect(steps.n3).toBe(1);
+
+    const metrics = calculateMeanSampleSizeMetrics(base)!;
+    expect(metrics).not.toBeNull();
+    expect(metrics.n0).toBeCloseTo(0.01071875, 12);
+    expect(metrics.n).toBe(1);
+    expect(Number.isFinite(metrics.standardError)).toBe(true);
+    expect(Number.isFinite(metrics.marginOfError)).toBe(true);
+
+    // Tiny-scale topic where e*e would underflow to 0: sigma2 = 1e-300, e = 1e-150 -> n0 = 1.96^2 = 3.8416
+    const tinySteps = calculateSampleSizeStepDetails({
+        estimationType: "mean",
+        confidenceLevel: "95",
+        marginOfError: 1e-150,
+        populationSize: 1000,
+        populationVariance: 1e-300,
+        designEffect: 1,
+        nonResponseRate: 0,
+    });
+    expect(tinySteps.n0Raw).toBeCloseTo(3.8416, 12);
+    expect(tinySteps.n3).toBe(4);
+    expect(calculateMeanEstimationSampleSize({
+        confidenceLevel: "95",
+        marginOfError: 1e-150,
+        populationSize: 1000,
+        populationVariance: 1e-300,
+        designEffect: 1,
+        nonResponseRate: 0,
+    })).toBe(4);
+
+    // Parity with parseProportionEstimationParams: invalid deff/nrr/populationSize return null
+    const validBase = { confidenceLevel: "95", marginOfError: 2, populationSize: 1000, populationVariance: 100 };
+    for (const designEffect of [0, -5, Number.NaN, Number.POSITIVE_INFINITY, "2"]) {
+        expect(calculateMeanEstimationSampleSize({ ...validBase, designEffect })).toBeNull();
+        expect(calculateMeanSampleSizeMetrics({ ...validBase, designEffect })).toBeNull();
+    }
+    for (const nonResponseRate of [-0.1, 1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, "0.1"]) {
+        expect(calculateMeanEstimationSampleSize({ ...validBase, nonResponseRate })).toBeNull();
+        expect(calculateMeanSampleSizeMetrics({ ...validBase, nonResponseRate })).toBeNull();
+    }
+    for (const populationSize of [1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+        expect(calculateMeanEstimationSampleSize({ ...validBase, populationSize })).toBeNull();
+        expect(calculateMeanSampleSizeMetrics({ ...validBase, populationSize })).toBeNull();
+    }
 });

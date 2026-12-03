@@ -210,3 +210,39 @@ test("CSV parser retains only the sentinel row needed to reject an oversized pop
     expect(parsed.rowCount).toBe(100_001);
     expect(parsed.rows).toHaveLength(100_001);
 });
+
+test("V-06/V-14 XLSX does not uppercase booleans and collectUniqueColumnValues NFKC-deduplicates variants", async () => {
+    const input = [
+        ["id", "mixed_cat", "grade"],
+        ["U01", 1, "A"],
+        ["U02", "1", "Ａ"],
+        ["U03", " 1 ", " A "],
+        ["U04", "１", "B"],
+        ["U05", false, "Ｂ"],
+        ["U06", "false", "B"],
+        ["U07", "FALSE", "A"],
+        ["U08", true, "A"],
+        ["U09", "01", "A"],
+    ];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(input), "Population");
+    const xlsxBytes = XLSX.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+
+    const xlsxDesign = await parseSpreadsheetFile(xlsxBytes, "mixed.xlsx");
+    expect(xlsxDesign.rows[4]!.mixed_cat).toBe("false");
+    expect(xlsxDesign.rows[6]!.mixed_cat).toBe("FALSE");
+    expect(xlsxDesign.rows[7]!.mixed_cat).toBe("true");
+    expect(xlsxDesign.columnValues.mixed_cat).toEqual(["1", "false", "FALSE", "true", "01"]);
+    expect(xlsxDesign.columnValues.grade).toEqual(["A", "B"]);
+
+    const xlsxRaw = await parseSpreadsheetFile(xlsxBytes, "mixed.xlsx", { preserveRawValues: true });
+    expect(xlsxRaw.rows[4]!.mixed_cat).toBe(false);
+    expect(xlsxRaw.rows[7]!.mixed_cat).toBe(true);
+    expect(xlsxRaw.columnValues.mixed_cat).toEqual(["1", "false", "FALSE", "true", "01"]);
+    expect(xlsxRaw.columnValues.grade).toEqual(["A", "B"]);
+
+    const csv = "id,mixed_cat,grade\nU01,1,A\nU02, 1 ,Ａ\nU03,１, A \nU04,false,B\nU05,FALSE,Ｂ\nU06,01,A\n";
+    const csvParsed = await parseSpreadsheetFile(new TextEncoder().encode(csv).buffer, "mixed.csv");
+    expect(csvParsed.columnValues.mixed_cat).toEqual(["1", "false", "FALSE", "01"]);
+    expect(csvParsed.columnValues.grade).toEqual(["A", "B"]);
+});

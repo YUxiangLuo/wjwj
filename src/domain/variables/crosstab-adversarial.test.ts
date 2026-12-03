@@ -150,7 +150,7 @@ describe("Subgroup cross-tab (calculateCrossTab) adversarial & mathematical regr
         expect(weightedCat.groups[2]!.categories!.map((c) => [c.count, c.proportion])).toEqual([[0, null], [0, null]]);
     });
 
-    test("preserves null, boolean, numeric 0/-0 and text '0'/'01'/'1' as distinct valid keys on both group and target", () => {
+    test("preserves null, boolean false, zero, leading-zero '01' and '1' as distinct keys while unifying canonical variants", () => {
         const typedGroup: VariableDefinition = {
             field: "g",
             label: "类型分组",
@@ -159,8 +159,7 @@ describe("Subgroup cross-tab (calculateCrossTab) adversarial & mathematical regr
             categories: [
                 { value: null, label: "空值类" },
                 { value: false, label: "布尔假" },
-                { value: 0, label: "数字零" },
-                { value: "0", label: "文本零" },
+                { value: 0, label: "零" },
             ],
             missing: ["MISSING_G"],
         };
@@ -174,8 +173,7 @@ describe("Subgroup cross-tab (calculateCrossTab) adversarial & mathematical regr
                 { value: false, label: "假" },
                 { value: 0, label: "零" },
                 { value: "01", label: "零一" },
-                { value: 1, label: "数字一" },
-                { value: "1", label: "文本一" },
+                { value: "1", label: "一" },
             ],
             // Note: null is NOT in missing here; it is a valid target category!
             missing: ["MISSING_T"],
@@ -184,10 +182,11 @@ describe("Subgroup cross-tab (calculateCrossTab) adversarial & mathematical regr
         const rows = [
             { g: null, t: null },
             { g: false, t: false },
+            { g: "false", t: "false" },
             { g: -0, t: -0 },
             { g: "0", t: "01" },
-            { g: "0", t: 1 },
-            { g: "0", t: "1" },
+            { g: " 0 ", t: 1 },
+            { g: "０", t: "１" },
             { g: "MISSING_G", t: 1 },
             { g: null, t: "MISSING_T" },
         ];
@@ -199,14 +198,24 @@ describe("Subgroup cross-tab (calculateCrossTab) adversarial & mathematical regr
             groupVariable: typedGroup,
             weighted: false,
         });
-        expect(res.validCount).toBe(6);
+        expect(res.validCount).toBe(7);
         expect(res.missingCount).toBe(2);
         expect(res.groups[0]!.groupValue).toBeNull();
         expect(res.groups[0]!.validCount).toBe(1);
-        expect(res.groups[0]!.categories!.map((c) => c.count)).toEqual([1, 0, 0, 0, 0, 0]);
-        expect(res.groups[1]!.categories!.map((c) => c.count)).toEqual([0, 1, 0, 0, 0, 0]);
-        expect(res.groups[2]!.categories!.map((c) => c.count)).toEqual([0, 0, 1, 0, 0, 0]);
-        expect(res.groups[3]!.categories!.map((c) => c.count)).toEqual([0, 0, 0, 1, 1, 1]);
+        expect(res.groups[0]!.categories!.map((c) => c.count)).toEqual([1, 0, 0, 0, 0]);
+        expect(res.groups[1]!.validCount).toBe(2);
+        expect(res.groups[1]!.categories!.map((c) => c.count)).toEqual([0, 2, 0, 0, 0]);
+        expect(res.groups[2]!.validCount).toBe(4);
+        expect(res.groups[2]!.categories!.map((c) => c.count)).toEqual([0, 0, 1, 1, 2]);
+
+        // Duplicate canonical category keys fail closed instead of silently overwriting buckets
+        expect(() => calculateCrossTab({
+            rows: [{ g: 0, t: 1 }],
+            indices: [0],
+            variable: { ...typedTarget, categories: [{ value: 1, label: "数字一" }, { value: "1", label: "文本一" }] },
+            groupVariable: typedGroup,
+            weighted: false,
+        })).toThrow(/重复的规范化类别编码/);
     });
 
     test("excludes missing categories from unweighted output and rejects missingness or zero weights when weighted (QA-S0-02)", () => {

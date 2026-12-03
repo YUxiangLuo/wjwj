@@ -113,6 +113,16 @@ export function getStudyContractMissingItems(mapping: FieldMappingState): string
     return missing;
 }
 
+export function normalizeProportionCategoryCandidates(values: readonly string[]): string[] {
+    const seen = new Set<string>();
+    for (const raw of values) {
+        const normalized = String(raw ?? "").trim().normalize("NFKC");
+        if (!normalized || seen.has(normalized)) continue;
+        seen.add(normalized);
+    }
+    return [...seen];
+}
+
 /**
   * 研究合同编辑器：在对照变量之外补齐研究问题、目标总体和分析单位。
   * 同时维护 fieldMapping.studyContract 与旧版 analysisTarget（两者 target 保持一致），
@@ -135,6 +145,10 @@ export function StudyContractEditor({
 }) {
     const contract = value.studyContract;
     const target = contract?.target ?? value.analysisTarget;
+    const normalizedCategoryValues = normalizeProportionCategoryCandidates(analysisCategoryValues);
+    const normalizedTargetValue = target?.kind === "proportion"
+        ? target.value.trim().normalize("NFKC")
+        : "";
 
     const writeContract = (next: StudyContract) => {
         onChange((previous) => ({
@@ -251,8 +265,8 @@ export function StudyContractEditor({
                 <div className="space-y-1.5">
                     <Label className="text-meta text-muted-foreground">成功类别</Label>
                     <Select
-                        value={target.value}
-                        disabled={disabled || analysisCategoryValues.length === 0}
+                        value={normalizedTargetValue}
+                        disabled={disabled || normalizedCategoryValues.length === 0}
                         onValueChange={(category) => {
                             if (target.kind === "proportion") {
                                 updateTarget({ ...target, value: category });
@@ -263,7 +277,7 @@ export function StudyContractEditor({
                             <SelectValue placeholder="选择要估计的类别" />
                         </SelectTrigger>
                         <SelectContent>
-                            {analysisCategoryValues.map((category) => (
+                            {normalizedCategoryValues.map((category) => (
                                 <SelectItem key={category} value={category}>{category}</SelectItem>
                             ))}
                         </SelectContent>

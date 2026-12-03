@@ -11,6 +11,10 @@ function toFiniteNumber(value: unknown) {
 
 export function toTrimmedCategory(value: unknown) {
     if (value === undefined || value === null) return null;
+    if (typeof value === "number") {
+        if (!Number.isFinite(value)) return null;
+        return String(Object.is(value, -0) ? 0 : value);
+    }
     const text = String(value).trim().normalize("NFKC");
     return text ? text : null;
 }

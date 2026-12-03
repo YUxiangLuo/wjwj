@@ -1,6 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import * as XLSX from "xlsx";
-import { calculateUnivariate } from "../domain/variables/analysis";
+import { calculateCrossTab, calculateUnivariate } from "../domain/variables/analysis";
+import { buildAnalysisMetrics } from "../domain/statistics/analysis";
 import { suggestDictionary, validateDictionary } from "../domain/variables/dictionary";
 import type { VariableDefinition } from "../domain/variables/types";
 import { readVariableSource } from "./variable-source";
@@ -26,10 +27,10 @@ afterAll(async () => {
 });
 
 const F1_VALUES: unknown[] = ["01", "1", 1, false, 0, "01", null];
-// F1 字典顺序：\"01\"(2), \"1\"(1), 1(1), false(1), 0(1)；有效 6、缺失 1
-const F1_COUNTS = [2, 1, 1, 1, 1];
+// 统一分类规范化后："01"(2), "1"(2: "1" 与 1), "false"(1), "0"(1)；有效 6、缺失 1
+const F1_COUNTS = [2, 2, 1, 1];
 
-test("D01 XLSX keeps text/number/boolean raw types and confirms a dictionary via real parsing", async () => {
+test("D01 XLSX keeps raw types in source.rows while unifying categorical dictionary and analysis keys", async () => {
     // 第二列保证最终空 code 行仍是一行真实记录（XLSX 中的 null 单元）
     const path = await writeStorage("f1.xlsx", xlsxBytes([["code", "note"], ...F1_VALUES.map((value, index) => [value, `r${index}`])]));
     const mapping = { identifier: undefined, numeric: [], stratified: [], others: ["code"] };
@@ -40,7 +41,7 @@ test("D01 XLSX keeps text/number/boolean raw types and confirms a dictionary via
 
     const dictionary = suggestDictionary(source.rows, source.source, 1);
     expect(dictionary.variables[0]).toMatchObject({ field: "code", kind: "nominal" });
-    expect(dictionary.variables[0]!.categories.map(category => category.value)).toEqual(["01", "1", 1, false, 0]);
+    expect(dictionary.variables[0]!.categories.map(category => category.value)).toEqual(["01", "1", "false", "0"]);
     const confirmed = validateDictionary(dictionary, source.rows, source.source);
     expect(confirmed).toEqual(dictionary);
 
@@ -49,6 +50,108 @@ test("D01 XLSX keeps text/number/boolean raw types and confirms a dictionary via
     if (result.kind !== "categorical") throw new Error("expected categorical result");
     expect(result.categories.map(category => category.count)).toEqual(F1_COUNTS);
     expect(result).toMatchObject({ validCount: 6, missingCount: 1 });
+});
+
+test("V-06 O-STAT-01 XLSX and CSV produce identical category counts and proportions across main analysis, univariate and crosstab", async () => {
+    // Exact O-STAT-01 XLSX fixture: [1, "1", " 1 ", "１", false, "false", "01", 1, false, "1"]
+    const xlsxRows: unknown[][] = [
+        ["id", "y", "stratum", "mixed_cat"],
+        ["U01", 10, "A", 1],
+        ["U02", 20, "A", "1"],
+        ["U03", 30, "A", " 1 "],
+        ["U04", 40, "A", "１"],
+        ["U05", 50, "A", false],
+        ["U06", 60, "B", "false"],
+        ["U07", 70, "B", "01"],
+        ["U08", 80, "B", 1],
+        ["U09", 90, "B", false],
+        ["U10", 100, "B", "1"],
+    ];
+    const xlsxMapping = {
+        identifier: "id",
+        numeric: ["y"],
+        stratified: ["stratum"],
+        others: ["mixed_cat"],
+        analysisTarget: { kind: "proportion" as const, field: "mixed_cat", value: "1" },
+    };
+    const xlsxPath = await writeStorage("ostat01.xlsx", xlsxBytes(xlsxRows));
+    const xlsxSource = await readVariableSource(xlsxPath, xlsxMapping);
+    const xlsxDict = validateDictionary(
+        suggestDictionary(xlsxSource.rows, xlsxSource.source, 1, { identifier: "id", numeric: ["y"] }),
+        xlsxSource.rows,
+        xlsxSource.source,
+    );
+    const xlsxMetrics = buildAnalysisMetrics({
+        population: xlsxSource.designRows,
+        fieldMapping: xlsxMapping,
+        samplingResults: { simple: { completed: true, sampleCount: xlsxSource.designRows.length, data: xlsxSource.designRows } },
+    });
+    const xlsxMixedVar = xlsxDict.variables.find(v => v.field === "mixed_cat")!;
+    const xlsxYVar = xlsxDict.variables.find(v => v.field === "y")!;
+    const xlsxIndices = xlsxSource.rows.map((_, i) => i);
+    const xlsxUni = calculateUnivariate({ population: xlsxSource.rows, indices: xlsxIndices, variable: xlsxMixedVar, weighted: false });
+    const xlsxCt = calculateCrossTab({ rows: xlsxSource.rows, indices: xlsxIndices, variable: xlsxYVar, groupVariable: xlsxMixedVar, weighted: false });
+    if (xlsxUni.kind !== "categorical") throw new Error("expected categorical result");
+
+    // SheetJS must not uppercase boolean false to "FALSE"; 1/"1"/" 1 "/"１" -> "1" (60%), false/"false" -> "false" (30%), "01" -> "01" (10%)
+    expect(xlsxMetrics.categorical.mixed_cat?.population).toEqual({ "1": 60, false: 30, "01": 10 });
+    expect(xlsxMetrics.target?.populationValue).toBeCloseTo(0.6, 12);
+    expect(xlsxUni.categories.map(c => [c.value, c.count, c.proportion])).toEqual([
+        ["1", 6, 0.6],
+        ["false", 3, 0.3],
+        ["01", 1, 0.1],
+    ]);
+    expect(xlsxCt.groups.map(g => [g.groupValue, g.validCount])).toEqual([
+        ["1", 6],
+        ["false", 3],
+        ["01", 1],
+    ]);
+
+    // Exact O-STAT-01 CSV fixture: ["1", " 1 ", "１", "01", "false", "FALSE", "1", "１"]
+    const csv = [
+        "id,y,stratum,mixed_cat",
+        "U01,10,A,1",
+        "U02,20,A, 1 ",
+        "U03,30,A,１",
+        "U04,40,A,01",
+        "U05,50,B,false",
+        "U06,60,B,FALSE",
+        "U07,70,B,1",
+        "U08,80,B,１",
+    ].join("\n");
+    const csvPath = await writeStorage("ostat01.csv", csv);
+    const csvSource = await readVariableSource(csvPath, xlsxMapping);
+    const csvDict = validateDictionary(
+        suggestDictionary(csvSource.rows, csvSource.source, 1, { identifier: "id", numeric: ["y"] }),
+        csvSource.rows,
+        csvSource.source,
+    );
+    const csvMetrics = buildAnalysisMetrics({
+        population: csvSource.designRows,
+        fieldMapping: xlsxMapping,
+        samplingResults: { simple: { completed: true, sampleCount: csvSource.designRows.length, data: csvSource.designRows } },
+    });
+    const csvMixedVar = csvDict.variables.find(v => v.field === "mixed_cat")!;
+    const csvYVar = csvDict.variables.find(v => v.field === "y")!;
+    const csvIndices = csvSource.rows.map((_, i) => i);
+    const csvUni = calculateUnivariate({ population: csvSource.rows, indices: csvIndices, variable: csvMixedVar, weighted: false });
+    const csvCt = calculateCrossTab({ rows: csvSource.rows, indices: csvIndices, variable: csvYVar, groupVariable: csvMixedVar, weighted: false });
+    if (csvUni.kind !== "categorical") throw new Error("expected categorical result");
+
+    expect(csvMetrics.categorical.mixed_cat?.population).toEqual({ "1": 62.5, "01": 12.5, false: 12.5, FALSE: 12.5 });
+    expect(csvMetrics.target?.populationValue).toBeCloseTo(0.625, 12);
+    expect(csvUni.categories.map(c => [c.value, c.count, c.proportion])).toEqual([
+        ["1", 5, 0.625],
+        ["01", 1, 0.125],
+        ["false", 1, 0.125],
+        ["FALSE", 1, 0.125],
+    ]);
+    expect(csvCt.groups.map(g => [g.groupValue, g.validCount])).toEqual([
+        ["1", 5],
+        ["01", 1],
+        ["false", 1],
+        ["FALSE", 1],
+    ]);
 });
 
 test("D01 CSV keeps numeric-looking text as categories and only explicit numeric roles convert", async () => {

@@ -4,11 +4,32 @@ import type { RawValue, VariableDefinition, VariableDictionary } from "./types";
 /** Confirmed categorical dictionaries are deliberately bounded; suggestions retain all values. */
 export const MAX_CATEGORIES_PER_VARIABLE = 200;
 
+/**
+ * Canonical display/matching text for categorical values.
+ * Aligns main analysis and variable dictionary across CSV and XLSX:
+ * finite numbers (-0 -> 0), booleans ("false"/"true"), and trimmed NFKC strings share
+ * one canonical categorical space while preserving leading zeros ("01" !== "1")
+ * and distinguishing boolean false from numeric 0 ("false" !== "0").
+ */
+export function canonicalCategoryText(value: unknown): string | null {
+    if (value === null) return null;
+    if (typeof value === "string") {
+        const normalized = value.trim().normalize("NFKC");
+        return normalized ? normalized : null;
+    }
+    if (typeof value === "boolean") return String(value);
+    if (typeof value === "number" && Number.isFinite(value)) return String(Object.is(value, -0) ? 0 : value);
+    throw new Error("变量值必须是有限数字、文本、布尔值或 null");
+}
+
 export function valueKey(value: unknown): string {
     if (value === null) return "null:";
-    if (typeof value === "string") return `string:${value}`;
-    if (typeof value === "boolean") return `boolean:${value}`;
-    if (typeof value === "number" && Number.isFinite(value)) return `number:${Object.is(value, -0) ? 0 : value}`;
+    if (typeof value === "string") {
+        const normalized = value.trim().normalize("NFKC");
+        return normalized ? `value:${normalized}` : "blank:";
+    }
+    if (typeof value === "boolean") return `value:${value}`;
+    if (typeof value === "number" && Number.isFinite(value)) return `value:${Object.is(value, -0) ? 0 : value}`;
     throw new Error("变量值必须是有限数字、文本、布尔值或 null");
 }
 
@@ -38,10 +59,14 @@ export function suggestDictionary(
             // CSV 的空单元是 ""、XLSX 是 null；纯空白文本按缺失处理，否则会生成
             // 空标签类别，并被 validateDictionary 以“无效类别标签”拒绝。
             if (value === null || (typeof value === "string" && value.trim() === "")) {
-                if (value !== null) blankValues.set(valueKey(value), value);
+                if (value !== null) {
+                    const blankKey = valueKey(value);
+                    if (!blankValues.has(blankKey)) blankValues.set(blankKey, "");
+                }
                 continue;
             }
-            values.set(valueKey(value), value);
+            const key = valueKey(value);
+            if (!values.has(key)) values.set(key, canonicalCategoryText(value)!);
         }
         const kind = field === roleHints?.identifier
             ? "identifier"

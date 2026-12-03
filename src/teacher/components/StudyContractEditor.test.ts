@@ -4,6 +4,7 @@ import {
     buildDefaultStudyContract,
     getStudyContractMissingItems,
     isStudyContractComplete,
+    normalizeProportionCategoryCandidates,
     resolveResearchQuestionForTargetChange,
 } from "./StudyContractEditor";
 
@@ -116,4 +117,13 @@ test("getStudyContractMissingItems pinpoints exact missing prerequisites for the
         analysisTarget: meanTarget,
         studyContract: buildDefaultStudyContract("学习情况调查", meanTarget),
     })).toEqual([]);
+});
+
+test("V-14 normalizeProportionCategoryCandidates NFKC-deduplicates full-width and padded category variants", () => {
+    expect(normalizeProportionCategoryCandidates(["A", "Ａ", " A ", "1", "１", " 1 ", "01", "０１", "", "   ", "B", "Ｂ"])).toEqual([
+        "A",
+        "1",
+        "01",
+        "B",
+    ]);
 });

@@ -1,4 +1,4 @@
-import { unique, fieldAccessor, extractFiniteValues, estimateSimpleMean } from "./values";
+import { unique, fieldAccessor, extractFiniteValues, estimateSimpleMean, toTrimmedCategory } from "./values";
 import { computeSimpleRandomMeanSe } from "./srs";
 import { computeSystematicExactMeanSe } from "./systematic";
 import {
@@ -208,8 +208,10 @@ export function buildAnalysisMetrics(params: {
 
         // 聚合仅用于展示，完整类别空间的偏差不随图表截断改变。
         const target = resolvedContract?.contract.target;
-        const preserved = target?.kind === "proportion" && target.field === field
-            ? [target.value.trim().normalize("NFKC")] : [];
+        const preservedCategory = target?.kind === "proportion" && target.field === field
+            ? toTrimmedCategory(target.value)
+            : null;
+        const preserved = preservedCategory ? [preservedCategory] : [];
         const truncated = truncateCategoricalDistributions(fullPopulationDistribution, fullMethods, preserved);
         const populationDistribution = truncated?.population ?? fullPopulationDistribution;
         const methods = truncated?.methods ?? fullMethods;

@@ -100,6 +100,7 @@ export function calculateUnivariate({
     const missingKeys = new Set(variable.missing.map(valueKey));
     const activeCategories = variable.categories.filter(category => !missingKeys.has(valueKey(category.value)));
     const categoryIndex = new Map(activeCategories.map((category, index) => [valueKey(category.value), index]));
+    if (categoryIndex.size !== activeCategories.length) throw new Error(`字段“${variable.field}”存在重复的规范化类别编码`);
 
     const read = (row: Record<string, unknown>) => {
         if (!Object.prototype.hasOwnProperty.call(row, variable.field)) throw new Error(`总体缺少字段“${variable.field}”`);
@@ -198,10 +199,16 @@ export function calculateCrossTab({
     const groupMissing = new Set(groupVariable.missing.map(valueKey));
     const activeGroupCategories = groupVariable.categories.filter((cat) => !groupMissing.has(valueKey(cat.value)));
     const groupCatIndex = new Map(activeGroupCategories.map((cat, idx) => [valueKey(cat.value), idx]));
+    if (groupCatIndex.size !== activeGroupCategories.length) {
+        throw new Error(`字段“${groupVariable.field}”存在重复的规范化类别编码`);
+    }
 
     const targetMissing = new Set(variable.missing.map(valueKey));
     const activeTargetCategories = variable.categories.filter((cat) => !targetMissing.has(valueKey(cat.value)));
     const targetCatIndex = new Map(activeTargetCategories.map((cat, idx) => [valueKey(cat.value), idx]));
+    if (targetCatIndex.size !== activeTargetCategories.length) {
+        throw new Error(`字段“${variable.field}”存在重复的规范化类别编码`);
+    }
 
     const readGroup = (row: Record<string, unknown>): number | null => {
         if (!Object.prototype.hasOwnProperty.call(row, groupVariable.field)) {

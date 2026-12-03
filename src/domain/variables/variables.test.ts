@@ -5,25 +5,38 @@ import type { VariableDefinition } from "./types";
 
 const categorical: VariableDefinition = {
     field: "x", label: "编码", unit: "", kind: "nominal",
-    categories: ["01", "1", 1, false, 0].map(value => ({ value, label: String(value) })), missing: [null],
+    categories: ["01", "1", false, 0].map(value => ({ value, label: String(value) })), missing: [null],
 };
 const continuous: VariableDefinition = { field: "x", label: "数值", unit: "分", kind: "continuous", categories: [], missing: [null, "NA"] };
 
-test("typed category keys preserve text, number, false and zero", () => {
-    expect(new Set(["01", "1", 1, false, 0].map(valueKey)).size).toBe(5);
+test("canonical category keys unify equivalent encodings while preserving leading zeros, false and zero", () => {
+    // "01", "1", false, 0 stay distinct; "1", 1, " 1 ", "１" unify; false and "false" unify
+    expect(new Set(["01", "1", false, 0].map(valueKey)).size).toBe(4);
+    expect(new Set(["1", 1, " 1 ", "１"].map(valueKey)).size).toBe(1);
+    expect(new Set([false, "false"].map(valueKey)).size).toBe(1);
+    expect(valueKey(false)).not.toBe(valueKey(0));
+    expect(valueKey("01")).not.toBe(valueKey("1"));
+    expect(valueKey("FALSE")).not.toBe(valueKey(false));
+    expect(valueKey(null)).not.toBe(valueKey("null"));
+    expect(valueKey(null)).not.toBe(valueKey(""));
+
     const result = calculateUnivariate({ population: ["01", "1", 1, false, 0, null].map(x => ({ x })), indices: [0, 1, 2, 3, 4, 5], variable: categorical, weighted: false });
     expect(result).toMatchObject({ kind: "categorical", validCount: 5, missingCount: 1 });
-    if (result.kind === "categorical") expect(result.categories.map(c => [c.count, c.proportion])).toEqual(Array(5).fill([1, .2]));
+    if (result.kind === "categorical") expect(result.categories.map(c => [c.count, c.proportion])).toEqual([[1, 0.2], [2, 0.4], [1, 0.2], [1, 0.2]]);
 });
 
 test("suggestions do not infer numeric-looking text as continuous and validation is strict", () => {
-    const rows = [{ code: "01" }, { code: "1" }, { code: 1 }, { code: false }, { code: 0 }, { code: null }];
+    const rows = [{ code: "01" }, { code: "1" }, { code: 1 }, { code: " 1 " }, { code: "１" }, { code: false }, { code: "false" }, { code: 0 }, { code: null }];
     const dictionary = suggestDictionary(rows, "population.csv", 1);
     expect(dictionary.variables[0]).toMatchObject({ kind: "nominal", missing: [null] });
-    expect(dictionary.variables[0]!.categories).toHaveLength(5);
+    expect(dictionary.variables[0]!.categories.map(c => c.value)).toEqual(["01", "1", "false", "0"]);
     expect(validateDictionary(dictionary, rows, "population.csv")).toEqual(dictionary);
     expect(() => validateDictionary({ ...dictionary, extra: true }, rows, "population.csv")).toThrow("未知字段");
     expect(() => validateDictionary({ ...dictionary, variables: [{ ...dictionary.variables[0]!, categories: [] }] }, rows, "population.csv")).toThrow("未覆盖完整总体");
+    expect(() => validateDictionary({
+        ...dictionary,
+        variables: [{ ...dictionary.variables[0]!, categories: [{ value: "1", label: "1" }, { value: 1, label: "数字1" }] }],
+    }, [{ code: 1 }], "population.csv")).toThrow("重复或冲突");
 });
 
 test("suggestions honor authoritative identifier and numeric field roles", () => {
@@ -94,17 +107,14 @@ const categoricalResult = (input: Parameters<typeof calculateUnivariate>[0]) => 
     return result;
 };
 
-test("F1 typed categories keep text/number/boolean/zero separate and divide by the valid count", () => {
-    const rows = ["01", "1", 1, false, 0, "01", null].map(x => ({ x }));
+test("F1 canonical categories keep leading-zero/false/zero separate, unify equivalent variants, and divide by valid count", () => {
+    const rows = ["01", "1", 1, " 1 ", "１", false, "false", 0, "01", null].map(x => ({ x }));
     const result = categoricalResult({ population: rows, indices: rows.map((_, index) => index), variable: categorical, weighted: false });
 
-    expect(result).toMatchObject({ sampleCount: 7, validCount: 6, missingCount: 1 });
-    // 字典顺序即原值顺序："01", "1", 1, false, 0
-    expect(result.categories.map(category => category.count)).toEqual([2, 1, 1, 1, 1]);
-    expect(result.categories.map(category => category.proportion)).toEqual([2 / 6, 1 / 6, 1 / 6, 1 / 6, 1 / 6]);
-    expect(result.categories.map(category => [typeof category.value, category.value])).toEqual([
-        ["string", "01"], ["string", "1"], ["number", 1], ["boolean", false], ["number", 0],
-    ]);
+    expect(result).toMatchObject({ sampleCount: 10, validCount: 9, missingCount: 1 });
+    // 字典顺序："01"(2), "1"(4: "1"/1/" 1 "/"１"), false(2: false/"false"), 0(1)
+    expect(result.categories.map(category => category.count)).toEqual([2, 4, 2, 1]);
+    expect(result.categories.map(category => category.proportion)).toEqual([2 / 9, 4 / 9, 2 / 9, 1 / 9]);
 });
 
 test("F2 asymmetric continuous fixture matches the hand-derived mean, n-1 SD and R7 quantiles", () => {

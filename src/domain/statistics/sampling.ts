@@ -1,6 +1,7 @@
 import { createSafeRecord } from "../../lib/safe-record";
 import { parseNumericText } from "../../lib/numeric-text";
 import { StableSum } from "./stable-sum";
+import { toTrimmedCategory } from "./values";
 
 export function createSeededRandom(seed?: number | string) {
     if (seed === undefined || seed === null || seed === "") {
@@ -108,8 +109,7 @@ export function performSystematicSampling<T>(
 }
 
 export function stratumKey(value: unknown): string {
-    if (value === undefined || value === null) return "";
-    return String(value).trim().normalize("NFKC");
+    return toTrimmedCategory(value) ?? "";
 }
 
 export function performStratifiedSamplingWithIndices<T extends Record<string, unknown>>(

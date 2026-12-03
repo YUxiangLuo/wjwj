@@ -72,3 +72,66 @@ test('100000-unit census avoids overflowing totals and variadic argument limits'
     expect(prepared.designFrame.systematicSampleSize).toBe(0);
     expect(buildPpsStandardErrorContext(population, 'size', population.length, field, 0)!.standardErrors.y).toBe(0);
 });
+
+test('V-07 Case (a): 100000-row PPS uses StableSum cumulative boundaries and returns finite positive SE', () => {
+    const N = 100_000;
+    const n = 1_000;
+    const rowsLastSmall = Array.from({ length: N }, (_, i) => ({
+        size: ((i + 1) % 50) + 1,
+        y: 100 + (i % 200),
+    }));
+    const ctx1 = buildPpsStandardErrorContext(rowsLastSmall, 'size', n, field, 0);
+    expect(ctx1).not.toBeNull();
+    expect(typeof ctx1!.standardErrors.y).toBe('number');
+    expect(Number.isFinite(ctx1!.standardErrors.y!)).toBe(true);
+    expect(ctx1!.standardErrors.y!).toBeGreaterThan(0);
+
+    const rowsStandard = Array.from({ length: N }, (_, i) => ({
+        size: (i % 50) + 1,
+        y: 100 + (i % 200),
+    }));
+    const ctx2 = buildPpsStandardErrorContext(rowsStandard, 'size', n, field, 0);
+    expect(ctx2).not.toBeNull();
+    expect(typeof ctx2!.standardErrors.y).toBe('number');
+    expect(Number.isFinite(ctx2!.standardErrors.y!)).toBe(true);
+    expect(ctx2!.standardErrors.y!).toBeGreaterThan(0);
+});
+
+test('V-07 Case (b): simultaneous PPS boundaries group within rounding tolerance so exact zero SE stays 0', () => {
+    const N = 1_000;
+    const n = 200;
+    const alternatingRows = Array.from({ length: N }, (_, i) => ({
+        size: (i % 5) + 1,
+        y: i % 2 === 0 ? 0 : 1e12,
+    }));
+    const seAlternating = buildPpsStandardErrorContext(alternatingRows, 'size', n, field, 0)!.standardErrors.y;
+    expect(seAlternating).not.toBeNull();
+    expect(seAlternating!).toBeLessThan(1e-6);
+    expect(seAlternating).toBe(0);
+
+    const blockConstantRows = Array.from({ length: N }, (_, i) => ({
+        size: (i % 5) + 1,
+        y: Math.floor(i / 5) % 2 === 0 ? 0 : 1e12,
+    }));
+    const seBlock = buildPpsStandardErrorContext(blockConstantRows, 'size', n, field, 0)!.standardErrors.y;
+    expect(seBlock).toBe(0);
+
+    // Non-dyadic period=11 creates near-integer cumulative sums (e.g. k - 1.4e-14); exact SE must remain 0.
+    const period11Rows = Array.from({ length: 1_100 }, (_, i) => ({
+        size: (i % 11) + 1,
+        y: Math.floor(i / 11) % 2 === 0 ? 0 : 1e12,
+    }));
+    expect(buildPpsStandardErrorContext(period11Rows, 'size', 100, field, 0)!.standardErrors.y).toBe(0);
+
+    // Non-zero periodic exact SE matches closed-form sqrt(1400)/3 and rare n=2 unit is not collapsed.
+    const periodicVarying = Array.from({ length: N }, (_, i) => ({
+        size: (i % 5) + 1,
+        y: (i % 5) * 10,
+    }));
+    expect(buildPpsStandardErrorContext(periodicVarying, 'size', n, field, 0)!.standardErrors.y).toBeCloseTo(Math.sqrt(1400) / 3, 12);
+
+    const rareN2 = [{ size: 1e-20, y: 1e20 }, { size: 1, y: 0 }, { size: 1, y: 0 }, { size: 1, y: 0 }];
+    const rareSe = buildPpsStandardErrorContext(rareN2, 'size', 2, field, 0)!.standardErrors.y!;
+    const expectedRareSe = 1e20 * Math.sqrt((2e-20 / 3) * (1 - 2e-20 / 3));
+    expect(Math.abs(rareSe / expectedRareSe - 1)).toBeLessThan(1e-10);
+});

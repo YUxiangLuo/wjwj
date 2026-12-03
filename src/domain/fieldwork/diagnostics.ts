@@ -9,7 +9,7 @@ import { computeSimpleRandomValueSe } from "../statistics/srs";
 import { StableSum } from "../statistics/stable-sum";
 import { computeStratifiedValueEstimate, computeStratifiedValueSe } from "../statistics/stratified";
 import { computeSystematicExactValueSe } from "../statistics/systematic";
-import { type NumericAccessor, addExactProduct, powerOfTwoScale, sampleStandardDeviation, scaledMean } from "../statistics/values";
+import { type NumericAccessor, addExactProduct, powerOfTwoScale, sampleStandardDeviation, scaledMean, toTrimmedCategory } from "../statistics/values";
 import type { VariableDictionary } from "../variables/types";
 import {
     checkNumericQuestionRangeConflict,
@@ -119,7 +119,9 @@ function readTargetIndicatorOrNumeric(
         return parseNumericText(raw);
     }
     if (raw === "__NON_TARGET__") return 0;
-    return String(raw).trim().normalize("NFKC") === target.value.trim().normalize("NFKC") ? 1 : 0;
+    const category = toTrimmedCategory(raw);
+    if (category === null) return null;
+    return category === toTrimmedCategory(target.value) ? 1 : 0;
 }
 
 function computeStableWeightedMean(values: number[], weights: number[]): number | null {
@@ -310,6 +312,7 @@ function computeRespondentHajekEstimateAndSe(params: {
 function computeStratifiedRespondentEstimateAndSe(params: {
     rows: Array<Record<string, unknown>>;
     popIndices: number[];
+    population: Array<Record<string, unknown>>;
     baseWeights?: number[];
     stratumField: string;
     strataSpecs: Array<{ key: string; frameCount: number }>;
@@ -330,6 +333,7 @@ function computeStratifiedRespondentEstimateAndSe(params: {
         activeSpecs.length === 0
         || params.populationSize < 1
         || coveredTotal !== params.populationSize
+        || params.popIndices.length !== params.rows.length
         || (params.baseWeights && params.baseWeights.length !== params.rows.length)
     ) {
         return { estimate: null, standardError: null, halfWidth: null, n: 0, hasEmptyStratum: false };
@@ -343,7 +347,11 @@ function computeStratifiedRespondentEstimateAndSe(params: {
     let totalValidN = 0;
     for (let idx = 0; idx < params.rows.length; idx += 1) {
         const row = params.rows[idx]!;
-        const sKey = stratumKey(row[params.stratumField]);
+        const popIdx = params.popIndices[idx];
+        if (popIdx === undefined || popIdx < 0 || popIdx >= params.population.length) continue;
+        const frameRow = params.population[popIdx];
+        if (!frameRow) continue;
+        const sKey = stratumKey(frameRow[params.stratumField]);
         const bucket = buckets.get(sKey);
         if (!bucket) continue;
 
@@ -356,7 +364,7 @@ function computeStratifiedRespondentEstimateAndSe(params: {
         }
         bucket.push({
             value: val,
-            popIdx: params.popIndices[idx] ?? idx,
+            popIdx,
             weight: dWeight,
         });
         totalValidN += 1;
@@ -617,8 +625,8 @@ export function buildMethodFieldworkDiagnostics(params: {
             if (key) invitedMap.set(key, (invitedMap.get(key) ?? 0) + 1);
         }
         const validMap = new Map<string, number>();
-        for (const row of materialized.cleanedRows) {
-            const key = stratumKey(row[chosenStratumField]);
+        for (const popIdx of materialized.cleanedIndices) {
+            const key = stratumKey(params.population[popIdx]?.[chosenStratumField]);
             if (key) validMap.set(key, (validMap.get(key) ?? 0) + 1);
         }
 
@@ -779,6 +787,7 @@ export function buildMethodFieldworkDiagnostics(params: {
                 return computeStratifiedRespondentEstimateAndSe({
                     rows,
                     popIndices,
+                    population: params.population,
                     stratumField: normalizedStratifyBy,
                     strataSpecs: designStrataSpecs,
                     target,
@@ -847,8 +856,8 @@ export function buildMethodFieldworkDiagnostics(params: {
                 }
             } else if (params.method === "stratified" && normalizedStratifyBy && normalizedStratifyBy !== chosenStratumField && params.layers?.length) {
                 const layerMap = new Map(params.layers.map((l) => [stratumKey(l.name), l]));
-                baseWeightsForCalibration = materialized.cleanedRows.map((r) => {
-                    const layer = layerMap.get(stratumKey(r[normalizedStratifyBy]));
+                baseWeightsForCalibration = materialized.cleanedIndices.map((popIdx) => {
+                    const layer = layerMap.get(stratumKey(params.population[popIdx]?.[normalizedStratifyBy]));
                     return layer && layer.sampleCount > 0 ? layer.count / layer.sampleCount : 1;
                 });
             }
@@ -858,6 +867,7 @@ export function buildMethodFieldworkDiagnostics(params: {
                 ? computeStratifiedRespondentEstimateAndSe({
                     rows: materialized.cleanedRows,
                     popIndices: materialized.cleanedIndices,
+                    population: params.population,
                     baseWeights: baseWeightsForCalibration,
                     stratumField: chosenStratumField,
                     strataSpecs: calSpecs,

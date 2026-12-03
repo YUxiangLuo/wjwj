@@ -1,4 +1,5 @@
 import { createSeededRandom, stratumKey } from "../statistics/sampling";
+import { toTrimmedCategory } from "../statistics/values";
 import { parseNumericText } from "../../lib/numeric-text";
 import type { AnalysisTarget } from "../../lib/analysis-target";
 import type { Question, QuestionnaireData } from "../../lib/questionnaire-types";
@@ -46,6 +47,17 @@ export function buildDictionaryMissingKeyMap(dictionary: VariableDictionary | nu
         for (const item of variable.missing) {
             const k = safeValueKey(item);
             if (k !== null) keys.add(k);
+            // For continuous variables, match declared numeric missing codes by numeric equivalence
+            // across CSV raw strings ("-1", "-1.0") and parsed designRows numbers (-1).
+            if (variable.kind === "continuous") {
+                const numeric = parseNumericText(item);
+                if (numeric !== null) {
+                    const normalized = normalizeZero(numeric);
+                    keys.add(`numeric:${normalized}`);
+                    const nk = safeValueKey(normalized);
+                    if (nk !== null) keys.add(nk);
+                }
+            }
         }
         map.set(variable.field, keys);
     }
@@ -62,6 +74,8 @@ export function isValueMissingForField(
     if (declaredMissing) {
         const key = safeValueKey(value);
         if (key !== null && declaredMissing.has(key)) return true;
+        const numeric = parseNumericText(value);
+        if (numeric !== null && declaredMissing.has(`numeric:${normalizeZero(numeric)}`)) return true;
         return value === null || (typeof value === "string" && value.trim() === "");
     }
     return value === null || (typeof value === "string" && value.trim() === "");
@@ -343,8 +357,8 @@ export function simulateMethodFieldwork(params: {
                     carelessOverrides[targetField] = normalizeZero(Number((num * (1.45 + rng() * 0.5) + 4).toFixed(1)));
                 }
             } else {
-                const matchesTarget = String(rawTarget ?? "").trim().normalize("NFKC")
-                    === params.analysisTarget.value.trim().normalize("NFKC");
+                const matchesTarget = toTrimmedCategory(rawTarget)
+                    === toTrimmedCategory(params.analysisTarget.value);
                 carelessOverrides[targetField] = matchesTarget
                     ? "__NON_TARGET__"
                     : params.analysisTarget.value;

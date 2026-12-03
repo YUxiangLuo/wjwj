@@ -2,7 +2,7 @@ import type { AnalysisTarget, StudyContract } from "../../lib/analysis-target";
 import { parseNumericText } from "../../lib/numeric-text";
 import { createSafeRecord } from "../../lib/safe-record";
 import { stratumKey } from "./sampling";
-import { sampleStandardDeviation, scaledMean } from "./values";
+import { sampleStandardDeviation, scaledMean, toTrimmedCategory } from "./values";
 
 export interface TopicFieldMapping {
     identifier?: string;
@@ -161,10 +161,7 @@ export function buildPopulationCategoricalStats(
     for (const field of categoricalFields) {
         const counts = createSafeRecord<number>();
         for (const row of population) {
-            const raw = row[field];
-            const value = raw === undefined || raw === null || String(raw).trim() === ""
-                ? "（缺失值）"
-                : String(raw).trim().normalize("NFKC");
+            const value = toTrimmedCategory(row[field]) ?? "（缺失值）";
             counts[value] = (counts[value] || 0) + 1;
         }
 

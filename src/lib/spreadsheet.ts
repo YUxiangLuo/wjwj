@@ -306,10 +306,14 @@ export async function parseSpreadsheetFile(
     const numericFields = new Set(options.numericFields ?? []);
     const rows = displayedRows.map((displayed, rowIndex) => {
         const raw = rawRows[rowIndex] ?? {};
-        return Object.fromEntries(Object.keys(displayed).map((field) => [
-            field,
-            options.preserveRawValues ? raw[field] : numericFields.has(field) ? parseNumericText(raw[field]) ?? raw[field] : displayed[field],
-        ]));
+        return Object.fromEntries(Object.keys(displayed).map((field) => {
+            if (options.preserveRawValues) return [field, raw[field]];
+            if (numericFields.has(field)) return [field, parseNumericText(raw[field]) ?? raw[field]];
+            // SheetJS raw:false uppercases booleans (false -> "FALSE"); keep JS lowercase string form
+            // so XLSX booleans match CSV/dictionary canonicalization ("false"/"true").
+            if (typeof raw[field] === "boolean") return [field, String(raw[field])];
+            return [field, displayed[field]];
+        }));
     });
     const columns = Object.keys(rows[0] ?? {});
     const headerIssues = inspectHeaderNames(sheet);
@@ -328,6 +332,15 @@ export async function parseSpreadsheetFile(
     };
 }
 
+export function canonicalizeCategoryText(value: unknown): string {
+    if (value === undefined || value === null) return "";
+    if (typeof value === "number") {
+        if (!Number.isFinite(value)) return "";
+        return String(Object.is(value, -0) ? 0 : value);
+    }
+    return String(value).trim().normalize("NFKC");
+}
+
 export function uniqueColumnValues(
     rows: Array<Record<string, unknown>>,
     columns: string[],
@@ -344,7 +357,7 @@ export function collectUniqueColumnValues(
     for (const column of columns) {
         const seen = new Set<string>();
         for (const row of rows) {
-            const value = String(row[column] ?? "").trim();
+            const value = canonicalizeCategoryText(row[column]);
             if (!value || seen.has(value)) continue;
             if (seen.size >= MAX_COLUMN_VALUE_OPTIONS) {
                 truncated.push(column);

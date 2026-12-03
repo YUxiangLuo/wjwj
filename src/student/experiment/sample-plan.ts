@@ -338,9 +338,18 @@ export function attachCalculatedSampleSize(samplePlan: Record<string, any>, popu
 
 // ========== 均值估计样本量计算（课件第16页） ==========
 
+/**
+ * Overflow/underflow-safe initial mean sample size n₀ = (Z · √σ² / e)².
+ * Avoids squaring large or tiny margins e directly (e.g. e = 1.4e154 -> e² = Infinity).
+ */
+function computeMeanInitialSampleSize(z: number, sigma2: number, e: number): number {
+    const ratio = (z * Math.sqrt(sigma2)) / e;
+    return ratio * ratio;
+}
+
 /** 均值估计 n₀ 及 deff → FPC → 邀请数（无副作用，无参数校验）。 */
 function meanEstimationCore(z: number, sigma2: number, e: number, N: number, deff: number, nrr: number) {
-    const n0 = (z * z * sigma2) / (e * e);
+    const n0 = computeMeanInitialSampleSize(z, sigma2, e);
     const adjusted = applyDesignAdjustments(n0, N, deff, nrr);
     return {
         ...adjusted,
@@ -357,19 +366,26 @@ function parseMeanEstimationParams(params: {
     designEffect?: unknown;
     nonResponseRate?: unknown;
 }) {
-    if (params.populationSize == null || !(params.populationSize > 0)) return null;
+    const populationSize = params.populationSize;
+    if (typeof populationSize !== "number" || !Number.isSafeInteger(populationSize) || populationSize < 1) return null;
     if (!Number.isFinite(params.populationVariance) || !(params.populationVariance > 0)) return null;
     const clStr = String(params.confidenceLevel);
     if (!isConfidenceLevel(clStr)) return null;
     const z = Z_VALUES[clStr];
     const e = Number(params.marginOfError);
     if (!Number.isFinite(e) || e <= 0) return null;
+    const rawDeff = params.designEffect ?? 1;
+    const rawNrr = params.nonResponseRate ?? 0;
+    if (
+        typeof rawDeff !== "number" || !Number.isFinite(rawDeff) || !(rawDeff > 0)
+        || typeof rawNrr !== "number" || !Number.isFinite(rawNrr) || rawNrr < 0 || rawNrr >= 1
+    ) return null;
     return {
         z, e,
-        N: params.populationSize,
+        N: populationSize,
         sigma2: params.populationVariance,
-        deff: Number(params.designEffect),
-        nrr: Number(params.nonResponseRate),
+        deff: rawDeff,
+        nrr: rawNrr,
     };
 }
 
@@ -435,7 +451,7 @@ export function calculateMeanSampleSizeMetrics(params: {
     if (Math.floor(N) === 1 && expectedCompleted < 1) return null;
     const fpc = finitePopulationVarianceFactor(N, expectedCompleted);
     const standardError = expectedCompleted > 0
-        ? Math.sqrt(deffValue * sigma2 / expectedCompleted * fpc)
+        ? Math.sqrt(sigma2) * Math.sqrt((deffValue / expectedCompleted) * fpc)
         : 0;
 
     const mean = params.estimatedMean;
@@ -528,10 +544,10 @@ export function calculateSampleSizeStepDetails(params: {
     if (params.estimationType === "mean") {
         const sigma2 = params.populationVariance ?? 0;
         const e = params.marginOfError;
-        if (e <= 0 || sigma2 <= 0) {
+        if (!Number.isFinite(e) || e <= 0 || !Number.isFinite(sigma2) || sigma2 <= 0) {
             return { n0Raw: 0, n1Raw: 0, n2Raw: 0, n3Raw: 0, n0: 0, n1: 0, n2: 0, n3: 0, formulaLabel: "Z²σ²/e²" };
         }
-        n0Raw = (z * z * sigma2) / (e * e);
+        n0Raw = computeMeanInitialSampleSize(z, sigma2, e);
         formulaLabel = "Z²σ²/e²";
     } else {
         const E = normalizeMarginOfError(params.marginOfError);

@@ -47,12 +47,13 @@ export function buildTargetAnalysis(params: {
     const populationSize = population.length;
     const z = zForConfidenceLevel(params.confidenceLevel);
 
+    const canonicalTargetValue = target.kind === "proportion" ? toTrimmedCategory(target.value) : null;
     const accessor: NumericAccessor = target.kind === "mean"
         ? fieldAccessor(target.field)
         : (row) => {
             const category = toTrimmedCategory(row[target.field]);
             if (category === null) return null;
-            return category.normalize("NFKC") === target.value.normalize("NFKC") ? 1 : 0;
+            return category === canonicalTargetValue ? 1 : 0;
         };
 
     const populationValues = extractAccessorValues(population, accessor);

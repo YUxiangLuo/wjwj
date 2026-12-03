@@ -1,11 +1,15 @@
 import { describe, expect, test } from "bun:test";
+import * as XLSX from "xlsx";
+import { parseSpreadsheetFile } from "../../lib/spreadsheet";
 import type { QuestionnaireData } from "../../lib/questionnaire-types";
 import type { VariableDictionary } from "../variables/types";
 import { calculateCrossTab } from "../variables/analysis";
 import {
     autoBindQuestionnaireVariables,
+    buildDictionaryMissingKeyMap,
     buildMethodFieldworkDiagnostics,
     evaluateQuestionnaireBurden,
+    isValueMissingForField,
     materializeFieldworkSample,
     simulateMethodFieldwork,
     validateAdjustmentPlan,
@@ -286,5 +290,296 @@ describe("Business statistics fieldwork simulation & quality control engine", ()
         expect(bench2.estimate).not.toBeNull();
         expect(bench2.standardError).toBeNull();
         expect(bench2.halfWidth).toBeNull();
+    });
+
+    test("V-15 fieldwork stratum diagnostics and stratified/calibrated estimators read frame stratum rather than questionnaire-overwritten rows", () => {
+        const population = [
+            ...Array.from({ length: 10 }, (_, i) => ({ id: `A${i}`, grp: "A", y: i === 0 ? 1000 : 10 })),
+            ...Array.from({ length: 10 }, (_, i) => ({ id: `B${i}`, grp: "B", y: 100 })),
+        ];
+        const questionnaire: QuestionnaireData = {
+            title: "V-15 回归问卷",
+            welcomeText: baseQuestionnaire.welcomeText,
+            endingText: baseQuestionnaire.endingText,
+            questions: [
+                {
+                    id: "q1",
+                    type: "numeric",
+                    content: "y",
+                    variableBinding: { taskId: 1, source: "s", revision: 1, signature: "sig1", mappings: [{ field: "y", answers: [] }] },
+                },
+                {
+                    id: "q2",
+                    type: "single",
+                    content: "grp",
+                    options: ["A", "B"],
+                    variableBinding: {
+                        taskId: 1,
+                        source: "s",
+                        revision: 1,
+                        signature: "sig2",
+                        mappings: [{ field: "grp", answers: [{ answer: "A", value: "A" }, { answer: "B", value: "B" }] }],
+                    },
+                },
+            ],
+        };
+
+        // Case 1: Stratified sampling where A0 (y=1000) skips bound stratum question "grp"
+        const stratifiedIndices = [0, 1, 2, 3, 10, 11, 12, 13];
+        const stratifiedRecords = stratifiedIndices.map((popIdx, idx) => ({
+            populationIndex: popIdx,
+            disposition: "valid_complete" as const,
+            skippedFields: idx === 0 ? ["grp"] : [],
+            rangeBlockedFields: [],
+            durationSec: 120,
+            answeredQuestionCount: 2,
+        }));
+        const stratDiag = buildMethodFieldworkDiagnostics({
+            method: "stratified",
+            samplingIndices: stratifiedIndices,
+            stratifyBy: "grp",
+            layers: [
+                { name: "A", count: 10, sampleCount: 4 },
+                { name: "B", count: 10, sampleCount: 4 },
+            ],
+            population,
+            frameFields: ["id", "grp"],
+            identifierField: "id",
+            analysisTarget: { kind: "mean", field: "y" },
+            questionnaire,
+            fieldworkConfig: null,
+            fieldworkResult: {
+                method: "stratified",
+                dispatchSeed: 1,
+                dispatchedAt: "2026-12-03T00:00:00.000Z",
+                invitedCount: stratifiedIndices.length,
+                records: stratifiedRecords,
+            },
+            cleaningConfig: { removeSpeeders: true, removeStraightliners: true, requirePrimaryTargetValid: true },
+            confidenceLevel: "95",
+        });
+
+        expect(stratDiag.cleanedValidCount).toBe(8);
+        expect(stratDiag.strata.reduce((sum, s) => sum + s.validCount, 0)).toBe(stratDiag.cleanedValidCount);
+        expect(stratDiag.strata.reduce((sum, s) => sum + s.validSharePct, 0)).toBeCloseTo(100, 12);
+        expect(stratDiag.strata.find((s) => s.stratum === "A")?.validCount).toBe(4);
+        expect(stratDiag.strata.find((s) => s.stratum === "B")?.validCount).toBe(4);
+        // True stratified mean: 0.5 * ((1000 + 10 + 10 + 10) / 4) + 0.5 * 100 = 178.75
+        for (const key of ["cleaned_design", "uncleaned_raw", "nonresponse_calibrated"] as const) {
+            const est = stratDiag.estimates.find((e) => e.key === key)!;
+            expect(est.sampleSize).toBe(8);
+            expect(est.estimate).toBeCloseTo(178.75, 12);
+        }
+
+        // Case 2: Careless override corrupting bound stratum "grp" on an uncleaned speeder row must not move unit to wrong stratum
+        const carelessRecords = stratifiedIndices.map((popIdx, idx) => ({
+            populationIndex: popIdx,
+            disposition: idx === 0 ? ("careless_speeder" as const) : ("valid_complete" as const),
+            skippedFields: idx === 1 ? ["grp"] : [],
+            carelessOverrides: idx === 0 ? { grp: "B", y: 200 } : undefined,
+            durationSec: idx === 0 ? 10 : 120,
+            answeredQuestionCount: 2,
+        }));
+        const carelessDiag = buildMethodFieldworkDiagnostics({
+            method: "stratified",
+            samplingIndices: stratifiedIndices,
+            stratifyBy: "grp",
+            layers: [
+                { name: "A", count: 10, sampleCount: 4 },
+                { name: "B", count: 10, sampleCount: 4 },
+            ],
+            population,
+            frameFields: ["id", "grp"],
+            identifierField: "id",
+            analysisTarget: { kind: "mean", field: "y" },
+            questionnaire,
+            fieldworkConfig: null,
+            fieldworkResult: {
+                method: "stratified",
+                dispatchSeed: 2,
+                dispatchedAt: "2026-12-03T00:00:00.000Z",
+                invitedCount: stratifiedIndices.length,
+                records: carelessRecords,
+            },
+            cleaningConfig: { removeSpeeders: true, removeStraightliners: true, requirePrimaryTargetValid: true },
+            confidenceLevel: "95",
+        });
+        // Uncleaned keeps A0 in frame stratum A with careless y=200: 0.5 * ((200+10+10+10)/4) + 0.5 * 100 = 78.75
+        const uncleaned = carelessDiag.estimates.find((e) => e.key === "uncleaned_raw")!;
+        expect(uncleaned.sampleSize).toBe(8);
+        expect(uncleaned.estimate).toBeCloseTo(78.75, 12);
+        // Cleaned removes speeder A0, keeps A1 (skipped grp) in A -> A has 3 valid (all y=10), B has 4 valid (y=100) -> 55
+        expect(carelessDiag.cleanedValidCount).toBe(7);
+        expect(carelessDiag.strata.reduce((sum, s) => sum + s.validCount, 0)).toBe(7);
+        expect(carelessDiag.strata.reduce((sum, s) => sum + s.validSharePct, 0)).toBeCloseTo(100, 12);
+        const cleaned = carelessDiag.estimates.find((e) => e.key === "cleaned_design")!;
+        expect(cleaned.sampleSize).toBe(7);
+        expect(cleaned.estimate).toBeCloseTo(55, 12);
+
+        // Case 3: SRS with post-stratified calibration retains respondents who skipped bound stratum question
+        const srsDiag = buildMethodFieldworkDiagnostics({
+            method: "simple",
+            samplingIndices: stratifiedIndices,
+            population,
+            frameFields: ["id", "grp"],
+            identifierField: "id",
+            analysisTarget: { kind: "mean", field: "y" },
+            questionnaire,
+            fieldworkConfig: { stratumField: "grp" },
+            fieldworkResult: {
+                method: "simple",
+                dispatchSeed: 3,
+                dispatchedAt: "2026-12-03T00:00:00.000Z",
+                invitedCount: stratifiedIndices.length,
+                records: stratifiedRecords,
+            },
+            cleaningConfig: { removeSpeeders: true, removeStraightliners: true, requirePrimaryTargetValid: true },
+            confidenceLevel: "95",
+        });
+        expect(srsDiag.cleanedValidCount).toBe(8);
+        expect(srsDiag.strata.reduce((sum, s) => sum + s.validCount, 0)).toBe(8);
+        expect(srsDiag.strata.reduce((sum, s) => sum + s.validSharePct, 0)).toBeCloseTo(100, 12);
+        const srsCal = srsDiag.estimates.find((e) => e.key === "nonresponse_calibrated")!;
+        expect(srsCal.sampleSize).toBe(8);
+        expect(srsCal.estimate).toBeCloseTo(178.75, 12);
+    });
+
+    test("V-08 O-STAT-04 CSV and XLSX declared missing codes produce identical zero range-blocking and 100% answer rate in fieldwork", async () => {
+        const csvText = [
+            "id,y,aux_num,cat_code",
+            "U1,10,0,1",
+            "U2,20,2,2",
+            "U3,30,9,1",
+            "U4,40,21,2",
+            "U5,50,-1,99",
+            "U6,60,-1,01",
+        ].join("\n");
+        const xlsxSheet = XLSX.utils.aoa_to_sheet([
+            ["id", "y", "aux_num", "cat_code"],
+            ["U1", 10, 0, 1],
+            ["U2", 20, 2, 2],
+            ["U3", 30, 9, 1],
+            ["U4", 40, 21, 2],
+            ["U5", 50, -1, 99],
+            ["U6", 60, -1, "01"],
+        ]);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, xlsxSheet, "Data");
+        const xlsxBuffer = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+
+        const csvDesign = await parseSpreadsheetFile(new TextEncoder().encode(csvText).buffer, "v08.csv", {
+            numericFields: ["y", "aux_num"],
+        });
+        const xlsxDesign = await parseSpreadsheetFile(xlsxBuffer, "v08.xlsx", {
+            numericFields: ["y", "aux_num"],
+        });
+
+        const csvDict: VariableDictionary = {
+            source: "csv-src",
+            revision: 1,
+            variables: [
+                { field: "id", label: "ID", unit: "", kind: "identifier", categories: [], missing: [null, ""] },
+                { field: "y", label: "主指标", unit: "元", kind: "continuous", categories: [], missing: [null, ""] },
+                { field: "aux_num", label: "辅助数值", unit: "次", kind: "continuous", categories: [], missing: ["-1", "", null] },
+                { field: "cat_code", label: "分类编码", unit: "", kind: "nominal", categories: [{ value: "1", label: "一" }, { value: "2", label: "二" }, { value: "01", label: "零一" }], missing: ["99", "", null] },
+            ],
+        };
+        const xlsxDict: VariableDictionary = {
+            source: "xlsx-src",
+            revision: 1,
+            variables: [
+                { field: "id", label: "ID", unit: "", kind: "identifier", categories: [], missing: [null] },
+                { field: "y", label: "主指标", unit: "元", kind: "continuous", categories: [], missing: [null] },
+                { field: "aux_num", label: "辅助数值", unit: "次", kind: "continuous", categories: [], missing: [-1, null] },
+                { field: "cat_code", label: "分类编码", unit: "", kind: "nominal", categories: [{ value: 1, label: "一" }, { value: 2, label: "二" }, { value: "01", label: "零一" }], missing: [99, null] },
+            ],
+        };
+
+        const csvMissingMap = buildDictionaryMissingKeyMap(csvDict);
+        const xlsxMissingMap = buildDictionaryMissingKeyMap(xlsxDict);
+        expect(isValueMissingForField(-1, "aux_num", csvMissingMap)).toBe(true);
+        expect(isValueMissingForField(-1, "aux_num", xlsxMissingMap)).toBe(true);
+        expect(isValueMissingForField("-1.0", "aux_num", xlsxMissingMap)).toBe(true);
+        expect(isValueMissingForField(0, "aux_num", csvMissingMap)).toBe(false);
+        expect(isValueMissingForField("99", "cat_code", xlsxMissingMap)).toBe(true);
+        expect(isValueMissingForField(99, "cat_code", csvMissingMap)).toBe(true);
+        // Leading-zero categorical "01" must NOT match missing code "1"
+        const catLeadingZeroMap = buildDictionaryMissingKeyMap({
+            source: "s",
+            revision: 1,
+            variables: [{ field: "c", label: "c", unit: "", kind: "nominal", categories: [{ value: "01", label: "01" }], missing: ["1"] }],
+        });
+        expect(isValueMissingForField("01", "c", catLeadingZeroMap)).toBe(false);
+
+        const zeroNoiseConfig = {
+            version: 1 as const,
+            preset: "balanced" as const,
+            baseUnitNonResponseRate: 0,
+            baseSpeederRate: 0,
+            baseStraightlinerRate: 0,
+            baseItemSkipRate: 0,
+            contactCostPerUnit: 1,
+            incentiveCostPerComplete: 1,
+        };
+        const makeQ = (dict: VariableDictionary): QuestionnaireData => ({
+            title: "V-08 缺失码一致性问卷",
+            welcomeText: baseQuestionnaire.welcomeText,
+            endingText: baseQuestionnaire.endingText,
+            questions: [
+                {
+                    id: "q_y",
+                    section: "main",
+                    type: "numeric",
+                    content: "主指标",
+                    unit: "元",
+                    numericMin: 0,
+                    variableBinding: { taskId: 1, source: dict.source, revision: 1, signature: "s1", mappings: [{ field: "y", answers: [] }] },
+                },
+                {
+                    id: "q_aux",
+                    section: "main",
+                    type: "numeric",
+                    content: "辅助数值",
+                    unit: "次",
+                    numericMin: 0,
+                    variableBinding: { taskId: 1, source: dict.source, revision: 1, signature: "s2", mappings: [{ field: "aux_num", answers: [] }] },
+                },
+            ],
+        });
+
+        const indices = [0, 1, 2, 3, 4, 5];
+        for (const [label, rows, dict] of [
+            ["csv", csvDesign.rows, csvDict],
+            ["xlsx", xlsxDesign.rows, xlsxDict],
+        ] as const) {
+            const q = makeQ(dict);
+            const fw = simulateMethodFieldwork({
+                method: "simple",
+                population: rows,
+                indices,
+                questionnaire: q,
+                dictionary: dict,
+                analysisTarget: { kind: "mean", field: "y" },
+                fieldworkConfig: zeroNoiseConfig,
+                dispatchSeed: 42,
+                dispatchedAt: "2026-12-03T00:00:00.000Z",
+            });
+            const diag = buildMethodFieldworkDiagnostics({
+                method: "simple",
+                population: rows,
+                samplingIndices: indices,
+                fieldworkResult: fw,
+                fieldworkConfig: zeroNoiseConfig,
+                questionnaire: q,
+                dictionary: dict,
+                frameFields: ["id"],
+                identifierField: "id",
+                analysisTarget: { kind: "mean", field: "y" },
+            });
+            const auxDiag = diag.questionDiagnostics.find((d) => d.questionId === "q_aux")!;
+            expect(auxDiag.rangeBlockedCount, label).toBe(0);
+            expect(auxDiag.answerRatePct, label).toBe(100);
+            expect(auxDiag.warnings, label).toEqual([]);
+        }
     });
 });

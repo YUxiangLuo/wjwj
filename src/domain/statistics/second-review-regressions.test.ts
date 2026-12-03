@@ -5,8 +5,8 @@ import { computeSystematicExactMeanSe } from "./systematic";
 import { createSeededRandom, performSystematicSampling, preparePPSSampling, drawPreparedPPSSample, performPPSSampling } from "./sampling";
 import { computeFinitePopulationEquivalentSampleSize } from "./srs";
 import { buildPopulationNumericStats, buildStratifiedNumericStats } from "./population";
-import { calculateUnivariate } from "../variables/analysis";
-import type { VariableDefinition } from "../variables/types";
+import { calculateCrossTab, calculateUnivariate } from "../variables/analysis";
+import { suggestDictionary, validateDictionary } from "../variables/dictionary";
 import { computeDistributionRepresentativeness } from "./distributions";
 
 test("high-influence screening is invariant to measurement scale and sign", () => {
@@ -34,8 +34,8 @@ test("NFKC categories match population, sample and target during a census", () =
     expect(metrics.target!.methods.simple.estimate).toBe(.5);
 });
 
-test("main charts and dictionary analysis preserve their documented category and missing-value contracts", () => {
-    const population = ["1", 1, false, "false", "Ａ", "A", null, ""].map(category => ({ category }));
+test("V-06 main charts and dictionary analysis share unified categorical canonicalization while preserving missing-value denominator contracts", () => {
+    const population = ["1", 1, " 1 ", "１", false, "false", "Ａ", "A", null, ""].map(category => ({ category }));
     const metrics = buildAnalysisMetrics({
         population,
         fieldMapping: { others: ["category"] },
@@ -44,20 +44,15 @@ test("main charts and dictionary analysis preserve their documented category and
         },
     });
     expect(metrics.categorical.category?.population).toEqual({
-        "1": 25,
-        false: 25,
-        A: 25,
-        "（缺失值）": 25,
+        "1": 40,
+        false: 20,
+        A: 20,
+        "（缺失值）": 20,
     });
 
-    const variable: VariableDefinition = {
-        field: "category",
-        label: "类别",
-        unit: "",
-        kind: "nominal",
-        categories: ["1", 1, false, "false", "Ａ", "A"].map(value => ({ value, label: String(value) })),
-        missing: [null, ""],
-    };
+    const suggested = validateDictionary(suggestDictionary(population, "src-v06", 1), population, "src-v06");
+    const variable = suggested.variables[0]!;
+    expect(variable.categories.map(c => c.value)).toEqual(["1", "false", "A"]);
     const result = calculateUnivariate({
         population,
         indices: population.map((_, index) => index),
@@ -65,9 +60,52 @@ test("main charts and dictionary analysis preserve their documented category and
         weighted: false,
     });
     if (result.kind !== "categorical") throw new Error("expected categorical analysis");
-    expect(result.validCount).toBe(6);
+    expect(result.validCount).toBe(8);
     expect(result.missingCount).toBe(2);
-    expect(result.categories.map(category => category.proportion)).toEqual(Array(6).fill(1 / 6));
+    expect(result.categories.map(category => [category.value, category.count, category.proportion])).toEqual([
+        ["1", 4, 0.5],
+        ["false", 2, 0.25],
+        ["A", 2, 0.25],
+    ]);
+
+    // On a complete census with no missing values (O-STAT-01), main analysis, univariate and crosstab agree 100%.
+    const census = [1, "1", " 1 ", "１", false, "false", "01", 1, false, "1"].map((mixed_cat, i) => ({
+        mixed_cat,
+        y: (i + 1) * 10,
+    }));
+    const censusMetrics = buildAnalysisMetrics({
+        population: census,
+        fieldMapping: {
+            numeric: ["y"],
+            others: ["mixed_cat"],
+            analysisTarget: { kind: "proportion", field: "mixed_cat", value: "1" },
+        },
+        samplingResults: {
+            simple: { completed: true, sampleCount: census.length, data: census },
+        },
+    });
+    const censusDict = validateDictionary(
+        suggestDictionary(census, "src-census", 1, { numeric: ["y"] }),
+        census,
+        "src-census",
+    );
+    const catVar = censusDict.variables.find(v => v.field === "mixed_cat")!;
+    const numVar = censusDict.variables.find(v => v.field === "y")!;
+    const uni = calculateUnivariate({ population: census, indices: census.map((_, i) => i), variable: catVar, weighted: false });
+    const ct = calculateCrossTab({ rows: census, indices: census.map((_, i) => i), variable: numVar, groupVariable: catVar, weighted: false });
+    if (uni.kind !== "categorical") throw new Error("expected categorical analysis");
+    expect(censusMetrics.categorical.mixed_cat?.population).toEqual({ "1": 60, false: 30, "01": 10 });
+    expect(censusMetrics.target?.populationValue).toBeCloseTo(0.6, 12);
+    expect(uni.categories.map(c => [c.value, c.count, c.proportion])).toEqual([
+        ["1", 6, 0.6],
+        ["false", 3, 0.3],
+        ["01", 1, 0.1],
+    ]);
+    expect(ct.groups.map(g => [g.groupValue, g.validCount])).toEqual([
+        ["1", 6],
+        ["false", 3],
+        ["01", 1],
+    ]);
 });
 
 test("distribution deviation remains a descriptive mean absolute percentage-point difference", () => {
