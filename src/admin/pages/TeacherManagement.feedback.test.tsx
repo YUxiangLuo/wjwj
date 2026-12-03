@@ -105,6 +105,12 @@ test("teacher removal is disabled while classes or templates still reference the
     const view = render(<TeacherManagement />);
     await waitFor(() => expect(view.getByTestId("admin-teacher-delete-1")).toBeTruthy());
 
+    const summaryCard = view.getByLabelText("教师概览").closest('[data-slot="card"]');
+    const tableCard = view.getByRole("table", { name: "教师列表" }).closest('[data-slot="card"]');
+    expect(summaryCard?.getAttribute("data-variant")).toBe("filled");
+    expect(tableCard?.getAttribute("data-variant")).toBe("elevated");
+    expect(summaryCard).not.toBe(tableCard);
+
     const blockedBtn = view.getByTestId("admin-teacher-delete-1") as HTMLButtonElement;
     const deletableBtn = view.getByTestId("admin-teacher-delete-2") as HTMLButtonElement;
     expect(blockedBtn.disabled).toBe(true);

@@ -1,3 +1,4 @@
+import { IconTile } from "@/components/IconTile";
 import { RequestError } from "@/components/RequestError";
 import { PageHeader } from "@/components/PageHeader";
 import { requireApiData, useAsyncLoad } from "@/hooks/useAsyncLoad";
@@ -5,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -161,168 +163,196 @@ export function TeacherManagement() {
                 </Button>
             </PageHeader>
 
-            <section
-                aria-labelledby="teacher-list-heading"
-                className="overflow-hidden rounded-surface border border-border bg-card"
-            >
-                <dl aria-label="教师概览" className="grid grid-cols-3 divide-x divide-border border-b border-border bg-muted px-4 py-2.5">
-                    <div className="flex items-baseline justify-between gap-2 pr-3">
+            <Card variant="filled" className="gap-0 px-5 py-3">
+                <dl aria-label="教师概览" className="grid grid-cols-3 divide-x divide-outline-variant">
+                    <div className="space-y-0.5 pr-4">
                         <dt className="text-meta text-muted-foreground">{appliedSearch ? "当前匹配教师" : "在册教师"}</dt>
-                        <dd className="text-label font-medium tabular-nums text-foreground">{loading || loadError ? "-" : summary.total}</dd>
+                        <dd className="text-subheading font-semibold tabular-nums text-foreground">
+                            {loading || loadError ? "-" : summary.total}
+                        </dd>
                     </div>
-                    <div className="flex items-baseline justify-between gap-2 px-3">
+                    <div className="space-y-0.5 px-4">
                         <dt className="text-meta text-muted-foreground">关联教学班级</dt>
-                        <dd className="text-label font-medium tabular-nums text-foreground">{loading || loadError ? "-" : summary.classTotal}</dd>
+                        <dd className="text-subheading font-semibold tabular-nums text-tertiary">
+                            {loading || loadError ? "-" : summary.classTotal}
+                        </dd>
                     </div>
-                    <div className="flex items-baseline justify-between gap-2 pl-3">
+                    <div className="space-y-0.5 pl-4">
                         <dt className="text-meta text-muted-foreground">创建实验模板</dt>
-                        <dd className="text-label font-medium tabular-nums text-foreground">{loading || loadError ? "-" : summary.topicTotal}</dd>
+                        <dd className="text-subheading font-semibold tabular-nums text-auxiliary-strong">
+                            {loading || loadError ? "-" : summary.topicTotal}
+                        </dd>
                     </div>
                 </dl>
+            </Card>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
-                    <div className="flex items-baseline gap-2.5">
-                        <h2 id="teacher-list-heading" className="text-body font-medium text-foreground">教师列表</h2>
-                        <span className="text-meta tabular-nums text-muted-foreground">
-                            {loading || loadError ? "共 - 位教师" : `共 ${rows.length} 位教师`}
-                        </span>
-                    </div>
-                    <form
-                        role="search"
-                        className="flex flex-wrap items-center gap-2"
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            applySearch();
-                        }}
-                    >
-                        <div className="relative">
-                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                            <Input
-                                value={search}
-                                onChange={(event) => setSearch(event.target.value)}
-                                placeholder="搜索工号或姓名"
-                                aria-label="搜索教师工号或姓名"
-                                className="w-52 pl-9"
-                            />
+            <section aria-labelledby="teacher-list-heading">
+                <Card variant="elevated" className="gap-0 overflow-hidden py-0">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant px-4 py-3">
+                        <div className="flex items-baseline gap-2.5">
+                            <h2 id="teacher-list-heading" className="text-body font-semibold text-foreground">教师列表</h2>
+                            <span className="text-meta tabular-nums text-muted-foreground">
+                                {loading || loadError ? "共 - 位教师" : `共 ${rows.length} 位教师`}
+                            </span>
                         </div>
-                        <Button type="submit" variant="secondary">
-                            <Search className="h-4 w-4" aria-hidden="true" />
-                            搜索
-                        </Button>
-                        {appliedSearch && (
-                            <Button type="button" variant="ghost" size="sm" onClick={clearSearch}>
-                                清除筛选
+                        <form
+                            role="search"
+                            className="flex flex-wrap items-center gap-2"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                applySearch();
+                            }}
+                        >
+                            <div className="relative">
+                                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                                <Input
+                                    value={search}
+                                    onChange={(event) => setSearch(event.target.value)}
+                                    placeholder="搜索工号或姓名"
+                                    aria-label="搜索教师工号或姓名"
+                                    className="w-52 pl-9"
+                                />
+                            </div>
+                            <Button type="submit" variant="secondary">
+                                <Search className="h-4 w-4" aria-hidden="true" />
+                                搜索
                             </Button>
-                        )}
-                    </form>
-                </div>
-
-                {loadError ? (
-                    <div className="p-4">
-                        <RequestError message={loadError} onRetry={() => void load(appliedSearch)} />
+                            {appliedSearch && (
+                                <Button type="button" variant="ghost" size="sm" onClick={clearSearch}>
+                                    清除筛选
+                                </Button>
+                            )}
+                        </form>
                     </div>
-                ) : loading ? (
-                    <LoadingStatus className="py-12" label="正在加载教师列表" />
-                ) : (
-                    <Table aria-label="教师列表">
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead className="pl-4 pr-3">教师</TableHead>
-                                <TableHead className="px-3">班级数</TableHead>
-                                <TableHead className="px-3">实验模板</TableHead>
-                                <TableHead className="px-3">创建时间</TableHead>
-                                <TableHead className="pl-3 pr-4 text-right">操作</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {rows.length === 0 ? (
+
+                    {loadError ? (
+                        <div className="p-4">
+                            <RequestError message={loadError} onRetry={() => void load(appliedSearch)} />
+                        </div>
+                    ) : loading ? (
+                        <LoadingStatus className="py-12" label="正在加载教师列表" />
+                    ) : (
+                        <Table aria-label="教师列表">
+                            <TableHeader>
                                 <TableRow>
-                                    <TableCell colSpan={5} className="py-12 text-center">
-                                        <div className="flex flex-col items-center gap-2.5 text-muted-foreground">
-                                            <div className="flex h-10 w-10 items-center justify-center rounded-surface bg-muted text-muted-foreground">
-                                                <Search className="h-5 w-5" aria-hidden="true" />
-                                            </div>
-                                            <p className="font-medium text-foreground">
-                                                {appliedSearch ? `未找到与“${appliedSearch}”匹配的教师` : "暂无教师数据"}
-                                            </p>
-                                            {appliedSearch && (
-                                                <Button type="button" variant="outline" size="sm" onClick={clearSearch}>
-                                                    清除筛选
-                                                </Button>
-                                            )}
-                                        </div>
-                                    </TableCell>
+                                    <TableHead className="pl-4 pr-3">教师</TableHead>
+                                    <TableHead className="px-3">班级数</TableHead>
+                                    <TableHead className="px-3">实验模板</TableHead>
+                                    <TableHead className="px-3">创建时间</TableHead>
+                                    <TableHead className="pl-3 pr-4 text-right">操作</TableHead>
                                 </TableRow>
-                            ) : rows.map((row) => {
-                                const blockers = deleteBlockers(row);
-                                const blockerReason = blockers.length > 0 ? `该教师仍有 ${blockers.join("、")}，无法删除` : "删除教师";
-                                const blockerId = `teacher-delete-blocker-${row.id}`;
-                                return (
-                                    <TableRow key={row.id} className="hover:bg-muted">
-                                        <TableCell className="py-2.5 pl-4 pr-3 whitespace-normal">
-                                            <div className="font-medium text-foreground">{row.name}</div>
-                                            <div className="font-mono text-meta tabular-nums text-muted-foreground">{row.employeeId}</div>
-                                        </TableCell>
-                                        <TableCell className="px-3 tabular-nums">{row.classCount}</TableCell>
-                                        <TableCell className="px-3 tabular-nums">{row.topicCount ?? 0}</TableCell>
-                                        <TableCell className="px-3 tabular-nums text-muted-foreground">{formatDate(row.createdAt)}</TableCell>
-                                        <TableCell className="py-2 pl-3 pr-4 text-right">
-                                            <div className="flex flex-col items-end gap-0.5">
-                                                <div className="flex items-center justify-end gap-1">
-                                                    <Button
-                                                        type="button"
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        className="h-8 px-2"
-                                                        onClick={() => {
-                                                            setCreating(false);
-                                                            setEditing(row);
-                                                            setForm({ employeeId: row.employeeId, name: row.name });
-                                                        }}
-                                                    >
-                                                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />编辑
+                            </TableHeader>
+                            <TableBody>
+                                {rows.length === 0 ? (
+                                    <TableRow>
+                                        <TableCell colSpan={5} className="py-12 text-center">
+                                            <div className="flex flex-col items-center gap-2.5 text-muted-foreground">
+                                                <IconTile intent="primary">
+                                                    <Search className="h-5 w-5" aria-hidden="true" />
+                                                </IconTile>
+                                                <p className="font-semibold text-foreground">
+                                                    {appliedSearch ? `未找到与“${appliedSearch}”匹配的教师` : "暂无教师数据"}
+                                                </p>
+                                                {appliedSearch && (
+                                                    <Button type="button" variant="outline" size="sm" onClick={clearSearch}>
+                                                        清除筛选
                                                     </Button>
-                                                    <Button
-                                                        type="button"
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        className="h-8 px-2"
-                                                        disabled={resetting}
-                                                        onClick={() => void resetPassword(row)}
-                                                    >
-                                                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />重置密码
-                                                    </Button>
-                                                    <span
-                                                        className="inline-flex"
-                                                        title={blockerReason}
-                                                    >
-                                                        <Button
-                                                            type="button"
-                                                            variant="ghost"
-                                                            size="sm"
-                                                            className="h-8 px-2 text-destructive hover:bg-destructive-muted hover:text-destructive"
-                                                            data-testid={`admin-teacher-delete-${row.id}`}
-                                                            aria-describedby={blockers.length > 0 ? blockerId : undefined}
-                                                            disabled={blockers.length > 0}
-                                                            onClick={() => void handleDelete(row)}
-                                                        >
-                                                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />删除
-                                                        </Button>
-                                                    </span>
-                                                </div>
-                                                {blockers.length > 0 && (
-                                                    <p id={blockerId} className="max-w-80 text-right text-meta text-muted-foreground whitespace-normal">
-                                                        {blockerReason}
-                                                    </p>
                                                 )}
                                             </div>
                                         </TableCell>
                                     </TableRow>
-                                );
-                            })}
-                        </TableBody>
-                    </Table>
-                )}
+                                ) : rows.map((row) => {
+                                    const blockers = deleteBlockers(row);
+                                    const blockerReason = blockers.length > 0 ? `该教师仍有 ${blockers.join("、")}，无法删除` : "删除教师";
+                                    const blockerId = `teacher-delete-blocker-${row.id}`;
+                                    const topicCount = row.topicCount ?? 0;
+                                    return (
+                                        <TableRow key={row.id}>
+                                            <TableCell className="py-2.5 pl-4 pr-3 whitespace-normal">
+                                                <div className="font-semibold text-foreground">{row.name}</div>
+                                                <div className="font-mono text-meta tabular-nums text-muted-foreground">{row.employeeId}</div>
+                                            </TableCell>
+                                            <TableCell className="px-3 tabular-nums">
+                                                <span
+                                                    className={
+                                                        row.classCount > 0
+                                                            ? "inline-flex min-w-8 items-center justify-center rounded-control bg-primary-muted px-2 py-0.5 font-semibold text-primary"
+                                                            : "inline-flex min-w-8 items-center justify-center rounded-control bg-surface-container-low px-2 py-0.5 text-muted-foreground"
+                                                    }
+                                                >
+                                                    {row.classCount}
+                                                </span>
+                                            </TableCell>
+                                            <TableCell className="px-3 tabular-nums">
+                                                <span
+                                                    className={
+                                                        topicCount > 0
+                                                            ? "inline-flex min-w-8 items-center justify-center rounded-control bg-tertiary-muted px-2 py-0.5 font-semibold text-tertiary"
+                                                            : "inline-flex min-w-8 items-center justify-center rounded-control bg-surface-container-low px-2 py-0.5 text-muted-foreground"
+                                                    }
+                                                >
+                                                    {topicCount}
+                                                </span>
+                                            </TableCell>
+                                            <TableCell className="px-3 tabular-nums text-muted-foreground">{formatDate(row.createdAt)}</TableCell>
+                                            <TableCell className="py-2 pl-3 pr-4 text-right">
+                                                <div className="flex flex-col items-end gap-0.5">
+                                                    <div className="flex items-center justify-end gap-1">
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            className="h-8 px-2"
+                                                            onClick={() => {
+                                                                setCreating(false);
+                                                                setEditing(row);
+                                                                setForm({ employeeId: row.employeeId, name: row.name });
+                                                            }}
+                                                        >
+                                                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />编辑
+                                                        </Button>
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            className="h-8 px-2"
+                                                            disabled={resetting}
+                                                            onClick={() => void resetPassword(row)}
+                                                        >
+                                                            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />重置密码
+                                                        </Button>
+                                                        <span
+                                                            className="inline-flex"
+                                                            title={blockerReason}
+                                                        >
+                                                            <Button
+                                                                type="button"
+                                                                variant="ghost"
+                                                                size="sm"
+                                                                className="h-8 px-2 text-destructive hover:bg-destructive-muted hover:text-destructive"
+                                                                data-testid={`admin-teacher-delete-${row.id}`}
+                                                                aria-describedby={blockers.length > 0 ? blockerId : undefined}
+                                                                disabled={blockers.length > 0}
+                                                                onClick={() => void handleDelete(row)}
+                                                            >
+                                                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />删除
+                                                            </Button>
+                                                        </span>
+                                                    </div>
+                                                    {blockers.length > 0 && (
+                                                        <p id={blockerId} className="max-w-80 text-right text-meta text-muted-foreground whitespace-normal">
+                                                            {blockerReason}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            </TableCell>
+                                        </TableRow>
+                                    );
+                                })}
+                            </TableBody>
+                        </Table>
+                    )}
+                </Card>
             </section>
 
             <Dialog open={creating || editing !== null} onOpenChange={(open) => { if (!open) closeEditor(); }}>
@@ -367,7 +397,7 @@ export function TeacherManagement() {
                                     onChange={(event) => setForm({ ...form, name: event.target.value })}
                                 />
                             </div>
-                            <p className="rounded-surface border border-border bg-muted px-3.5 py-2.5 text-meta text-muted-foreground">
+                            <p className="rounded-surface bg-surface-container-low px-3.5 py-2.5 text-meta text-muted-foreground">
                                 {editing
                                     ? "如需重置教师登录凭证，请在教师列表操作列点击「重置密码」。"
                                     : "新建教师账号默认密码与工号一致，教师首次登录后可在工作台顶栏修改密码。"}

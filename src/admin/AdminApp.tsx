@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { AppToaster } from "@/components/AppToaster";
 import { IconTile } from "@/components/IconTile";
 import { LoadingStatus } from "@/components/LoadingStatus";
@@ -52,28 +53,27 @@ const menu = [
 
 function AdminNotFound({ pathname }: { pathname: string }) {
     return (
-        <section
-            data-testid="admin-not-found"
-            className="mx-auto max-w-xl rounded-surface border border-border bg-card p-8 text-center"
-        >
-            <IconTile intent="neutral" className="mx-auto mb-4 h-12 w-12">
-                <Compass aria-hidden="true" className="h-6 w-6" />
-            </IconTile>
-            <h2 className="text-section-title font-medium text-foreground">未找到该管理页面</h2>
-            <p className="mt-2 text-label text-muted-foreground">
-                当前访问路径 <code className="rounded-control bg-muted px-1.5 py-0.5 font-mono text-meta text-foreground">/admin{pathname}</code> 不存在，请核对地址或前往常用管理模块。
-            </p>
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
-                <Button asChild>
-                    <Link to="/">返回首页概览</Link>
-                </Button>
-                <Button asChild variant="outline">
-                    <Link to="/semester">学期管理</Link>
-                </Button>
-                <Button asChild variant="outline">
-                    <Link to="/class">班级管理</Link>
-                </Button>
-            </div>
+        <section data-testid="admin-not-found" className="mx-auto max-w-xl">
+            <Card variant="elevated" className="items-center gap-0 p-8 text-center">
+                <IconTile intent="primary" className="mb-4 h-12 w-12">
+                    <Compass aria-hidden="true" className="h-6 w-6" />
+                </IconTile>
+                <h2 className="text-section-title font-semibold text-foreground">未找到该管理页面</h2>
+                <p className="mt-2 text-label text-muted-foreground">
+                    当前访问路径 <code className="rounded-control bg-surface-container px-1.5 py-0.5 font-mono text-meta text-foreground">/admin{pathname}</code> 不存在，请核对地址或前往常用管理模块。
+                </p>
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+                    <Button asChild>
+                        <Link to="/">返回首页概览</Link>
+                    </Button>
+                    <Button asChild variant="outline">
+                        <Link to="/semester">学期管理</Link>
+                    </Button>
+                    <Button asChild variant="outline">
+                        <Link to="/class">班级管理</Link>
+                    </Button>
+                </div>
+            </Card>
         </section>
     );
 }
@@ -124,12 +124,12 @@ function AdminWorkspace({ user, onLogout }: { user: AdminUser; onLogout: () => P
                 sidebarFooter={
                     <div className="flex items-center gap-3">
                         <Avatar className="h-9 w-9">
-                            <AvatarFallback className="bg-navigation-active font-medium text-navigation-active-foreground">
+                            <AvatarFallback className="bg-navigation-active font-semibold text-navigation-active-foreground">
                                 {user.username.charAt(0).toUpperCase()}
                             </AvatarFallback>
                         </Avatar>
                         <div className="min-w-0 flex-1">
-                            <p className="truncate text-label font-medium text-navigation-foreground">{user.username}</p>
+                            <p className="truncate text-label font-semibold text-navigation-foreground">{user.username}</p>
                             <p className="truncate text-meta text-navigation-muted">管理员</p>
                         </div>
                     </div>

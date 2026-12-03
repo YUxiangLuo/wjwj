@@ -59,6 +59,24 @@ test("Dashboard renders clean MD3 KPIs, divided announcement rows before analyti
                         updatedAt: "2026-09-10T08:00:00.000Z",
                     },
                     {
+                        id: 3,
+                        title: "教师批改规范提示",
+                        content: "<p>请在截止前完成实验报告评分。</p>",
+                        targetScope: "teacher",
+                        status: 1,
+                        createdAt: "2026-09-10T09:00:00.000Z",
+                        updatedAt: "2026-09-10T09:00:00.000Z",
+                    },
+                    {
+                        id: 4,
+                        title: "学生问卷提交提醒",
+                        content: "<p>提交前请核对全部必答变量。</p>",
+                        targetScope: "student",
+                        status: 1,
+                        createdAt: "2026-09-10T10:00:00.000Z",
+                        updatedAt: "2026-09-10T10:00:00.000Z",
+                    },
+                    {
                         id: 2,
                         title: "草稿通知",
                         content: "<p>未发布草稿</p>",
@@ -97,12 +115,45 @@ test("Dashboard renders clean MD3 KPIs, divided announcement rows before analyti
     expect(kpiSection.className).not.toContain("bg-auxiliary-muted");
     expect(kpiSection.className).not.toContain("bg-success-muted");
 
+    const expectedIntents = [
+        ["admin-dashboard-stat-semester", "primary"],
+        ["admin-dashboard-stat-teachers", "tertiary"],
+        ["admin-dashboard-stat-classes", "auxiliary"],
+        ["admin-dashboard-stat-students", "info"],
+    ] as const;
+    for (const [statTestId, expectedIntent] of expectedIntents) {
+        const card = view.getByTestId(statTestId).closest('[data-slot="kpi-stat-card"]');
+        expect(card?.getAttribute("data-intent")).toBe(expectedIntent);
+    }
+
+    const governanceStatus = view.getByTestId("admin-dashboard-governance-status");
+    expect(governanceStatus.getAttribute("data-status")).toBe("pending");
+    expect(governanceStatus.className).toContain("bg-warning-muted");
+    expect(governanceStatus.className).toContain("border-warning-border");
+    expect(governanceStatus.textContent).toContain("全平台待批改提交 4 份");
+
     const announcementsPanel = view.getByTestId("admin-dashboard-announcements");
-    expect(announcementsPanel.querySelectorAll("article").length).toBe(1);
+    const announcementsCard = announcementsPanel.closest('[data-slot="card"]');
+    expect(announcementsCard?.getAttribute("data-variant")).toBe("elevated");
+    expect(announcementsCard?.contains(governanceStatus)).toBe(false);
+    expect(announcementsCard?.textContent).not.toContain("全平台待批改提交");
+    expect(announcementsPanel.querySelectorAll("article").length).toBe(3);
     expect(announcementsPanel.textContent).toContain("秋季实训开放通知");
     expect(announcementsPanel.textContent).not.toContain("草稿通知");
 
+    const scopeBadges = Array.from(announcementsPanel.querySelectorAll<HTMLElement>('[data-slot="badge"]'));
+    expect(scopeBadges.map((badge) => [badge.textContent?.trim(), badge.getAttribute("data-intent")])).toEqual([
+        ["全部用户", "primary"],
+        ["仅教师", "tertiary"],
+        ["仅学生", "info"],
+    ]);
+
     const analyticsPanel = view.getByTestId("admin-dashboard-analytics");
+    const analyticsCards = Array.from(analyticsPanel.querySelectorAll<HTMLElement>('[data-slot="card"]'));
+    expect(analyticsCards.length).toBe(2);
+    for (const card of analyticsCards) {
+        expect(card.getAttribute("data-variant")).toBe("outlined");
+    }
     expect(
         Boolean(announcementsPanel.compareDocumentPosition(analyticsPanel) & Node.DOCUMENT_POSITION_FOLLOWING),
     ).toBe(true);
@@ -112,6 +163,43 @@ test("Dashboard renders clean MD3 KPIs, divided announcement rows before analyti
         expect(btn.className).not.toContain("w-full");
     }
 
+    expect(await getAccessibilityViolations(view.container)).toEqual([]);
+});
+
+test("Dashboard governance banner switches to success tonal surface when pendingItems is 0", async () => {
+    dom = installDomGlobals("http://localhost/");
+    globalThis.fetch = mock(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/admin/stats")) {
+            return Response.json({
+                success: true,
+                data: {
+                    currentSemester: "2026-2027-1",
+                    teacherCount: 4,
+                    classCount: 8,
+                    studentCount: 240,
+                    pendingItems: 0,
+                    semesterCount: 2,
+                    publishedAnnouncementCount: 1,
+                    draftAnnouncementCount: 0,
+                },
+            });
+        }
+        return Response.json({ success: true, data: [] });
+    }) as unknown as typeof fetch;
+
+    const { Dashboard } = await import("./Dashboard");
+    const view = render(
+        <MemoryRouter>
+            <Dashboard />
+        </MemoryRouter>,
+    );
+
+    const governanceStatus = await view.findByTestId("admin-dashboard-governance-status");
+    expect(governanceStatus.getAttribute("data-status")).toBe("clear");
+    expect(governanceStatus.className).toContain("bg-success-muted");
+    expect(governanceStatus.className).toContain("border-success-border");
+    expect(governanceStatus.textContent).toContain("全平台待批改提交 0 份");
     expect(await getAccessibilityViolations(view.container)).toEqual([]);
 });
 

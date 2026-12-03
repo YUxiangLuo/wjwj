@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Eye, ChevronLeft, ChevronRight, RotateCcw, Search, Users } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { IconTile } from "@/components/IconTile";
 import { LoadingStatus } from "@/components/LoadingStatus";
 import { PageHeader } from "@/components/PageHeader";
 import { RequestError } from "@/components/RequestError";
@@ -10,6 +11,7 @@ import { requireApiData, useAsyncLoad } from "@/hooks/useAsyncLoad";
 import { formatDateTimeDisplay } from "@/utils/format";
 import { useConfirmDialog } from "../hooks/useConfirmDialog";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
     Dialog,
     DialogContent,
@@ -153,6 +155,10 @@ export function StudentManagement() {
     const filtered = students;
     const selectedClassName = classes.find((item) => String(item.id) === classId)?.name;
     const hasFilters = classId !== "all" || Boolean(appliedSearch);
+    const completedOnPage = useMemo(
+        () => students.filter((item) => item.progress >= 100).length,
+        [students],
+    );
 
     const applySearch = () => {
         const nextSearch = search.trim();
@@ -192,187 +198,230 @@ export function StudentManagement() {
                 </p>
             </PageHeader>
 
-            <section
-                aria-labelledby="student-roster-heading"
-                className="overflow-hidden rounded-surface border border-border bg-card"
-            >
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
-                    <div className="flex items-baseline gap-2.5">
-                        <h2 id="student-roster-heading" className="text-body font-medium text-foreground">学生名册</h2>
-                        <span className="text-meta tabular-nums text-muted-foreground">
-                            {loading || loadError
-                                ? "共 - 名学生"
-                                : selectedClassName
-                                    ? `${selectedClassName} · 共 ${total} 名学生`
-                                    : `全部班级 · 共 ${total} 名学生`}
-                        </span>
+            <Card variant="filled" className="gap-0 px-5 py-3">
+                <dl aria-label="学生概览" className="grid grid-cols-3 divide-x divide-outline-variant">
+                    <div className="space-y-0.5 pr-4">
+                        <dt className="text-meta text-muted-foreground">当前范围学生</dt>
+                        <dd className="text-subheading font-semibold tabular-nums text-foreground">
+                            {loading || loadError ? "-" : total}
+                        </dd>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <form
-                            role="search"
-                            className="flex flex-wrap items-center gap-2"
-                            onSubmit={(event) => {
-                                event.preventDefault();
-                                applySearch();
-                            }}
+                    <div className="space-y-0.5 px-4">
+                        <dt className="text-meta text-muted-foreground">当前筛选班级</dt>
+                        <dd className="truncate text-subheading font-semibold text-primary" title={selectedClassName ?? "全部班级"}>
+                            {loading || loadError ? "-" : (selectedClassName ?? "全部班级")}
+                        </dd>
+                    </div>
+                    <div className="space-y-0.5 pl-4">
+                        <dt className="text-meta text-muted-foreground">本页已完成</dt>
+                        <dd
+                            className={
+                                completedOnPage > 0
+                                    ? "text-subheading font-semibold tabular-nums text-success"
+                                    : "text-subheading font-semibold tabular-nums text-foreground"
+                            }
                         >
-                            <div className="relative w-52">
-                                <Label htmlFor="admin-student-search" className="sr-only">搜索学号或姓名</Label>
-                                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                                <Input
-                                    ref={searchInputRef}
-                                    id="admin-student-search"
-                                    value={search}
-                                    onChange={(event) => setSearch(event.target.value)}
-                                    placeholder="搜索学号或姓名"
-                                    className="pl-9"
-                                />
-                            </div>
-                            <Button type="submit" variant="secondary">
-                                <Search className="h-4 w-4" aria-hidden="true" />
-                                搜索
-                            </Button>
-                        </form>
-                        <Select value={classId} onValueChange={setClassFilter}>
-                            <SelectTrigger aria-label="按班级筛选学生" className="w-44">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">全部班级</SelectItem>
-                                {classes.map((item) => (
-                                    <SelectItem key={item.id} value={String(item.id)}>{item.name}</SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                        {hasFilters && (
-                            <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>清除筛选</Button>
-                        )}
+                            {loading || loadError ? "-" : completedOnPage}
+                        </dd>
                     </div>
-                </div>
+                </dl>
+            </Card>
 
-                {loadError ? (
-                    <div className="p-4">
-                        <RequestError message={loadError} onRetry={() => void load()} />
-                    </div>
-                ) : loading ? (
-                    <LoadingStatus className="py-12" label="正在加载学生列表" />
-                ) : (
-                    <Table aria-label="学生列表">
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead className="pl-4 pr-3">学生</TableHead>
-                                <TableHead className="px-3">班级</TableHead>
-                                <TableHead className="px-3">实验进度</TableHead>
-                                <TableHead className="pl-3 pr-4 text-right">操作</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {filtered.length === 0 ? (
-                                <TableRow>
-                                    <TableCell colSpan={4} className="py-12 text-center">
-                                        <div className="flex flex-col items-center gap-2.5 text-muted-foreground">
-                                            <div className="flex h-10 w-10 items-center justify-center rounded-surface bg-muted text-muted-foreground">
-                                                <Users className="h-5 w-5" aria-hidden="true" />
-                                            </div>
-                                            <div>
-                                                <p className="font-medium text-foreground">
-                                                    {selectedClassName && !appliedSearch
-                                                        ? `${selectedClassName}暂无学生`
-                                                        : hasFilters
-                                                            ? "没有符合当前条件的学生"
-                                                            : "暂无学生"}
-                                                </p>
-                                                <p className="mt-1 text-label text-muted-foreground">
-                                                    {hasFilters
-                                                        ? "请更改搜索关键词或切换班级筛选。"
-                                                        : "教师在班级内导入或添加学生后将显示在此处。"}
-                                                </p>
-                                            </div>
-                                            {hasFilters && (
-                                                <Button type="button" variant="outline" size="sm" onClick={clearFilters}>
-                                                    清除筛选
-                                                </Button>
-                                            )}
-                                        </div>
-                                    </TableCell>
-                                </TableRow>
-                            ) : filtered.map((item) => (
-                                <TableRow key={item.id} className="hover:bg-muted">
-                                    <TableCell className="py-2.5 pl-4 pr-3 whitespace-normal">
-                                        <div className="font-medium text-foreground">{item.name}</div>
-                                        <div className="font-mono text-meta tabular-nums text-muted-foreground">{item.studentId}</div>
-                                    </TableCell>
-                                    <TableCell className="px-3 py-2.5 whitespace-normal">{item.className ?? "-"}</TableCell>
-                                    <TableCell className="px-3 py-2.5">
-                                        <div className="flex items-center gap-2">
-                                            <Progress
-                                                aria-label={`${item.name}实验进度`}
-                                                value={item.progress}
-                                                className="h-1.5 w-20"
-                                            />
-                                            <span aria-hidden="true" className="text-meta tabular-nums text-muted-foreground">{item.progress}%</span>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell className="py-2 pl-3 pr-4 text-right">
-                                        <div className="flex items-center justify-end gap-1">
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                size="sm"
-                                                className="h-8 px-2.5"
-                                                onClick={() => void openExperiments(item)}
-                                            >
-                                                <Eye className="h-3.5 w-3.5" aria-hidden="true" />实验
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="sm"
-                                                className="h-8 px-2"
-                                                disabled={resetting}
-                                                onClick={() => void resetPassword(item)}
-                                            >
-                                                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />重置密码
-                                            </Button>
-                                        </div>
-                                    </TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                )}
-
-                {!loading && !loadError && total > 0 && (
-                    <div className="flex items-center justify-between border-t border-border bg-card px-4 py-3" data-testid="student-list-pagination">
-                        <p className="text-meta tabular-nums text-muted-foreground">
-                            共 {total} 人 · 第 {page} / {Math.max(1, Math.ceil(total / PAGE_SIZE))} 页
-                        </p>
-                        <div className="flex gap-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                disabled={page <= 1}
-                                onClick={() => void load({ nextPage: page - 1 })}
-                                aria-label="上一页"
-                                data-testid="student-list-prev-page"
+            <section aria-labelledby="student-roster-heading">
+                <Card variant="elevated" className="gap-0 overflow-hidden py-0">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant px-4 py-3">
+                        <div className="flex items-baseline gap-2.5">
+                            <h2 id="student-roster-heading" className="text-body font-semibold text-foreground">学生名册</h2>
+                            <span className="text-meta tabular-nums text-muted-foreground">
+                                {loading || loadError
+                                    ? "共 - 名学生"
+                                    : selectedClassName
+                                        ? `${selectedClassName} · 共 ${total} 名学生`
+                                        : `全部班级 · 共 ${total} 名学生`}
+                            </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <form
+                                role="search"
+                                className="flex flex-wrap items-center gap-2"
+                                onSubmit={(event) => {
+                                    event.preventDefault();
+                                    applySearch();
+                                }}
                             >
-                                <ChevronLeft className="h-4 w-4" />
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                disabled={page >= Math.ceil(total / PAGE_SIZE)}
-                                onClick={() => void load({ nextPage: page + 1 })}
-                                aria-label="下一页"
-                                data-testid="student-list-next-page"
-                            >
-                                <ChevronRight className="h-4 w-4" />
-                            </Button>
+                                <div className="relative w-52">
+                                    <Label htmlFor="admin-student-search" className="sr-only">搜索学号或姓名</Label>
+                                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                                    <Input
+                                        ref={searchInputRef}
+                                        id="admin-student-search"
+                                        value={search}
+                                        onChange={(event) => setSearch(event.target.value)}
+                                        placeholder="搜索学号或姓名"
+                                        className="pl-9"
+                                    />
+                                </div>
+                                <Button type="submit" variant="secondary">
+                                    <Search className="h-4 w-4" aria-hidden="true" />
+                                    搜索
+                                </Button>
+                            </form>
+                            <Select value={classId} onValueChange={setClassFilter}>
+                                <SelectTrigger aria-label="按班级筛选学生" className="w-44">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">全部班级</SelectItem>
+                                    {classes.map((item) => (
+                                        <SelectItem key={item.id} value={String(item.id)}>{item.name}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            {hasFilters && (
+                                <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>清除筛选</Button>
+                            )}
                         </div>
                     </div>
-                )}
+
+                    {loadError ? (
+                        <div className="p-4">
+                            <RequestError message={loadError} onRetry={() => void load()} />
+                        </div>
+                    ) : loading ? (
+                        <LoadingStatus className="py-12" label="正在加载学生列表" />
+                    ) : (
+                        <Table aria-label="学生列表">
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead className="pl-4 pr-3">学生</TableHead>
+                                    <TableHead className="px-3">班级</TableHead>
+                                    <TableHead className="px-3">实验进度</TableHead>
+                                    <TableHead className="pl-3 pr-4 text-right">操作</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {filtered.length === 0 ? (
+                                    <TableRow>
+                                        <TableCell colSpan={4} className="py-12 text-center">
+                                            <div className="flex flex-col items-center gap-2.5 text-muted-foreground">
+                                                <IconTile intent="primary">
+                                                    <Users className="h-5 w-5" aria-hidden="true" />
+                                                </IconTile>
+                                                <div>
+                                                    <p className="font-semibold text-foreground">
+                                                        {selectedClassName && !appliedSearch
+                                                            ? `${selectedClassName}暂无学生`
+                                                            : hasFilters
+                                                                ? "没有符合当前条件的学生"
+                                                                : "暂无学生"}
+                                                    </p>
+                                                    <p className="mt-1 text-label text-muted-foreground">
+                                                        {hasFilters
+                                                            ? "请更改搜索关键词或切换班级筛选。"
+                                                            : "教师在班级内导入或添加学生后将显示在此处。"}
+                                                    </p>
+                                                </div>
+                                                {hasFilters && (
+                                                    <Button type="button" variant="outline" size="sm" onClick={clearFilters}>
+                                                        清除筛选
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        </TableCell>
+                                    </TableRow>
+                                ) : filtered.map((item) => {
+                                    const isComplete = item.progress >= 100;
+                                    return (
+                                        <TableRow key={item.id}>
+                                            <TableCell className="py-2.5 pl-4 pr-3 whitespace-normal">
+                                                <div className="font-semibold text-foreground">{item.name}</div>
+                                                <div className="font-mono text-meta tabular-nums text-muted-foreground">{item.studentId}</div>
+                                            </TableCell>
+                                            <TableCell className="px-3 py-2.5 whitespace-normal">{item.className ?? "-"}</TableCell>
+                                            <TableCell className="px-3 py-2.5">
+                                                <div className="flex items-center gap-2">
+                                                    <Progress
+                                                        aria-label={`${item.name}实验进度`}
+                                                        value={item.progress}
+                                                        intent={isComplete ? "success" : "primary"}
+                                                        className="w-24"
+                                                    />
+                                                    <span
+                                                        aria-hidden="true"
+                                                        className={
+                                                            isComplete
+                                                                ? "w-11 text-meta font-semibold tabular-nums text-success"
+                                                                : item.progress > 0
+                                                                    ? "w-11 text-meta font-medium tabular-nums text-foreground"
+                                                                    : "w-11 text-meta tabular-nums text-muted-foreground"
+                                                        }
+                                                    >
+                                                        {item.progress}%
+                                                    </span>
+                                                </div>
+                                            </TableCell>
+                                            <TableCell className="py-2 pl-3 pr-4 text-right">
+                                                <div className="flex items-center justify-end gap-1">
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 px-2.5"
+                                                        onClick={() => void openExperiments(item)}
+                                                    >
+                                                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />实验
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        className="h-8 px-2"
+                                                        disabled={resetting}
+                                                        onClick={() => void resetPassword(item)}
+                                                    >
+                                                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />重置密码
+                                                    </Button>
+                                                </div>
+                                            </TableCell>
+                                        </TableRow>
+                                    );
+                                })}
+                            </TableBody>
+                        </Table>
+                    )}
+
+                    {!loading && !loadError && total > 0 && (
+                        <div className="flex items-center justify-between border-t border-outline-variant bg-surface-container-lowest px-4 py-3" data-testid="student-list-pagination">
+                            <p className="text-meta tabular-nums text-muted-foreground">
+                                共 {total} 人 · 第 {page} / {Math.max(1, Math.ceil(total / PAGE_SIZE))} 页
+                            </p>
+                            <div className="flex gap-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={page <= 1}
+                                    onClick={() => void load({ nextPage: page - 1 })}
+                                    aria-label="上一页"
+                                    data-testid="student-list-prev-page"
+                                >
+                                    <ChevronLeft className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={page >= Math.ceil(total / PAGE_SIZE)}
+                                    onClick={() => void load({ nextPage: page + 1 })}
+                                    aria-label="下一页"
+                                    data-testid="student-list-next-page"
+                                >
+                                    <ChevronRight className="h-4 w-4" />
+                                </Button>
+                            </div>
+                        </div>
+                    )}
+                </Card>
             </section>
 
             {dialog}
@@ -391,22 +440,30 @@ export function StudentManagement() {
                         </DialogDescription>
                     </DialogHeader>
                     {selected && (
-                        <dl className="grid grid-cols-3 gap-3 rounded-surface border border-border bg-muted px-3.5 py-2.5">
+                        <dl className="grid grid-cols-3 gap-3 rounded-surface bg-surface-container px-4 py-3">
                             <div>
                                 <dt className="text-meta text-muted-foreground">学号</dt>
-                                <dd className="font-mono text-label font-medium text-foreground">{selected.studentId}</dd>
+                                <dd className="font-mono text-label font-semibold text-foreground">{selected.studentId}</dd>
                             </div>
                             <div>
                                 <dt className="text-meta text-muted-foreground">所属班级</dt>
-                                <dd className="truncate text-label font-medium text-foreground">{selected.className ?? "未分班"}</dd>
+                                <dd className="truncate text-label font-semibold text-foreground">{selected.className ?? "未分班"}</dd>
                             </div>
                             <div>
                                 <dt className="text-meta text-muted-foreground">整体完成度</dt>
-                                <dd className="text-label font-medium tabular-nums text-foreground">{selected.progress}%</dd>
+                                <dd
+                                    className={
+                                        selected.progress >= 100
+                                            ? "text-label font-semibold tabular-nums text-success"
+                                            : "text-label font-semibold tabular-nums text-foreground"
+                                    }
+                                >
+                                    {selected.progress}%
+                                </dd>
                             </div>
                         </dl>
                     )}
-                    <div className="overflow-hidden rounded-surface border border-border bg-card">
+                    <Card variant="outlined" className="gap-0 overflow-hidden py-0">
                         <Table aria-label="该学生的实验记录">
                             <TableHeader>
                                 <TableRow>
@@ -423,12 +480,14 @@ export function StudentManagement() {
                                     const badgeIntent = experimentStatusIntent[item.status] ?? "neutral";
                                     return (
                                         <TableRow key={item.id}>
-                                            <TableCell className="px-4 font-medium text-foreground">{item.taskName ?? "未命名任务"}</TableCell>
+                                            <TableCell className="px-4 font-semibold text-foreground">{item.taskName ?? "未命名任务"}</TableCell>
                                             <TableCell className="px-4 tabular-nums">第 {item.currentStage} / 5 阶段</TableCell>
                                             <TableCell className="px-4">
-                                                <StatusBadge intent={badgeIntent}>{item.statusText ?? "进行中"}</StatusBadge>
+                                                <StatusBadge intent={badgeIntent} dot>{item.statusText ?? "进行中"}</StatusBadge>
                                             </TableCell>
-                                            <TableCell className="px-4 tabular-nums">{item.progress}%</TableCell>
+                                            <TableCell className={item.progress >= 100 ? "px-4 font-semibold tabular-nums text-success" : "px-4 tabular-nums"}>
+                                                {item.progress}%
+                                            </TableCell>
                                             <TableCell className="px-4 tabular-nums">{item.score ?? "-"}</TableCell>
                                             <TableCell className="px-4 text-meta tabular-nums text-muted-foreground">
                                                 {formatDateTimeDisplay(item.lastUpdate, "-")}
@@ -450,7 +509,7 @@ export function StudentManagement() {
                                 )}
                             </TableBody>
                         </Table>
-                    </div>
+                    </Card>
                 </DialogContent>
             </Dialog>
         </div>

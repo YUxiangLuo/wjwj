@@ -147,6 +147,11 @@ test("announcement deletion identifies the exact object before the destructive r
     const view = render(<AnnouncementManagement />);
     const deleteButton = await view.findByRole("button", { name: "删除公告：课堂安排变更" });
     expect(deleteButton.textContent).toContain("删除");
+    const teacherScopeBadges = Array.from(view.getByTestId("announcement-item-7").querySelectorAll<HTMLElement>('[data-slot="badge"]'));
+    expect(teacherScopeBadges.map((badge) => [badge.textContent?.trim(), badge.getAttribute("data-intent")])).toEqual([
+        ["已发布", "success"],
+        ["仅教师", "tertiary"],
+    ]);
     deleteButton.focus();
     fireEvent.click(deleteButton);
 
@@ -240,6 +245,31 @@ test("announcement list and editor dialog enforce MD3 single primary Filled CTA 
     const { AnnouncementManagement } = await import("./AnnouncementManagement");
     const view = render(<AnnouncementManagement />);
     await view.findByText("草稿公告");
+
+    const summaryCard = view.getByLabelText("公告概览").closest('[data-slot="card"]');
+    const listCard = view.getByRole("heading", { level: 2, name: "公告列表" }).closest('[data-slot="card"]');
+    expect(summaryCard?.getAttribute("data-variant")).toBe("filled");
+    expect(listCard?.getAttribute("data-variant")).toBe("elevated");
+    expect(summaryCard).not.toBe(listCard);
+
+    const draftArticle = view.getByTestId("announcement-item-1");
+    expect(draftArticle.getAttribute("data-status")).toBe("draft");
+    expect(draftArticle.className).toContain("bg-surface-container-low");
+    const draftBadges = Array.from(draftArticle.querySelectorAll<HTMLElement>('[data-slot="badge"]'));
+    expect(draftBadges.map((badge) => [badge.textContent?.trim(), badge.getAttribute("data-intent")])).toEqual([
+        ["草稿", "warning"],
+        ["全部用户", "primary"],
+    ]);
+    expect(draftBadges[0]?.querySelector('[data-slot="status-badge-dot"]')).not.toBeNull();
+
+    const publishedArticle = view.getByTestId("announcement-item-2");
+    expect(publishedArticle.getAttribute("data-status")).toBe("published");
+    const publishedBadges = Array.from(publishedArticle.querySelectorAll<HTMLElement>('[data-slot="badge"]'));
+    expect(publishedBadges.map((badge) => [badge.textContent?.trim(), badge.getAttribute("data-intent")])).toEqual([
+        ["已发布", "success"],
+        ["仅学生", "info"],
+    ]);
+    expect(publishedBadges[0]?.querySelector('[data-slot="status-badge-dot"]')).not.toBeNull();
 
     const pageDefaultBtns = view.container.querySelectorAll('[data-slot="button"][data-variant="default"]');
     expect(pageDefaultBtns).toHaveLength(1);

@@ -350,12 +350,26 @@ test("SemesterManagement and ClassManagement enforce single primary Filled CTA a
     const semesterView = render(<SemesterManagement />);
     await semesterView.findByText("2025-2026-2");
 
+    const semesterSummaryCard = semesterView.getByLabelText("学期概览").closest('[data-slot="card"]');
+    const semesterTableCard = semesterView.getByRole("table", { name: "学期列表" }).closest('[data-slot="card"]');
+    expect(semesterSummaryCard?.getAttribute("data-variant")).toBe("filled");
+    expect(semesterTableCard?.getAttribute("data-variant")).toBe("elevated");
+    expect(semesterSummaryCard).not.toBe(semesterTableCard);
+
+    const currentSemesterRow = semesterView.getByTestId("semester-row-1");
+    const historySemesterRow = semesterView.getByTestId("semester-row-2");
+    expect(currentSemesterRow.getAttribute("data-state")).toBe("selected");
+    expect(historySemesterRow.getAttribute("data-state")).toBeNull();
+    const currentBadge = currentSemesterRow.querySelector<HTMLElement>('[data-slot="badge"]');
+    expect(currentBadge?.getAttribute("data-intent")).toBe("primary");
+    expect(currentBadge?.querySelector('[data-slot="status-badge-dot"]')).not.toBeNull();
+
     const semesterDefaultBtns = semesterView.container.querySelectorAll('[data-slot="button"][data-variant="default"]');
     expect(semesterDefaultBtns).toHaveLength(1);
     expect(semesterDefaultBtns[0]).toBe(semesterView.getByTestId("semester-create-open"));
     expect(semesterView.queryByRole("heading", { name: "学期管理" })).toBeNull();
     expect(semesterView.getByRole("heading", { level: 2, name: "学期列表" })).toBeTruthy();
-    expect(semesterView.getByTestId("semester-set-current-2").getAttribute("data-variant")).toBe("secondary");
+    expect(semesterView.getByTestId("semester-set-current-2").getAttribute("data-variant")).toBe("outline");
     expect(semesterView.getByTestId("semester-edit-open-2").getAttribute("data-variant")).toBe("ghost");
     expect(semesterView.getByTestId("semester-delete-2").getAttribute("data-variant")).toBe("ghost");
     for (const btn of semesterView.container.querySelectorAll('[data-slot="button"]')) {
@@ -366,6 +380,21 @@ test("SemesterManagement and ClassManagement enforce single primary Filled CTA a
     const { ClassManagement } = await import("./pages/ClassManagement");
     const classView = render(<MemoryRouter><ClassManagement /></MemoryRouter>);
     await classView.findByText("2026级商务统计2班");
+
+    const classSummaryCard = classView.getByLabelText("班级概览").closest('[data-slot="card"]');
+    const classTableCard = classView.getByRole("table", { name: "班级列表" }).closest('[data-slot="card"]');
+    expect(classSummaryCard?.getAttribute("data-variant")).toBe("filled");
+    expect(classTableCard?.getAttribute("data-variant")).toBe("elevated");
+    expect(classSummaryCard).not.toBe(classTableCard);
+
+    const staffedBadge = classView.getByTestId("class-row-3").querySelector<HTMLElement>('[data-slot="badge"]');
+    expect(staffedBadge?.getAttribute("data-intent")).toBe("success");
+    expect(staffedBadge?.textContent?.trim()).toBe("10 人");
+
+    const emptyClassBadge = classView.getByTestId("class-row-4").querySelector<HTMLElement>('[data-slot="badge"]');
+    expect(emptyClassBadge?.getAttribute("data-intent")).toBe("warning");
+    expect(emptyClassBadge?.textContent?.trim()).toBe("0 人");
+    expect(emptyClassBadge?.querySelector('[data-slot="status-badge-dot"]')).not.toBeNull();
 
     const classDefaultBtns = classView.container.querySelectorAll('[data-slot="button"][data-variant="default"]');
     expect(classDefaultBtns).toHaveLength(1);

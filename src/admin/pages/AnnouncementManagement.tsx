@@ -1,3 +1,4 @@
+import { IconTile } from "@/components/IconTile";
 import { RequestError } from "@/components/RequestError";
 import { LoadingStatus } from "@/components/LoadingStatus";
 import { PageHeader } from "@/components/PageHeader";
@@ -9,6 +10,7 @@ import { toast } from "sonner";
 import { RichTextEditor } from "@/components/RichTextEditor";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
     AlertDialog,
     AlertDialogCancel,
@@ -37,18 +39,13 @@ import {
 } from "@/components/ui/select";
 import { formatDateTimeDisplay } from "@/utils/format";
 import { getRichTextPlainText } from "@/utils/rich-text";
+import { ANNOUNCEMENT_SCOPE_INTENT, ANNOUNCEMENT_SCOPE_LABELS } from "../announcement-scope";
 import { announcementApi, type Announcement } from "../api-client";
 
 const emptyForm = {
     title: "",
     content: "",
     targetScope: "all" as "all" | "teacher" | "student",
-};
-
-const targetScopeLabels: Record<Announcement["targetScope"], string> = {
-    all: "对象：全部用户",
-    teacher: "对象：仅教师",
-    student: "对象：仅学生",
 };
 
 export function AnnouncementManagement() {
@@ -217,155 +214,179 @@ export function AnnouncementManagement() {
                 </Button>
             </PageHeader>
 
-            <section
-                aria-labelledby="announcement-list-heading"
-                className="overflow-hidden rounded-surface border border-border bg-card"
-            >
-                <dl aria-label="公告概览" className="grid grid-cols-3 divide-x divide-border border-b border-border bg-muted px-4 py-2.5">
-                    <div className="flex items-baseline justify-between gap-2 pr-3">
+            <Card variant="filled" className="gap-0 px-5 py-3">
+                <dl aria-label="公告概览" className="grid grid-cols-3 divide-x divide-outline-variant">
+                    <div className="space-y-0.5 pr-4">
                         <dt className="text-meta text-muted-foreground">公告总数</dt>
-                        <dd className="text-label font-medium tabular-nums text-foreground">{loading || loadError ? "-" : summary.total}</dd>
+                        <dd className="text-subheading font-semibold tabular-nums text-foreground">
+                            {loading || loadError ? "-" : summary.total}
+                        </dd>
                     </div>
-                    <div className="flex items-baseline justify-between gap-2 px-3">
+                    <div className="space-y-0.5 px-4">
                         <dt className="text-meta text-muted-foreground">已发布</dt>
-                        <dd className="text-label font-medium tabular-nums text-foreground">{loading || loadError ? "-" : summary.published}</dd>
+                        <dd className="text-subheading font-semibold tabular-nums text-success">
+                            {loading || loadError ? "-" : summary.published}
+                        </dd>
                     </div>
-                    <div className="flex items-baseline justify-between gap-2 pl-3">
+                    <div className="space-y-0.5 pl-4">
                         <dt className="text-meta text-muted-foreground">草稿</dt>
-                        <dd className="text-label font-medium tabular-nums text-foreground">{loading || loadError ? "-" : summary.draft}</dd>
+                        <dd
+                            className={
+                                summary.draft > 0
+                                    ? "text-subheading font-semibold tabular-nums text-warning"
+                                    : "text-subheading font-semibold tabular-nums text-foreground"
+                            }
+                        >
+                            {loading || loadError ? "-" : summary.draft}
+                        </dd>
                     </div>
                 </dl>
+            </Card>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
-                    <div className="flex items-baseline gap-2.5">
-                        <h2 id="announcement-list-heading" className="text-body font-medium text-foreground">公告列表</h2>
-                        <span className="text-meta tabular-nums text-muted-foreground">
-                            {loading || loadError ? "共 - 条公告" : `共 ${filteredRows.length} 条公告`}
-                        </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <div className="relative">
-                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                            <Input
-                                placeholder="搜索公告标题或正文..."
-                                aria-label="搜索公告标题或正文"
-                                value={searchTerm}
-                                onChange={(event) => setSearchTerm(event.target.value)}
-                                className="w-56 pl-9"
-                            />
+            <section aria-labelledby="announcement-list-heading">
+                <Card variant="elevated" className="gap-0 overflow-hidden py-0">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant px-4 py-3">
+                        <div className="flex items-baseline gap-2.5">
+                            <h2 id="announcement-list-heading" className="text-body font-semibold text-foreground">公告列表</h2>
+                            <span className="text-meta tabular-nums text-muted-foreground">
+                                {loading || loadError ? "共 - 条公告" : `共 ${filteredRows.length} 条公告`}
+                            </span>
                         </div>
-                        <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as typeof statusFilter)}>
-                            <SelectTrigger aria-label="按公告状态筛选" className="w-32">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">全部状态</SelectItem>
-                                <SelectItem value="published">已发布</SelectItem>
-                                <SelectItem value="draft">草稿</SelectItem>
-                            </SelectContent>
-                        </Select>
-                        <Select value={scopeFilter} onValueChange={(value) => setScopeFilter(value as typeof scopeFilter)}>
-                            <SelectTrigger aria-label="按展示对象筛选" className="w-36">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all_scopes">全部对象</SelectItem>
-                                <SelectItem value="all">全部用户</SelectItem>
-                                <SelectItem value="teacher">仅教师</SelectItem>
-                                <SelectItem value="student">仅学生</SelectItem>
-                            </SelectContent>
-                        </Select>
-                        {hasFilters && (
-                            <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <div className="relative">
+                                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                                <Input
+                                    placeholder="搜索公告标题或正文..."
+                                    aria-label="搜索公告标题或正文"
+                                    value={searchTerm}
+                                    onChange={(event) => setSearchTerm(event.target.value)}
+                                    className="w-56 pl-9"
+                                />
+                            </div>
+                            <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as typeof statusFilter)}>
+                                <SelectTrigger aria-label="按公告状态筛选" className="w-32">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">全部状态</SelectItem>
+                                    <SelectItem value="published">已发布</SelectItem>
+                                    <SelectItem value="draft">草稿</SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <Select value={scopeFilter} onValueChange={(value) => setScopeFilter(value as typeof scopeFilter)}>
+                                <SelectTrigger aria-label="按展示对象筛选" className="w-36">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all_scopes">全部对象</SelectItem>
+                                    <SelectItem value="all">全部用户</SelectItem>
+                                    <SelectItem value="teacher">仅教师</SelectItem>
+                                    <SelectItem value="student">仅学生</SelectItem>
+                                </SelectContent>
+                            </Select>
+                            {hasFilters && (
+                                <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+                                    清除筛选
+                                </Button>
+                            )}
+                        </div>
+                    </div>
+
+                    {loadError ? (
+                        <div className="p-4">
+                            <RequestError message={loadError} onRetry={() => void load()} />
+                        </div>
+                    ) : loading ? (
+                        <LoadingStatus className="py-12" label="正在加载公告" />
+                    ) : filteredRows.length > 0 ? (
+                        <div className="divide-y divide-outline-variant">
+                            {filteredRows.map((item) => {
+                                const isDraft = item.status !== 1;
+                                return (
+                                    <article
+                                        key={item.id}
+                                        data-testid={`announcement-item-${item.id}`}
+                                        data-status={isDraft ? "draft" : "published"}
+                                        className={
+                                            isDraft
+                                                ? "flex flex-row items-start justify-between gap-4 border-l-4 border-l-warning bg-surface-container-low py-3.5 pl-3 pr-4 transition-colors hover:bg-surface-container"
+                                                : "flex flex-row items-start justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-surface-container-low"
+                                        }
+                                    >
+                                        <div className="min-w-0 flex-1 space-y-1">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <h3 className="truncate text-body font-semibold text-foreground">{item.title}</h3>
+                                                <StatusBadge intent={isDraft ? "warning" : "success"} dot>
+                                                    {isDraft ? "草稿" : "已发布"}
+                                                </StatusBadge>
+                                                <StatusBadge intent={ANNOUNCEMENT_SCOPE_INTENT[item.targetScope]}>
+                                                    {ANNOUNCEMENT_SCOPE_LABELS[item.targetScope]}
+                                                </StatusBadge>
+                                                <time className="text-meta tabular-nums text-muted-foreground">
+                                                    {formatDateTimeDisplay(item.createdAt, "-")}
+                                                </time>
+                                            </div>
+                                            <RichTextContent html={item.content} className="line-clamp-2 text-label text-muted-foreground" />
+                                        </div>
+                                        <div className="flex shrink-0 items-center gap-1.5">
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                className="h-8 px-2.5"
+                                                onClick={() => {
+                                                    setEditing(item);
+                                                    setForm({
+                                                        title: item.title,
+                                                        content: item.content,
+                                                        targetScope: item.targetScope,
+                                                    });
+                                                    setShowPreview(false);
+                                                    setOpen(true);
+                                                }}
+                                            >
+                                                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />编辑
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                variant={isDraft ? "secondary" : "ghost"}
+                                                size="sm"
+                                                className={isDraft ? "h-8 px-3" : "h-8 px-2.5"}
+                                                disabled={statusPendingIds.has(item.id)}
+                                                onClick={() => void changeStatus(item)}
+                                            >
+                                                <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                                                {isDraft ? "发布" : "撤下"}
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                aria-label={`删除公告：${item.title}`}
+                                                variant="ghost"
+                                                size="sm"
+                                                className="h-8 px-2.5 text-destructive hover:bg-destructive-muted hover:text-destructive"
+                                                onClick={() => setAnnouncementToDelete(item)}
+                                            >
+                                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />删除
+                                            </Button>
+                                        </div>
+                                    </article>
+                                );
+                            })}
+                        </div>
+                    ) : hasFilters && rows.length > 0 ? (
+                        <div className="flex flex-col items-center gap-2.5 py-12 text-center">
+                            <IconTile intent="primary">
+                                <Search className="h-5 w-5" aria-hidden="true" />
+                            </IconTile>
+                            <p className="text-label font-semibold text-foreground">没有符合筛选条件的公告</p>
+                            <Button type="button" variant="outline" size="sm" onClick={clearFilters}>
                                 清除筛选
                             </Button>
-                        )}
-                    </div>
-                </div>
-
-                {loadError ? (
-                    <div className="p-4">
-                        <RequestError message={loadError} onRetry={() => void load()} />
-                    </div>
-                ) : loading ? (
-                    <LoadingStatus className="py-12" label="正在加载公告" />
-                ) : filteredRows.length > 0 ? (
-                    <div className="divide-y divide-border">
-                        {filteredRows.map((item) => (
-                            <article key={item.id} className="flex flex-row items-start justify-between gap-4 px-4 py-3.5 hover:bg-muted">
-                                <div className="min-w-0 flex-1 space-y-1">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <h3 className="truncate text-body font-medium text-foreground">{item.title}</h3>
-                                        <StatusBadge intent={item.status === 1 ? "success" : "neutral"}>
-                                            {item.status === 1 ? "已发布" : "草稿"}
-                                        </StatusBadge>
-                                        <span className="text-meta text-muted-foreground">
-                                            {targetScopeLabels[item.targetScope]}
-                                        </span>
-                                        <span aria-hidden="true" className="text-meta text-muted-foreground">·</span>
-                                        <time className="text-meta tabular-nums text-muted-foreground">
-                                            {formatDateTimeDisplay(item.createdAt, "-")}
-                                        </time>
-                                    </div>
-                                    <RichTextContent html={item.content} className="line-clamp-2 text-label text-muted-foreground" />
-                                </div>
-                                <div className="flex shrink-0 items-center gap-1.5">
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-8 px-2.5"
-                                        onClick={() => {
-                                            setEditing(item);
-                                            setForm({
-                                                title: item.title,
-                                                content: item.content,
-                                                targetScope: item.targetScope,
-                                            });
-                                            setShowPreview(false);
-                                            setOpen(true);
-                                        }}
-                                    >
-                                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />编辑
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        variant={item.status === 1 ? "ghost" : "secondary"}
-                                        size="sm"
-                                        className={item.status === 1 ? "h-8 px-2.5" : "h-8 px-3"}
-                                        disabled={statusPendingIds.has(item.id)}
-                                        onClick={() => void changeStatus(item)}
-                                    >
-                                        <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                                        {item.status === 1 ? "撤下" : "发布"}
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        aria-label={`删除公告：${item.title}`}
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-8 px-2.5 text-destructive hover:bg-destructive-muted hover:text-destructive"
-                                        onClick={() => setAnnouncementToDelete(item)}
-                                    >
-                                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />删除
-                                    </Button>
-                                </div>
-                            </article>
-                        ))}
-                    </div>
-                ) : hasFilters && rows.length > 0 ? (
-                    <div className="flex flex-col items-center gap-2.5 py-12 text-center">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-surface bg-muted text-muted-foreground">
-                            <Search className="h-5 w-5" aria-hidden="true" />
                         </div>
-                        <p className="text-label font-medium text-foreground">没有符合筛选条件的公告</p>
-                        <Button type="button" variant="outline" size="sm" onClick={clearFilters}>
-                            清除筛选
-                        </Button>
-                    </div>
-                ) : (
-                    <p className="py-12 text-center text-label text-muted-foreground">暂无公告</p>
-                )}
+                    ) : (
+                        <p className="py-12 text-center text-label text-muted-foreground">暂无公告</p>
+                    )}
+                </Card>
             </section>
 
             <Dialog
@@ -446,14 +467,14 @@ export function AnnouncementManagement() {
                             />
                         </div>
                         {showPreview ? (
-                            <div data-testid="announcement-live-preview" className="space-y-2 rounded-surface border border-border bg-muted p-4">
-                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+                            <div data-testid="announcement-live-preview" className="space-y-2 rounded-surface bg-surface-container-low p-4">
+                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant pb-2">
                                     <div className="flex items-center gap-2">
-                                        <span className="text-body font-medium text-foreground">
+                                        <span className="text-body font-semibold text-foreground">
                                             {form.title.trim() || "（未填写标题）"}
                                         </span>
-                                        <StatusBadge intent="neutral">
-                                            {targetScopeLabels[form.targetScope]}
+                                        <StatusBadge intent={ANNOUNCEMENT_SCOPE_INTENT[form.targetScope]}>
+                                            {ANNOUNCEMENT_SCOPE_LABELS[form.targetScope]}
                                         </StatusBadge>
                                     </div>
                                     <span className="text-meta text-muted-foreground">门户展示预览</span>
@@ -465,7 +486,7 @@ export function AnnouncementManagement() {
                                 )}
                             </div>
                         ) : (
-                            <p className="rounded-surface border border-border bg-muted px-3.5 py-2.5 text-meta text-muted-foreground">
+                            <p className="rounded-surface bg-surface-container-low px-3.5 py-2.5 text-meta text-muted-foreground">
                                 已发布公告将立即展示在所选对象的门户首页，随时可在列表中撤下转为草稿。
                             </p>
                         )}

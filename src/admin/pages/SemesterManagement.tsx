@@ -3,6 +3,7 @@ import { requireApiData, useAsyncLoad } from "@/hooks/useAsyncLoad";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { Plus, Trash2, Star, Loader2, Pencil, School, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -12,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { semesterApi, type Semester } from "../api-client";
 import { useConfirmDialog } from "../hooks/useConfirmDialog";
 import { toast } from "sonner";
+import { IconTile } from "@/components/IconTile";
 import { PageHeader } from "@/components/PageHeader";
 import { StatusBadge } from "@/components/StatusBadge";
 import { LoadingStatus } from "@/components/LoadingStatus";
@@ -241,180 +243,201 @@ export function SemesterManagement() {
                 </Button>
             </PageHeader>
 
-            <section
-                aria-labelledby="semester-list-heading"
-                className="overflow-hidden rounded-surface border border-border bg-card"
-            >
-                <dl aria-label="学期概览" className="grid grid-cols-4 divide-x divide-border border-b border-border bg-muted px-4 py-2.5">
-                    {([
-                        ["学期总数", summary.total],
-                        ["当前学期", summary.currentName],
-                        ["历史学期", summary.history],
-                        ["已建班学期", summary.withClasses],
-                    ] as const).map(([label, value]) => (
-                        <div key={label} className="flex items-baseline justify-between gap-2 px-3 first:pl-0 last:pr-0">
-                            <dt className="text-meta text-muted-foreground">{label}</dt>
-                            <dd className="truncate text-label font-medium tabular-nums text-foreground">
-                                {loading || loadError ? "-" : value}
-                            </dd>
-                        </div>
-                    ))}
+            <Card variant="filled" className="gap-0 px-5 py-3">
+                <dl aria-label="学期概览" className="grid grid-cols-4 divide-x divide-outline-variant">
+                    <div className="space-y-0.5 pr-4">
+                        <dt className="text-meta text-muted-foreground">学期总数</dt>
+                        <dd className="text-subheading font-semibold tabular-nums text-foreground">
+                            {loading || loadError ? "-" : summary.total}
+                        </dd>
+                    </div>
+                    <div className="space-y-0.5 px-4">
+                        <dt className="text-meta text-muted-foreground">当前学期</dt>
+                        <dd className="truncate text-subheading font-semibold tabular-nums text-primary" title={summary.currentName}>
+                            {loading || loadError ? "-" : summary.currentName}
+                        </dd>
+                    </div>
+                    <div className="space-y-0.5 px-4">
+                        <dt className="text-meta text-muted-foreground">历史学期</dt>
+                        <dd className="text-subheading font-semibold tabular-nums text-foreground">
+                            {loading || loadError ? "-" : summary.history}
+                        </dd>
+                    </div>
+                    <div className="space-y-0.5 pl-4">
+                        <dt className="text-meta text-muted-foreground">已建班学期</dt>
+                        <dd className="text-subheading font-semibold tabular-nums text-tertiary">
+                            {loading || loadError ? "-" : summary.withClasses}
+                        </dd>
+                    </div>
                 </dl>
+            </Card>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
-                    <div className="flex items-baseline gap-2.5">
-                        <h2 id="semester-list-heading" className="text-body font-medium text-foreground">学期列表</h2>
-                        <span className="text-meta tabular-nums text-muted-foreground">
-                            {loading || loadError ? "共 - 条数据" : `共 ${filteredSemesters.length} 条数据`}
-                        </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <div className="relative">
-                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                            <Input
-                                placeholder="搜索学期名称..."
-                                aria-label="搜索学期名称"
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                className="w-52 pl-9"
-                            />
+            <section aria-labelledby="semester-list-heading">
+                <Card variant="elevated" className="gap-0 overflow-hidden py-0">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant px-4 py-3">
+                        <div className="flex items-baseline gap-2.5">
+                            <h2 id="semester-list-heading" className="text-body font-semibold text-foreground">学期列表</h2>
+                            <span className="text-meta tabular-nums text-muted-foreground">
+                                {loading || loadError ? "共 - 条数据" : `共 ${filteredSemesters.length} 条数据`}
+                            </span>
                         </div>
-                        <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as "all" | "current" | "history")}>
-                            <SelectTrigger aria-label="按学期状态筛选" className="w-36">
-                                <SelectValue placeholder="状态筛选" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">全部状态</SelectItem>
-                                <SelectItem value="current">当前学期</SelectItem>
-                                <SelectItem value="history">历史学期</SelectItem>
-                            </SelectContent>
-                        </Select>
-                        {hasFilters && (
-                            <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
-                                清除筛选
-                            </Button>
-                        )}
+                        <div className="flex flex-wrap items-center gap-2">
+                            <div className="relative">
+                                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                                <Input
+                                    placeholder="搜索学期名称..."
+                                    aria-label="搜索学期名称"
+                                    value={searchTerm}
+                                    onChange={(e) => setSearchTerm(e.target.value)}
+                                    className="w-52 pl-9"
+                                />
+                            </div>
+                            <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as "all" | "current" | "history")}>
+                                <SelectTrigger aria-label="按学期状态筛选" className="w-36">
+                                    <SelectValue placeholder="状态筛选" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">全部状态</SelectItem>
+                                    <SelectItem value="current">当前学期</SelectItem>
+                                    <SelectItem value="history">历史学期</SelectItem>
+                                </SelectContent>
+                            </Select>
+                            {hasFilters && (
+                                <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+                                    清除筛选
+                                </Button>
+                            )}
+                        </div>
                     </div>
-                </div>
 
-                {loadError ? (
-                    <div className="p-4">
-                        <RequestError message={loadError} onRetry={() => void loadSemesters()} />
-                    </div>
-                ) : loading ? (
-                    <LoadingStatus className="py-12" iconClassName="text-muted-foreground" label="正在加载学期列表" />
-                ) : (
-                    <Table aria-label="学期列表">
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead className="pl-4 pr-3">学期名称</TableHead>
-                                <TableHead className="px-3">状态</TableHead>
-                                <TableHead className="px-3">班级数量</TableHead>
-                                <TableHead className="px-3">创建时间</TableHead>
-                                <TableHead className="pl-3 pr-4 text-right">操作</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {filteredSemesters.map((semester) => {
-                                const blockers = deleteBlockers(semester);
-                                const blockerReason = formatSemesterDeleteBlockerTitle(blockers);
-                                const blockerId = `semester-delete-blocker-${semester.id}`;
-                                return (
-                                    <TableRow key={semester.id} className="hover:bg-muted">
-                                        <TableCell className="pl-4 pr-3 font-medium text-foreground">{semester.name}</TableCell>
-                                        <TableCell className="px-3">
-                                            {semester.isCurrent ? (
-                                                <StatusBadge intent="success">当前学期</StatusBadge>
-                                            ) : (
-                                                <StatusBadge intent="neutral">历史学期</StatusBadge>
-                                            )}
-                                        </TableCell>
-                                        <TableCell className="px-3 tabular-nums text-foreground">
-                                            <div className="flex items-center gap-1.5">
-                                                <School className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-                                                {semester.classCount}
-                                            </div>
-                                        </TableCell>
-                                        <TableCell className="px-3 tabular-nums text-muted-foreground">{formatDate(semester.createdAt)}</TableCell>
-                                        <TableCell className="py-2 pl-3 pr-4 text-right">
-                                            <div className="flex flex-col items-end gap-0.5">
-                                                <div className="flex items-center justify-end gap-1">
-                                                    {!semester.isCurrent && (
-                                                        <Button
-                                                            type="button"
-                                                            data-testid={`semester-set-current-${semester.id}`}
-                                                            variant="secondary"
-                                                            size="sm"
-                                                            disabled={settingCurrentId !== null}
-                                                            onClick={() => void handleSetCurrent(semester)}
-                                                            className="h-8 px-2.5"
-                                                        >
-                                                            <Star className="h-3.5 w-3.5" aria-hidden="true" />
-                                                            设为当前
-                                                        </Button>
-                                                    )}
-                                                    <Button
-                                                        type="button"
-                                                        data-testid={`semester-edit-open-${semester.id}`}
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        onClick={() => openEdit(semester)}
-                                                        className="h-8 px-2"
-                                                    >
-                                                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                                                        编辑
-                                                    </Button>
-                                                    <span
-                                                        className="inline-flex"
-                                                        title={blockerReason}
-                                                    >
-                                                        <Button
-                                                            type="button"
-                                                            variant="ghost"
-                                                            size="sm"
-                                                            data-testid={`semester-delete-${semester.id}`}
-                                                            aria-describedby={blockers.length > 0 ? blockerId : undefined}
-                                                            onClick={() => void handleDelete(semester)}
-                                                            className="h-8 px-2 text-destructive hover:bg-destructive-muted hover:text-destructive"
-                                                            disabled={blockers.length > 0}
-                                                        >
-                                                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                                            删除
-                                                        </Button>
+                    {loadError ? (
+                        <div className="p-4">
+                            <RequestError message={loadError} onRetry={() => void loadSemesters()} />
+                        </div>
+                    ) : loading ? (
+                        <LoadingStatus className="py-12" iconClassName="text-muted-foreground" label="正在加载学期列表" />
+                    ) : (
+                        <Table aria-label="学期列表">
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead className="pl-4 pr-3">学期名称</TableHead>
+                                    <TableHead className="px-3">状态</TableHead>
+                                    <TableHead className="px-3">班级数量</TableHead>
+                                    <TableHead className="px-3">创建时间</TableHead>
+                                    <TableHead className="pl-3 pr-4 text-right">操作</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {filteredSemesters.map((semester) => {
+                                    const isCurrentSemester = semester.isCurrent === 1;
+                                    const blockers = deleteBlockers(semester);
+                                    const blockerReason = formatSemesterDeleteBlockerTitle(blockers);
+                                    const blockerId = `semester-delete-blocker-${semester.id}`;
+                                    return (
+                                        <TableRow
+                                            key={semester.id}
+                                            data-testid={`semester-row-${semester.id}`}
+                                            data-state={isCurrentSemester ? "selected" : undefined}
+                                        >
+                                            <TableCell className={isCurrentSemester ? "pl-4 pr-3 font-semibold text-primary" : "pl-4 pr-3 font-medium text-foreground"}>
+                                                {semester.name}
+                                            </TableCell>
+                                            <TableCell className="px-3">
+                                                {isCurrentSemester ? (
+                                                    <StatusBadge intent="primary" dot>当前学期</StatusBadge>
+                                                ) : (
+                                                    <StatusBadge intent="neutral">历史学期</StatusBadge>
+                                                )}
+                                            </TableCell>
+                                            <TableCell className="px-3 tabular-nums text-foreground">
+                                                <div className="flex items-center gap-1.5">
+                                                    <School className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                                                    <span className={semester.classCount > 0 ? "font-medium text-foreground" : "text-muted-foreground"}>
+                                                        {semester.classCount}
                                                     </span>
                                                 </div>
-                                                {blockers.length > 0 && (
-                                                    <p id={blockerId} className="max-w-72 text-right text-meta text-muted-foreground whitespace-normal">
-                                                        {blockerReason}
-                                                    </p>
+                                            </TableCell>
+                                            <TableCell className="px-3 tabular-nums text-muted-foreground">{formatDate(semester.createdAt)}</TableCell>
+                                            <TableCell className="py-2 pl-3 pr-4 text-right">
+                                                <div className="flex flex-col items-end gap-0.5">
+                                                    <div className="flex items-center justify-end gap-1">
+                                                        {!isCurrentSemester && (
+                                                            <Button
+                                                                type="button"
+                                                                data-testid={`semester-set-current-${semester.id}`}
+                                                                variant="outline"
+                                                                size="sm"
+                                                                disabled={settingCurrentId !== null}
+                                                                onClick={() => void handleSetCurrent(semester)}
+                                                                className="h-8 px-2.5"
+                                                            >
+                                                                <Star className="h-3.5 w-3.5" aria-hidden="true" />
+                                                                设为当前
+                                                            </Button>
+                                                        )}
+                                                        <Button
+                                                            type="button"
+                                                            data-testid={`semester-edit-open-${semester.id}`}
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => openEdit(semester)}
+                                                            className="h-8 px-2"
+                                                        >
+                                                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                                            编辑
+                                                        </Button>
+                                                        <span
+                                                            className="inline-flex"
+                                                            title={blockerReason}
+                                                        >
+                                                            <Button
+                                                                type="button"
+                                                                variant="ghost"
+                                                                size="sm"
+                                                                data-testid={`semester-delete-${semester.id}`}
+                                                                aria-describedby={blockers.length > 0 ? blockerId : undefined}
+                                                                onClick={() => void handleDelete(semester)}
+                                                                className="h-8 px-2 text-destructive hover:bg-destructive-muted hover:text-destructive"
+                                                                disabled={blockers.length > 0}
+                                                            >
+                                                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                                                删除
+                                                            </Button>
+                                                        </span>
+                                                    </div>
+                                                    {blockers.length > 0 && (
+                                                        <p id={blockerId} className="max-w-72 text-right text-meta text-muted-foreground whitespace-normal">
+                                                            {blockerReason}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            </TableCell>
+                                        </TableRow>
+                                    );
+                                })}
+                                {filteredSemesters.length === 0 && (
+                                    <TableRow>
+                                        <TableCell colSpan={5} className="py-12 text-center text-muted-foreground">
+                                            <div className="flex flex-col items-center gap-2.5">
+                                                <IconTile intent="primary">
+                                                    <Search className="h-5 w-5" aria-hidden="true" />
+                                                </IconTile>
+                                                <p className="font-semibold text-foreground">
+                                                    {hasFilters ? "未找到符合筛选条件的学期" : "暂无符合条件的数据"}
+                                                </p>
+                                                {hasFilters && (
+                                                    <Button type="button" variant="outline" size="sm" onClick={clearFilters}>
+                                                        清除筛选
+                                                    </Button>
                                                 )}
                                             </div>
                                         </TableCell>
                                     </TableRow>
-                                );
-                            })}
-                            {filteredSemesters.length === 0 && (
-                                <TableRow>
-                                    <TableCell colSpan={5} className="py-12 text-center text-muted-foreground">
-                                        <div className="flex flex-col items-center gap-2.5">
-                                            <div className="flex h-10 w-10 items-center justify-center rounded-surface bg-muted text-muted-foreground">
-                                                <Search className="h-5 w-5" aria-hidden="true" />
-                                            </div>
-                                            <p className="font-medium text-foreground">
-                                                {hasFilters ? "未找到符合筛选条件的学期" : "暂无符合条件的数据"}
-                                            </p>
-                                            {hasFilters && (
-                                                <Button type="button" variant="outline" size="sm" onClick={clearFilters}>
-                                                    清除筛选
-                                                </Button>
-                                            )}
-                                        </div>
-                                    </TableCell>
-                                </TableRow>
-                            )}
-                        </TableBody>
-                    </Table>
-                )}
+                                )}
+                            </TableBody>
+                        </Table>
+                    )}
+                </Card>
             </section>
 
             <Dialog open={showAddModal} onOpenChange={handleAddModalOpenChange}>
@@ -446,7 +469,7 @@ export function SemesterManagement() {
                                         : "建议格式：YYYY-YYYY-1 或 YYYY-YYYY-2（例如 2026-2027-1）"}
                                 </p>
                             </div>
-                            <div className="flex items-center justify-between rounded-surface border border-border bg-muted px-3.5 py-3">
+                            <div className="flex items-center justify-between rounded-surface bg-surface-container-low px-3.5 py-3">
                                 <div className="space-y-0.5">
                                     <Label htmlFor="setAsCurrent" className="cursor-pointer text-body font-medium text-foreground">设为当前学期</Label>
                                     <p className="text-meta text-muted-foreground">创建后立即切换为默认教学学期</p>
@@ -495,7 +518,7 @@ export function SemesterManagement() {
                                     onChange={(e) => setEditName(e.target.value)}
                                 />
                             </div>
-                            <p className="rounded-surface border border-border bg-muted px-3.5 py-2.5 text-meta text-muted-foreground">
+                            <p className="rounded-surface bg-surface-container-low px-3.5 py-2.5 text-meta text-muted-foreground">
                                 建议格式：YYYY-YYYY-1 或 YYYY-YYYY-2（例如 2026-2027-1），修改名称不会改变已关联班级的归属关系。
                             </p>
                         </div>
