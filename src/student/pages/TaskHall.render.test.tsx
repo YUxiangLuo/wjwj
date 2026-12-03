@@ -230,3 +230,32 @@ test("TaskHall enforces single primary Filled CTA in spotlight and compact Tonal
         expect(view.getByTestId(`student-task-primary-${id}`).className).not.toContain("w-full");
     }
 });
+
+test("rejected task card renders the full UTC+8 deadline without truncation on a dedicated metadata row above the two action buttons", async () => {
+    installFetch([
+        buildTask({
+            id: 7,
+            status: "rejected",
+            name: "连锁生鲜超市晚高峰门店履约容量调研",
+            deadline: "2026-12-24T03:33:00.000Z",
+            progress: 100,
+            currentStage: 5,
+            rejectReason: "请明确区分分析单位并补充说明。",
+        }),
+    ]);
+
+    const view = renderTaskHall();
+    const deadlineEl = await waitFor(() => view.getByTestId("student-task-deadline-7"));
+    expect(deadlineEl.textContent).toBe("截止：2026/12/24 11:33");
+    expect(deadlineEl.className).not.toContain("truncate");
+
+    const metadataRow = deadlineEl.parentElement!;
+    const primaryBtn = view.getByTestId("student-task-primary-7");
+    const actionsRow = primaryBtn.parentElement!;
+    const detailLink = view.getByRole("link", { name: "查看连锁生鲜超市晚高峰门店履约容量调研退回快照" });
+
+    expect(actionsRow.contains(detailLink)).toBe(true);
+    expect(metadataRow).not.toBe(actionsRow);
+    expect(metadataRow.parentElement).toBe(actionsRow.parentElement);
+    expect(metadataRow.parentElement?.className).toContain("flex-col");
+});

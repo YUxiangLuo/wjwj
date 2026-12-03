@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useState, type KeyboardEvent, type RefObject } from "react";
 import { AlertTriangle, Eye, EyeOff, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -26,6 +26,7 @@ interface PasswordChangeDialogProps {
     policyMinLength?: number;
     rules?: PasswordRuleResult;
     forbiddenHintLabel?: string;
+    fallbackFocusRef?: RefObject<HTMLElement | null>;
 }
 
 function getStrengthToneClassName(score: number) {
@@ -59,6 +60,7 @@ export function PasswordChangeDialog(props: PasswordChangeDialogProps) {
         policyMinLength = 8,
         rules,
         forbiddenHintLabel,
+        fallbackFocusRef,
     } = props;
 
     const [showPasswords, setShowPasswords] = useState(false);
@@ -88,7 +90,11 @@ export function PasswordChangeDialog(props: PasswordChangeDialogProps) {
     const inputType = showPasswords ? "text" : "password";
 
     return (
-        <Dialog open={open} onOpenChange={(nextOpen) => { if (!saving) onOpenChange(nextOpen); }}>
+        <Dialog
+            open={open}
+            onOpenChange={(nextOpen) => { if (!saving) onOpenChange(nextOpen); }}
+            fallbackFocusRef={fallbackFocusRef}
+        >
             <DialogContent className="border-border bg-card text-foreground" showCloseButton={!saving}>
                 <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); setShowPasswords(false); void onSubmit(); }}>
                     <DialogHeader>

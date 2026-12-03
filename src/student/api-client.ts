@@ -70,9 +70,9 @@ export const experimentApi = {
         `/api/student/tasks/${taskId}/submit`,
         { method: "POST", body: JSON.stringify({ observedVersion }) },
     ),
-    executeSampling: (taskId: number, method: MethodKey, params: unknown) => request<{ success: boolean; result: any }>(
+    executeSampling: (taskId: number, observedVersion: number, method: MethodKey, params: unknown) => request<{ success: boolean; result: any }>(
         `/api/student/tasks/${taskId}/sampling`,
-        { method: "POST", body: JSON.stringify({ method, params }) },
+        { method: "POST", body: JSON.stringify({ observedVersion, method, params }) },
     ),
     getStats: (taskId: number, signal?: AbortSignal) => request<{
         stats: Record<string, Record<string, number>>;

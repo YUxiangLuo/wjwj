@@ -19,7 +19,7 @@ const mockExperimentApi = {
         data: null as ExperimentData | null,
         payload,
     })),
-    executeSampling: mock(async () => ({
+    executeSampling: mock(async (_taskId: number, _observedVersion: number, _method: string, _params: unknown) => ({
         success: true,
         data: { success: true, result: { completed: true, sampleCount: 40 } },
     })),
@@ -330,5 +330,79 @@ describe("PilotWaveStage dogfood UX & server-contract alignment", () => {
         const reloadedSd = reloadedView.container.querySelector("#pilot-prior-sd") as HTMLInputElement;
         expect(reloadedSd.value).toBe("0.004");
         expect(reloadedView.queryByTestId("student-pilot-plan-error")).toBeNull();
+    });
+
+    test("V-19 & V-04: disables Step 2 sampling with inline warning while plan has unsaved edits, passes observedVersion, and handles VERSION_CONFLICT", async () => {
+        const requireRefresh = mock(() => undefined);
+        const savedPlan: SamplePlanData = {
+            estimationType: "proportion",
+            confidenceLevel: "95",
+            marginOfError: 8,
+            designEffect: 1,
+            nonResponseRate: 0.1,
+            recommendedSize: 30,
+            finalSampleSize: 30,
+        };
+        const exp = makePilotExperiment({ version: 9, samplePlan: savedPlan }, { samplePlan: savedPlan });
+        mockContextValue = {
+            experiment: exp,
+            populationSize: 200,
+            isSaving: false,
+            refreshRequired: false,
+            requireRefresh,
+            updateExperiment: (next) => { mockContextValue.experiment = next; },
+            reloadExperiment: async () => undefined,
+            completeStage: async () => true,
+        };
+
+        const view = render(<PilotWaveStage onPrev={() => undefined} />);
+        await waitFor(() => expect(mockExperimentApi.getStats).toHaveBeenCalled());
+
+        // Clean saved plan: Step 2 sampling is enabled and sends experiment.version as observedVersion
+        const simpleBtn = view.getByTestId("student-pilot-sample-simple") as HTMLButtonElement;
+        expect(simpleBtn.disabled).toBe(false);
+        expect(view.queryByTestId("student-pilot-unsaved-plan-warning")).toBeNull();
+
+        await act(async () => {
+            fireEvent.click(simpleBtn);
+        });
+        expect(mockExperimentApi.executeSampling).toHaveBeenCalledTimes(1);
+        expect(mockExperimentApi.executeSampling.mock.calls[0]).toEqual([
+            4,
+            9,
+            "simple",
+            { sampleSize: 30, seed: undefined },
+        ]);
+
+        // VERSION_CONFLICT from executeSampling triggers requireRefresh()
+        mockExperimentApi.executeSampling.mockResolvedValueOnce({
+            success: false,
+            error: { code: "VERSION_CONFLICT", message: "实验记录已发生变化，请刷新后重试" },
+        } as never);
+        await act(async () => {
+            fireEvent.click(simpleBtn);
+        });
+        expect(requireRefresh).toHaveBeenCalledTimes(1);
+
+        // V-19: editing finalSampleSize without saving disables Step 2 sampling and shows inline warning
+        const finalSizeInput = view.getByTestId("student-pilot-final-size") as HTMLInputElement;
+        fireEvent.change(finalSizeInput, { target: { value: "60" } });
+        const warning = view.getByTestId("student-pilot-unsaved-plan-warning");
+        expect(warning.textContent).toContain("60 份");
+        expect(warning.textContent).toContain("30 份");
+        expect((view.getByTestId("student-pilot-sample-simple") as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.click(view.getByTestId("student-pilot-sample-simple"));
+        expect(mockExperimentApi.executeSampling).toHaveBeenCalledTimes(2);
+
+        // Switching to stratified tab also keeps StratifiedSamplingTab disabled while isPlanDirty
+        fireEvent.mouseDown(view.getByTestId("student-pilot-tab-stratified"), { button: 0 });
+        await waitFor(() => {
+            expect((view.getByTestId("student-sampling-stratified-run") as HTMLButtonElement).disabled).toBe(true);
+        });
+
+        // Invalid Step 1 input (0) also keeps Step 2 disabled with invalid-plan notice
+        fireEvent.change(finalSizeInput, { target: { value: "0" } });
+        expect(view.queryByTestId("student-pilot-invalid-plan-warning") !== null).toBe(true);
+        expect((view.getByTestId("student-sampling-stratified-run") as HTMLButtonElement).disabled).toBe(true);
     });
 });

@@ -225,6 +225,7 @@ function StudentAppContent() {
             <PasswordChangeDialog
                 open={showPassword}
                 onOpenChange={setShowPassword}
+                fallbackFocusRef={accountMenuTriggerRef}
                 title="修改密码"
                 description="输入当前密码并设置新密码。"
                 form={passwordChange.form}

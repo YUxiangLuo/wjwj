@@ -26,6 +26,11 @@ interface DialogProps {
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
   modal?: boolean;
+  /**
+   * 受控弹窗的开启元素可能在关闭前被卸载（例如开启它的是会随菜单关闭的菜单项）。
+   * 此时焦点回退到该引用，而不是落到 body。
+   */
+  fallbackFocusRef?: React.RefObject<HTMLElement | null>;
   children?: React.ReactNode;
 }
 
@@ -33,6 +38,7 @@ function Dialog({
   open,
   defaultOpen,
   onOpenChange,
+  fallbackFocusRef,
   children,
 }: DialogProps) {
   const baseId = React.useId();
@@ -41,7 +47,7 @@ function Dialog({
   const [hasDescription, setHasDescription] = React.useState(false);
   const actualOpen = open ?? internalOpen;
 
-  useControlledOverlayFocusRestore(actualOpen);
+  useControlledOverlayFocusRestore(actualOpen, fallbackFocusRef);
   useModalBackgroundInert(actualOpen);
 
   const setOpen = React.useCallback(

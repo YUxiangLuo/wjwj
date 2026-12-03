@@ -84,7 +84,8 @@ test("AdminApp renders explicit 404 fallback on unknown route and wires 12-char 
     expect(notFound.textContent).toContain("/admin/nonexistent-route");
     expect(view.getByRole("link", { name: "返回首页概览" }).getAttribute("href")).toBe("/");
 
-    fireEvent.click(view.getByRole("button", { name: "修改密码" }));
+    const passwordTrigger = view.getByRole("button", { name: "修改密码" });
+    fireEvent.click(passwordTrigger);
     const dialog = await view.findByRole("dialog");
     expect(dialog.textContent).toContain("至少12个字符");
     expect(dialog.textContent).toContain("不包含用户名");
@@ -95,11 +96,17 @@ test("AdminApp renders explicit 404 fallback on unknown route and wires 12-char 
 
     fireEvent.click(view.getByRole("button", { name: "取消" }));
     await waitFor(() => expect(view.queryByRole("dialog") === null).toBe(true));
+    await waitFor(() => expect(document.activeElement === passwordTrigger).toBe(true));
 
-    fireEvent.click(view.getByRole("button", { name: "修改密码" }));
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    fireEvent.click(passwordTrigger);
     const reopenedDialog = await view.findByRole("dialog");
     expect(reopenedDialog.querySelector('[role="alert"]') === null).toBe(true);
     expect((view.getByLabelText("新密码") as HTMLInputElement).value).toBe("");
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(view.queryByRole("dialog") === null).toBe(true));
+    await waitFor(() => expect(document.activeElement === passwordTrigger).toBe(true));
 });
 
 test("SemesterManagement resets dirty create input on cancel and recovers from empty search filter", async () => {

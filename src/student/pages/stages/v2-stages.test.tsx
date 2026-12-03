@@ -18,7 +18,7 @@ const mockExperimentApi = {
     })),
     saveWavePlan: mock(async () => ({ success: true, data: null as ExperimentData | null })),
     saveWaveQuestionnaire: mock(async (_taskId: number, _version: number, _q: ExperimentData["questionnaire"]) => ({ success: true, data: null as ExperimentData | null })),
-    executeSampling: mock(async () => ({ success: true, data: { success: true, result: { completed: true, sampleCount: 30 } } })),
+    executeSampling: mock(async (_taskId: number, _observedVersion: number, _method: string, _params: unknown) => ({ success: true, data: { success: true, result: { completed: true, sampleCount: 30 } } })),
     dispatchFieldwork: mock(async () => ({ success: true, data: null as ExperimentData | null })),
     updateCleaningConfig: mock(async () => ({ success: true, data: null as ExperimentData | null })),
     createRefinementWave: mock(async () => ({ success: true, data: null as ExperimentData | null })),

@@ -18,9 +18,10 @@ afterEach(async () => {
     restoreDom = null;
 });
 
-test("AppToaster renders at bottom-right with closeButton and 2500ms duration so toasts never trap right-column CTAs", async () => {
+test("AppToaster renders at top-right below the 64px header with closeButton and 2500ms duration so toasts never cover bottom-right CTAs", async () => {
     const element = AppToaster();
-    expect(element.props.position).toBe("bottom-right");
+    expect(element.props.position).toBe("top-right");
+    expect(element.props.offset).toEqual({ top: 76, right: 24 });
     expect(element.props.closeButton).toBe(true);
     expect(element.props.duration).toBe(2500);
 
@@ -30,7 +31,7 @@ test("AppToaster renders at bottom-right with closeButton and 2500ms duration so
     await waitFor(() => {
         const list = view.container.querySelector("[data-sonner-toaster]");
         expect(list !== null).toBe(true);
-        expect(list?.getAttribute("data-y-position")).toBe("bottom");
+        expect(list?.getAttribute("data-y-position")).toBe("top");
         expect(list?.getAttribute("data-x-position")).toBe("right");
         const closeBtn = view.container.querySelector("[data-close-button]");
         expect(closeBtn !== null).toBe(true);

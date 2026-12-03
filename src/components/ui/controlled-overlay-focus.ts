@@ -2,6 +2,7 @@ import * as React from "react";
 
 function isRestorableFocusTarget(element: HTMLElement | null | undefined): element is HTMLElement {
   if (!element || !element.isConnected) return false;
+  if (typeof document !== "undefined" && (element === document.body || element === document.documentElement)) return false;
   if (element.hasAttribute("disabled") || element.getAttribute("aria-disabled") === "true") return false;
   if (element.closest("[inert]")) return false;
   return true;

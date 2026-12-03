@@ -6,8 +6,8 @@ export function AppToaster() {
             richColors
             closeButton
             duration={2500}
-            position="bottom-right"
-            offset={{ bottom: 84, right: 24 }}
+            position="top-right"
+            offset={{ top: 76, right: 24 }}
             toastOptions={{
                 classNames: {
                     toast: "!rounded-overlay !border-border !bg-card !text-foreground",

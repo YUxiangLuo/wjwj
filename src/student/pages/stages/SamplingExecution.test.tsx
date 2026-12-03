@@ -22,7 +22,7 @@ const mockExperimentApi = {
             ppsEligibleFields: [] as string[],
         } as PopulationStats,
     })),
-    executeSampling: mock(async () => ({ success: true, data: { result: null as any } })),
+    executeSampling: mock(async (_taskId: number, _observedVersion: number, _method: string, _params: unknown) => ({ success: true, data: { result: null as any } })),
 };
 const mockRequireRefresh = mock(() => undefined);
 
@@ -133,6 +133,7 @@ beforeEach(() => {
         experiment: {
             id: 88,
             taskId: 2,
+            version: 5,
             currentStage: 3,
             samplePlan: {
                 finalSampleSize: 13,
@@ -236,6 +237,7 @@ test("SamplingExecution blocks the stage when sample plan is missing", async () 
     mockExperimentContext.experiment = {
         id: 88,
         taskId: 2,
+        version: 5,
         currentStage: 3,
         samplePlan: null,
         samplingResults: null,
@@ -282,6 +284,12 @@ test("SamplingExecution waits for the API result before showing the explanation 
 
     fireEvent.click(view.getByTestId("student-sampling-simple-run"));
     expect(mockExperimentApi.executeSampling).toHaveBeenCalledTimes(1);
+    expect(mockExperimentApi.executeSampling.mock.calls[0]).toEqual([
+        2,
+        5,
+        "simple",
+        { sampleSize: 13, seed: undefined },
+    ]);
     expect(view.queryByTestId("mock-sampling-animation")).toBeNull();
 
     resolveRequest?.({
@@ -337,6 +345,7 @@ test("stratified animation uses the authoritative layers returned by the server"
     fireEvent.click(run);
 
     const animation = await waitFor(() => view.getByTestId("mock-sampling-animation"));
+    expect(mockExperimentApi.executeSampling.mock.calls[0]?.slice(0, 3)).toEqual([2, 5, "stratified"]);
     expect(animation.textContent).toContain("A:61→8；B:39→5");
     expect(animation.textContent).not.toContain("A:60→8");
 });
@@ -345,6 +354,7 @@ test("SamplingExecution honors disabled methods and the required-method policy",
     mockExperimentContext.experiment = {
         id: 88,
         taskId: 2,
+        version: 5,
         currentStage: 3,
         samplePlan: { finalSampleSize: 13, confidenceLevel: "95", marginOfError: 5 },
         samplingPolicy: {
@@ -431,4 +441,50 @@ test("SamplingExecution reports an ordinary sampling failure without recovery st
 
     await waitFor(() => expect(mockExperimentApi.executeSampling).toHaveBeenCalledTimes(1));
     expect(view.queryByTestId("student-sampling-stale-notice")).toBeNull();
+});
+
+test("SamplingExecution sends observedVersion for systematic/pps and requires refresh on VERSION_CONFLICT", async () => {
+    mockExperimentApi.getStats.mockResolvedValueOnce({
+        success: true,
+        data: {
+            stats: { g: { A: 50, B: 50 } },
+            numericFields: ["size"],
+            ppsEligibleFields: ["size"],
+        },
+    });
+    mockExperimentApi.executeSampling.mockResolvedValueOnce({
+        success: false,
+        error: { code: "VERSION_CONFLICT", message: "实验记录已发生变化，请刷新后重试" },
+    } as never);
+
+    const view = render(<SamplingExecution onPrev={() => undefined} />);
+    await waitFor(() => expect(mockExperimentApi.getStats).toHaveBeenCalled());
+
+    fireEvent.click(view.getByTestId("student-sampling-systematic-run"));
+    await waitFor(() => expect(mockExperimentApi.executeSampling).toHaveBeenCalledTimes(1));
+    expect(mockExperimentApi.executeSampling.mock.calls[0]).toEqual([
+        2,
+        5,
+        "systematic",
+        { seed: undefined },
+    ]);
+    expect(mockRequireRefresh).toHaveBeenCalledTimes(1);
+
+    mockExperimentApi.executeSampling.mockResolvedValueOnce({
+        success: true,
+        data: { result: { completed: true, sizeField: "size", sampleCount: 13, seed: 7, data: [] } },
+    } as never);
+    const ppsBtn = await waitFor(() => {
+        const btn = view.getByTestId("student-sampling-pps-run") as HTMLButtonElement;
+        expect(btn.disabled).toBe(false);
+        return btn;
+    });
+    fireEvent.click(ppsBtn);
+    await waitFor(() => expect(mockExperimentApi.executeSampling).toHaveBeenCalledTimes(2));
+    expect(mockExperimentApi.executeSampling.mock.calls[1]).toEqual([
+        2,
+        5,
+        "pps",
+        { sizeField: "size", sampleSize: 13, seed: undefined },
+    ]);
 });

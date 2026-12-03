@@ -92,3 +92,29 @@ test("the workspace renders the shell, the teacher identity and the landing page
     expect(view.getByText("T001")).toBeTruthy();
     await waitFor(() => expect(view.getByText("教学概览页")).toBeTruthy());
 });
+
+test("PasswordChangeDialog restores focus to the header password button on Escape and Cancel", async () => {
+    authState = { user: teacher, checking: false, error: null };
+    const view = renderAt("/");
+    await waitFor(() => expect(view.getByText("教学概览页")).toBeTruthy());
+
+    const passwordTrigger = view.getByRole("button", { name: "修改密码" });
+
+    // Open without prior element focus (simulates click while activeElement is document.body) -> Escape restores trigger
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    fireEvent.click(passwordTrigger);
+    const dialog1 = await view.findByRole("dialog");
+    expect(dialog1.contains(document.activeElement)).toBe(true);
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement === passwordTrigger).toBe(true));
+
+    // Close via Cancel restores trigger
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    fireEvent.click(passwordTrigger);
+    await view.findByRole("dialog");
+    fireEvent.click(view.getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement === passwordTrigger).toBe(true));
+});

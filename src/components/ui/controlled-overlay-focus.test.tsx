@@ -133,3 +133,64 @@ test("Dialog -> AlertDialog handoff keeps focus inside AlertDialog and restores 
   await waitFor(() => expect(view.queryByRole("alertdialog") === null).toBe(true));
   await waitFor(() => expect(document.activeElement === stageBtn).toBe(true));
 });
+
+test("Dialog restores focus to fallbackFocusRef when opened from an unmounting menu item or when activeElement was body", async () => {
+  const { Dialog, DialogContent, DialogTitle } = await import(`./dialog?fallback=${crypto.randomUUID()}`);
+
+  function MenuDialogHarness() {
+    const [menuOpen, setMenuOpen] = useState(false);
+    const [dialogOpen, setDialogOpen] = useState(false);
+    const triggerRef = useRef<HTMLButtonElement>(null);
+
+    return (
+      <>
+        <button ref={triggerRef} type="button" onClick={() => setMenuOpen(true)}>
+          打开账户菜单
+        </button>
+        {menuOpen ? (
+          <button
+            type="button"
+            onClick={() => {
+              setMenuOpen(false);
+              setDialogOpen(true);
+            }}
+          >
+            修改密码
+          </button>
+        ) : null}
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen} fallbackFocusRef={triggerRef}>
+          <DialogContent>
+            <DialogTitle>修改密码</DialogTitle>
+            <input aria-label="当前密码" />
+            <button type="button" onClick={() => setDialogOpen(false)}>取消</button>
+          </DialogContent>
+        </Dialog>
+      </>
+    );
+  }
+
+  const view = render(<MenuDialogHarness />);
+  const trigger = view.getByRole("button", { name: "打开账户菜单" });
+
+  // Case 1: opener is a menu item that unmounts when the dialog opens
+  fireEvent.click(trigger);
+  const menuItem = view.getByRole("button", { name: "修改密码" });
+  menuItem.focus();
+  fireEvent.click(menuItem);
+  await view.findByRole("dialog");
+
+  fireEvent.keyDown(document, { key: "Escape" });
+  await waitFor(() => expect(view.queryByRole("dialog") === null).toBe(true));
+  await waitFor(() => expect(document.activeElement === trigger).toBe(true));
+
+  // Case 2: activeElement was document.body when the dialog opened (e.g. non-focusing click)
+  fireEvent.click(trigger);
+  const menuItem2 = view.getByRole("button", { name: "修改密码" });
+  (document.activeElement as HTMLElement | null)?.blur?.();
+  fireEvent.click(menuItem2);
+  await view.findByRole("dialog");
+
+  fireEvent.click(view.getByRole("button", { name: "取消" }));
+  await waitFor(() => expect(view.queryByRole("dialog") === null).toBe(true));
+  await waitFor(() => expect(document.activeElement === trigger).toBe(true));
+});

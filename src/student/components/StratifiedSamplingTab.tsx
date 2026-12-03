@@ -73,6 +73,7 @@ export interface StratifiedSamplingTabProps {
     n: number;
     N: number;
     taskId: number | undefined;
+    observedVersion: number | undefined;
     populationStats: Record<string, Record<string, number>>;
     numericFields: string[];
     analysisTarget: AnalysisTarget | null | undefined;
@@ -88,6 +89,7 @@ export interface StratifiedSamplingTabProps {
     setExecutionTime: (ms: number) => void;
     refreshRequired: boolean;
     onRefreshRequired: () => void;
+    disabled?: boolean;
     runButtonVariant?: "default" | "secondary" | "outline";
 }
 
@@ -95,6 +97,7 @@ export function StratifiedSamplingTab({
     n,
     N,
     taskId,
+    observedVersion,
     populationStats,
     numericFields,
     analysisTarget,
@@ -110,6 +113,7 @@ export function StratifiedSamplingTab({
     setExecutionTime,
     refreshRequired,
     onRefreshRequired,
+    disabled = false,
     runButtonVariant = "default",
 }: StratifiedSamplingTabProps) {
     const [stratifyBy, setStratifyBy] = useState(() => resolveStratifyBy(populationStats, initialResult?.stratifyBy));
@@ -252,7 +256,7 @@ export function StratifiedSamplingTab({
     };
 
     const executeStratified = useCallback(async () => {
-        if (!taskId || refreshRequired) return;
+        if (!taskId || observedVersion === undefined || disabled || refreshRequired) return;
         const opener = typeof document !== "undefined"
             && document.activeElement instanceof HTMLElement
             && document.activeElement !== document.body
@@ -270,7 +274,7 @@ export function StratifiedSamplingTab({
         try {
             const { seed, error: seedError } = parseSeed(stratifiedSeed);
             if (seedError) { toast.error(seedError); setExecuting(null); return; }
-            const res = await experimentApi.executeSampling(taskId, "stratified", {
+            const res = await experimentApi.executeSampling(taskId, observedVersion, "stratified", {
                 stratifyBy,
                 layers: layersPayload,
                 seed,
@@ -291,7 +295,7 @@ export function StratifiedSamplingTab({
         } finally {
             setExecuting(null);
         }
-    }, [taskId, layers, stratifiedSeed, stratifyBy, parseSeed, setExecuting, setExecutionTime, onResult, onAnimate, buildSavePayload, refreshRequired, onRefreshRequired]);
+    }, [taskId, observedVersion, disabled, layers, stratifiedSeed, stratifyBy, parseSeed, setExecuting, setExecutionTime, onResult, onAnimate, buildSavePayload, refreshRequired, onRefreshRequired]);
 
     const handleApplyFromComparison = (
         _method: string,
@@ -491,7 +495,7 @@ export function StratifiedSamplingTab({
                                     <Button
                                         variant={runButtonVariant}
                                         onClick={() => void executeStratified()}
-                                        disabled={executing !== null || !isStratifiedValid || layers.length === 0 || refreshRequired}
+                                        disabled={executing !== null || !isStratifiedValid || layers.length === 0 || refreshRequired || disabled || observedVersion === undefined}
                                         data-testid="student-sampling-stratified-run"
                                         className="px-5"
                                     >
@@ -507,7 +511,7 @@ export function StratifiedSamplingTab({
                                 <SamplingSuccessState
                                     summary={`按 ${FIELD_LABELS[stratifyBy] || stratifyBy} 分层，共抽取 ${getSamplingResultCount("stratified", result)} 个样本${executionTime !== null ? `，耗时 ${executionTime} ms` : ""}`}
                                     onRerun={() => void executeStratified()}
-                                    disabled={executing !== null || !isStratifiedValid || layers.length === 0 || refreshRequired}
+                                    disabled={executing !== null || !isStratifiedValid || layers.length === 0 || refreshRequired || disabled || observedVersion === undefined}
                                     rerunTestId="student-sampling-stratified-rerun"
                                     rerunLabel="重新执行分层抽样"
                                     rerunRef={rerunRef}

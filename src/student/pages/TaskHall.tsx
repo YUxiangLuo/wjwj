@@ -258,8 +258,8 @@ function TaskCard({ task }: TaskCardProps) {
                         </div>
                     )}
 
-                    <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3.5">
-                        <div className="min-w-0 flex-1 space-y-0.5 tabular-nums">
+                    <div className="mt-auto flex flex-col gap-3 border-t border-border pt-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 tabular-nums">
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                                 {disabled ? (
                                     <span className="text-meta font-medium text-muted-foreground">
@@ -273,7 +273,10 @@ function TaskCard({ task }: TaskCardProps) {
                                     <span className="text-meta text-muted-foreground">长期开放</span>
                                 )}
                             </div>
-                            <div className="truncate text-meta text-muted-foreground">
+                            <div
+                                className="whitespace-nowrap text-meta text-muted-foreground"
+                                data-testid={`student-task-deadline-${task.id}`}
+                            >
                                 {notOpenYet
                                     ? `开放：${formatDateTime(task.publishedAt)}`
                                     : task.deadline
@@ -282,7 +285,7 @@ function TaskCard({ task }: TaskCardProps) {
                             </div>
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-1.5">
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
                             {task.status === "rejected" && (
                                 <Button asChild variant="ghost" size="sm" className="px-2.5">
                                     <Link to={`/task/${task.id}/result`} aria-label={`查看${task.name}退回快照`}>

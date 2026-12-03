@@ -22,7 +22,7 @@ const mockExperimentApi = {
         payload,
     })),
     saveWaveQuestionnaire: mock(async () => ({ success: true, data: null as ExperimentData | null })),
-    executeSampling: mock(async () => ({ success: true, data: { success: true, result: { completed: true, sampleCount: 80 } } })),
+    executeSampling: mock(async (_taskId: number, _observedVersion: number, _method: string, _params: unknown) => ({ success: true, data: { success: true, result: { completed: true, sampleCount: 80 } } })),
     dispatchFieldwork: mock(async () => ({ success: true, data: null as ExperimentData | null })),
     updateCleaningConfig: mock(async () => ({ success: true, data: null as ExperimentData | null })),
     createRefinementWave: mock(async () => ({ success: true, data: null as ExperimentData | null })),
@@ -435,5 +435,119 @@ describe("Stage 4 AdaptiveRefinementStage step-flow, proportion validation & dis
         expect(savedPayload.nonResponseRate).toBe(0.125);
         expect(savedPayload.recommendedSize).toBe(318);
         expect(validateSamplePlanForSubmit(savedPayload, 1000, "proportion", { minimumSampleSize: 1 })).toBeNull();
+    });
+
+    test("V-18 & V-04: passes otherBoundFields to Stage 4 VariableBindingDialog and threads observedVersion in Stage 4 executeSampling", async () => {
+        const requireRefresh = mock(() => undefined);
+        const wave1 = makeVipWave(1, {
+            samplingResults: { simple: { completed: true, sampleCount: 35 } },
+            diagnostics: { simple: makeVipDiag("simple") },
+        });
+        const baseWave2 = makeVipWave(2, {
+            samplePlan: {
+                estimationType: "proportion",
+                confidenceLevel: "95",
+                marginOfError: 5,
+                designEffect: 1,
+                nonResponseRate: 0.23,
+                recommendedSize: 120,
+                finalSampleSize: 120,
+            },
+        });
+        // Add a second single-choice question with the same 2 categories so it can inspect Q1's bound variable in VariableBindingDialog
+        const wave2WithExtraSingle = {
+            ...baseWave2,
+            questionnaire: {
+                ...baseWave2.questionnaire,
+                questions: [
+                    ...baseWave2.questionnaire.questions,
+                    {
+                        id: "vq_dup_check",
+                        type: "single" as const,
+                        content: "备选续费意愿确认题",
+                        options: ["明确续费", "暂不续费"],
+                    },
+                ],
+            },
+        };
+        const exp: ExperimentData = {
+            id: 409,
+            taskId: 4,
+            version: 11,
+            currentStage: 4,
+            activeWaveNumber: 2,
+            status: "in_progress",
+            questionnaire: wave2WithExtraSingle.questionnaire,
+            samplePlan: wave2WithExtraSingle.samplePlan,
+            samplingResults: null,
+            waves: [wave1, wave2WithExtraSingle],
+            adjustmentPlan: {
+                identifiedIssues: ["unmeasured_variables"],
+                plannedActions: ["revise_questionnaire", "upgrade_sampling_design"],
+                rationale: "核对变量绑定并重新执行正式轮抽样。",
+            },
+            reportContent: null,
+            stage1CompletedAt: "2026-11-23T00:00:00Z",
+            stage2CompletedAt: "2026-11-23T00:05:00Z",
+            stage3CompletedAt: "2026-11-23T00:10:00Z",
+            stage4CompletedAt: null,
+            populationSize: 200,
+            analysisTarget: { inferred: false, target: { kind: "proportion", field: "续费意向", value: "明确续费" } },
+            samplingPolicy: { version: 1, methods: { simple: "required", stratified: "optional", systematic: "optional", pps: "disabled" } },
+        };
+        mockContextValue = {
+            experiment: exp,
+            populationSize: 200,
+            isSaving: false,
+            refreshRequired: false,
+            requireRefresh,
+            updateExperiment: (next) => { mockContextValue.experiment = next; },
+            reloadExperiment: async () => undefined,
+            completeStage: async () => true,
+        };
+
+        const view = render(<AdaptiveRefinementStage onPrev={() => undefined} />);
+        await waitFor(() => expect(mockExperimentApi.getStats).toHaveBeenCalled());
+
+        // V-18: open VariableBindingDialog on the newly added unbound single question (last "关联变量" button)
+        const bindButtons = await waitFor(() => view.getAllByRole("button", { name: "关联变量" }));
+        fireEvent.click(bindButtons[bindButtons.length - 1]!);
+
+        const dialog = await view.findByRole("dialog");
+        expect(dialog.textContent).toContain("备选续费意愿确认题");
+        const selectTrigger = view.getByRole("combobox", { name: "选择变量字段" });
+        fireEvent.keyDown(selectTrigger, { key: "ArrowDown" });
+        const boundOption = await waitFor(() => view.getByRole("option", { name: /续费意向.*已在 Q1 绑定/ }));
+        expect(boundOption.textContent).toContain("· 已在 Q1 绑定");
+
+        fireEvent.click(boundOption);
+        await waitFor(() => {
+            expect(dialog.textContent).toContain("字段「续费意向」已在第 Q1 题绑定，建议避免重复测量同一指标");
+        });
+        fireEvent.click(view.getByRole("button", { name: "取消" }));
+        await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+
+        // V-04: Step 3 formal sampling threads experiment.version (11) and calls requireRefresh on VERSION_CONFLICT
+        fireEvent.mouseDown(view.getByTestId("student-refinement-tab-sampling"), { button: 0 });
+        const runSimpleBtn = await waitFor(() => view.getByTestId("student-sampling-simple-run"));
+        await act(async () => {
+            fireEvent.click(runSimpleBtn);
+        });
+        expect(mockExperimentApi.executeSampling).toHaveBeenCalledTimes(1);
+        expect(mockExperimentApi.executeSampling.mock.calls[0]).toEqual([
+            4,
+            11,
+            "simple",
+            { sampleSize: 120, seed: undefined },
+        ]);
+
+        mockExperimentApi.executeSampling.mockResolvedValueOnce({
+            success: false,
+            error: { code: "VERSION_CONFLICT", message: "实验记录已发生变化，请刷新后重试" },
+        } as never);
+        await act(async () => {
+            fireEvent.click(runSimpleBtn);
+        });
+        expect(requireRefresh).toHaveBeenCalledTimes(1);
     });
 });

@@ -249,10 +249,11 @@ export function SamplingExecution({ onPrev }: SamplingExecutionProps) {
     }, []);
 
     const taskId = experiment?.taskId;
+    const observedVersion = experiment?.version;
 
     // Execute sampling with real API
     const executeSimple = async () => {
-        if (!taskId || !hasValidSamplePlan || refreshRequired) return;
+        if (!taskId || observedVersion === undefined || !hasValidSamplePlan || refreshRequired) return;
         rememberAnimationOpener();
         setExecuting("simple");
         setAnimation(null);
@@ -260,7 +261,7 @@ export function SamplingExecution({ onPrev }: SamplingExecutionProps) {
         try {
             const { seed, error: seedError } = parseSeed(simpleSeed);
             if (seedError) { toast.error(seedError); setExecuting(null); return; }
-            const res = await experimentApi.executeSampling(taskId, "simple", {
+            const res = await experimentApi.executeSampling(taskId, observedVersion, "simple", {
                 sampleSize: n,
                 seed,
             });
@@ -282,7 +283,7 @@ export function SamplingExecution({ onPrev }: SamplingExecutionProps) {
     };
 
     const executeSystematic = async () => {
-        if (!taskId || !hasValidSamplePlan || systematicInterval === null || refreshRequired) return;
+        if (!taskId || observedVersion === undefined || !hasValidSamplePlan || systematicInterval === null || refreshRequired) return;
         rememberAnimationOpener();
         setExecuting("systematic");
         setAnimation(null);
@@ -290,7 +291,7 @@ export function SamplingExecution({ onPrev }: SamplingExecutionProps) {
         try {
             const { seed, error: seedError } = parseSeed(systematicSeed);
             if (seedError) { toast.error(seedError); setExecuting(null); return; }
-            const res = await experimentApi.executeSampling(taskId, "systematic", {
+            const res = await experimentApi.executeSampling(taskId, observedVersion, "systematic", {
                 seed,
             });
             if (res.success && res.data?.result) {
@@ -311,7 +312,7 @@ export function SamplingExecution({ onPrev }: SamplingExecutionProps) {
     };
 
     const executePPS = async () => {
-        if (!taskId || !hasValidSamplePlan || !ppsSizeField || ppsEligibleFields.length === 0 || refreshRequired) return;
+        if (!taskId || observedVersion === undefined || !hasValidSamplePlan || !ppsSizeField || ppsEligibleFields.length === 0 || refreshRequired) return;
         rememberAnimationOpener();
         setExecuting("pps");
         setAnimation(null);
@@ -319,7 +320,7 @@ export function SamplingExecution({ onPrev }: SamplingExecutionProps) {
         try {
             const { seed, error: seedError } = parseSeed(ppsSeed);
             if (seedError) { toast.error(seedError); setExecuting(null); return; }
-            const res = await experimentApi.executeSampling(taskId, "pps", {
+            const res = await experimentApi.executeSampling(taskId, observedVersion, "pps", {
                 sizeField: ppsSizeField,
                 sampleSize: ppsSampleSize,
                 seed,
@@ -804,6 +805,7 @@ export function SamplingExecution({ onPrev }: SamplingExecutionProps) {
                         n={n}
                         N={N}
                         taskId={taskId}
+                        observedVersion={observedVersion}
                         populationStats={populationStats}
                         numericFields={numericFields}
                         analysisTarget={experiment?.analysisTarget?.target}

@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import { MaterialThemeProvider } from "@/components/MaterialThemeProvider";
 import { RouteErrorBoundary } from "@/components/PageErrorBoundary";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { BarChart3, Calendar, Compass, GraduationCap, KeyRound, LayoutDashboard, LogOut, Megaphone, School, Users } from "lucide-react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -72,6 +72,7 @@ function AdminWorkspace({ user, onLogout }: { user: AdminUser; onLogout: () => P
     const location = useLocation();
     const [passwordOpen, setPasswordOpen] = useState(false);
     const [loggingOut, setLoggingOut] = useState(false);
+    const passwordTriggerRef = useRef<HTMLButtonElement>(null);
     const passwordChange = usePasswordChange({
         policy: ADMIN_PASSWORD_POLICY,
         forbiddenSubstrings: [user.username],
@@ -122,6 +123,7 @@ function AdminWorkspace({ user, onLogout }: { user: AdminUser; onLogout: () => P
                 headerActions={
                     <div className="flex shrink-0 items-center gap-2">
                         <Button
+                            ref={passwordTriggerRef}
                             type="button"
                             variant="outline"
                             size="sm"
@@ -168,6 +170,7 @@ function AdminWorkspace({ user, onLogout }: { user: AdminUser; onLogout: () => P
                     if (!nextOpen) passwordChange.reset();
                     setPasswordOpen(nextOpen);
                 }}
+                fallbackFocusRef={passwordTriggerRef}
                 title="修改密码"
                 description="管理员新密码须至少 12 位，包含字母、数字和特殊字符，且不能包含用户名。"
                 form={passwordChange.form}

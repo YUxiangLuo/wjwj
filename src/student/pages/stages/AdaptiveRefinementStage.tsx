@@ -43,6 +43,7 @@ import {
     autoBindQuestionnaireVariables,
     evaluateQuestionnaireBurden,
     resolveFieldworkConfig,
+    resolveQuestionBoundFields,
     type CleaningConfig,
 } from "@/domain/fieldwork";
 import { calculateSampleSizeStepDetails, finitePopulationS2ToSigma2 } from "../../experiment/sample-plan";
@@ -536,7 +537,7 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
     };
 
     const handleRunMethod = async (method: Exclude<MethodKey, "stratified">) => {
-        if (!taskId || lockedTargetN <= 0 || executingMethod || refreshRequired) return;
+        if (!taskId || !experiment || lockedTargetN <= 0 || executingMethod || refreshRequired) return;
         const parsedSeed = parseOptionalSeed(samplingSeed);
         if (parsedSeed === null) {
             toast.error("随机种子需为整数");
@@ -551,7 +552,7 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                     : method === "systematic"
                         ? { seed: parsedSeed }
                         : { sizeField: ppsSizeField, sampleSize: ppsSampleSize, seed: parsedSeed };
-            const res = await experimentApi.executeSampling(taskId, method, params);
+            const res = await experimentApi.executeSampling(taskId, experiment.version, method, params);
             if (res.success) {
                 setExecutionTime(Math.round(performance.now() - start));
                 await reloadExperiment();
@@ -1503,6 +1504,7 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                                             n={lockedTargetN}
                                             N={N}
                                             taskId={taskId}
+                                            observedVersion={experiment?.version}
                                             populationStats={populationStats}
                                             numericFields={numericFields}
                                             analysisTarget={analysisTarget}
@@ -1731,6 +1733,13 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                     question={bindingQuestion}
                     dictionary={dictionary}
                     taskId={taskId}
+                    otherBoundFields={new Map(
+                        qList.flatMap((item, idx) =>
+                            item.id === bindingQuestion.id
+                                ? []
+                                : resolveQuestionBoundFields(item).map((f) => [f, idx + 1] as const),
+                        ),
+                    )}
                     onConfirm={(updated) => setQList((prev) => prev.map((item) => (item.id === updated.id ? updated : item)))}
                 />
             )}

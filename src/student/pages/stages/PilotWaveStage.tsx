@@ -285,6 +285,18 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
 
     const planSavedSize = savedPlan?.finalSampleSize ?? 0;
     const hasSavedPlan = planSavedSize >= 1;
+    const isPlanDirty = useMemo(() => {
+        if (!savedPlan || planValidationError !== null) return false;
+        return savedPlan.finalSampleSize !== effectiveFinalSize
+            || savedPlan.confidenceLevel !== confidenceLevel
+            || Math.abs(savedPlan.marginOfError - marginOfError) > 1e-6
+            || Math.abs(savedPlan.designEffect - designEffect) > 1e-6
+            || Math.abs(savedPlan.nonResponseRate - safeNrrFraction) > 1e-6
+            || (estimationType === "mean" && (
+                (savedPlan.varianceSource ?? "prior_estimate") !== varianceSource
+                || (activeVariance != null && savedPlan.populationVariance != null && Math.abs(savedPlan.populationVariance - activeVariance) > 1e-3)
+            ));
+    }, [savedPlan, planValidationError, effectiveFinalSize, confidenceLevel, marginOfError, designEffect, safeNrrFraction, estimationType, varianceSource, activeVariance]);
 
     const parseOptionalSeed = (raw: string): number | undefined | null => {
         const trimmed = raw.trim();
@@ -295,7 +307,7 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
     };
 
     const handleRunSampling = async (method: Exclude<MethodKey, "stratified">) => {
-        if (!taskId || !hasSavedPlan || executingMethod || refreshRequired) return;
+        if (!taskId || !experiment || !hasSavedPlan || isPlanDirty || planValidationError !== null || executingMethod || refreshRequired) return;
         const parsedSeed = parseOptionalSeed(samplingSeed);
         if (parsedSeed === null) {
             toast.error("随机种子需为整数");
@@ -310,7 +322,7 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
                     : method === "systematic"
                         ? { seed: parsedSeed }
                         : { sizeField: ppsSizeField, sampleSize: planSavedSize, seed: parsedSeed };
-            const res = await experimentApi.executeSampling(taskId, method, params);
+            const res = await experimentApi.executeSampling(taskId, experiment.version, method, params);
             if (res.success) {
                 setExecutionTime(Math.round(performance.now() - start));
                 await reloadExperiment();
@@ -371,18 +383,6 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
         return completedPilotMethods.find((m) => Boolean(wave1?.diagnostics?.[m])) ?? null;
     }, [activeMethod, completedPilotMethods, wave1?.diagnostics]);
     const pilotDiag = dispatchedDiagMethod ? wave1?.diagnostics?.[dispatchedDiagMethod] ?? null : null;
-    const isPlanDirty = useMemo(() => {
-        if (!savedPlan || planValidationError !== null) return false;
-        return savedPlan.finalSampleSize !== effectiveFinalSize
-            || savedPlan.confidenceLevel !== confidenceLevel
-            || Math.abs(savedPlan.marginOfError - marginOfError) > 1e-6
-            || Math.abs(savedPlan.designEffect - designEffect) > 1e-6
-            || Math.abs(savedPlan.nonResponseRate - safeNrrFraction) > 1e-6
-            || (estimationType === "mean" && (
-                (savedPlan.varianceSource ?? "prior_estimate") !== varianceSource
-                || (activeVariance != null && savedPlan.populationVariance != null && Math.abs(savedPlan.populationVariance - activeVariance) > 1e-3)
-            ));
-    }, [savedPlan, planValidationError, effectiveFinalSize, confidenceLevel, marginOfError, designEffect, safeNrrFraction, estimationType, varianceSource, activeVariance]);
     const canCompletePilot = hasSavedPlan && planValidationError === null && !isPlanDirty && allPilotMethodsDispatched;
     const needsStep1Save = !hasSavedPlan || isPlanDirty;
     const needsStep2Sample = !needsStep1Save && completedPilotMethods.length === 0;
@@ -720,6 +720,41 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
                                     请先完成上方「步骤 1 · 保存首轮样本量方案」，再抽取试投受访者名单。
                                 </div>
                             ) : (
+                                <>
+                                    {isPlanDirty && (
+                                        <div
+                                            role="status"
+                                            data-testid="student-pilot-unsaved-plan-warning"
+                                            className="flex flex-wrap items-center justify-between gap-3 rounded-surface border border-warning-border bg-warning-muted px-4 py-3 text-meta text-warning"
+                                        >
+                                            <span className="flex items-center gap-2">
+                                                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                                {effectiveFinalSize !== planSavedSize
+                                                    ? `步骤 1 样本量参数已修改但尚未保存（待保存 ${effectiveFinalSize} 份，当前已保存为 ${planSavedSize} 份），请先保存后再执行抽样。`
+                                                    : `步骤 1 样本量参数已修改但尚未保存（当前已保存为 ${planSavedSize} 份），请先保存后再执行抽样。`}
+                                            </span>
+                                            <Button
+                                                type="button"
+                                                variant="secondary"
+                                                size="sm"
+                                                className="h-8 px-3 text-meta"
+                                                disabled={savingPlan || refreshRequired}
+                                                onClick={() => void handleSavePilotPlan()}
+                                            >
+                                                保存新方案（{effectiveFinalSize} 份）
+                                            </Button>
+                                        </div>
+                                    )}
+                                    {planValidationError !== null && (
+                                        <div
+                                            role="status"
+                                            data-testid="student-pilot-invalid-plan-warning"
+                                            className="flex items-center gap-2 rounded-surface border border-warning-border bg-warning-muted px-4 py-3 text-meta text-warning"
+                                        >
+                                            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                            步骤 1 样本量参数存在未修正错误（{planValidationError}），请先修正并保存后再执行抽样。
+                                        </div>
+                                    )}
                                 <Tabs value={activeMethod} onValueChange={(v) => setActiveMethod(v as MethodKey)} className="space-y-4">
                                     <TabsList className="h-auto flex-wrap gap-1 rounded-control bg-muted p-1">
                                         {enabledMethods.map((method) => (
@@ -791,7 +826,9 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
                                                             }
                                                             onClick={() => void handleRunSampling(method)}
                                                             disabled={
-                                                                executingMethod !== null
+                                                                isPlanDirty
+                                                                || planValidationError !== null
+                                                                || executingMethod !== null
                                                                 || refreshRequired
                                                                 || (method === "pps" && !ppsSizeField)
                                                             }
@@ -832,6 +869,7 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
                                                 n={planSavedSize}
                                                 N={N}
                                                 taskId={taskId}
+                                                observedVersion={experiment?.version}
                                                 populationStats={populationStats}
                                                 numericFields={numericFields}
                                                 analysisTarget={analysisTarget}
@@ -846,11 +884,13 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
                                                 setExecutionTime={setExecutionTime}
                                                 refreshRequired={refreshRequired}
                                                 onRefreshRequired={requireRefresh}
+                                                disabled={isPlanDirty || planValidationError !== null}
                                                 runButtonVariant={needsStep2Sample ? "default" : canCompletePilot ? "outline" : "secondary"}
                                             />
                                         </TabsContent>
                                     )}
                                 </Tabs>
+                                </>
                             )}
                         </CardContent>
                     </Card>

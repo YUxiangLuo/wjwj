@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import { MaterialThemeProvider } from "@/components/MaterialThemeProvider";
 import { RouteErrorBoundary } from "@/components/PageErrorBoundary";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { BarChart3, BookOpen, ClipboardList, Download, KeyRound, LayoutDashboard, LogOut, PenLine, School } from "lucide-react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -52,6 +52,7 @@ function TeacherWorkspace({
 }) {
     const location = useLocation();
     const [passwordOpen, setPasswordOpen] = useState(false);
+    const passwordTriggerRef = useRef<HTMLButtonElement>(null);
     const passwordChange = usePasswordChange({
         policy: TEACHER_PASSWORD_POLICY,
         forbiddenSubstrings: [user.employeeId],
@@ -86,6 +87,7 @@ function TeacherWorkspace({
                 headerActions={
                     <div className="flex items-center gap-1">
                         <IconButton
+                            ref={passwordTriggerRef}
                             aria-label="修改密码"
                             variant="ghost"
                             title="修改密码"
@@ -122,6 +124,7 @@ function TeacherWorkspace({
             <PasswordChangeDialog
                 open={passwordOpen}
                 onOpenChange={setPasswordOpen}
+                fallbackFocusRef={passwordTriggerRef}
                 title="修改密码"
                 description="输入当前密码并设置新密码。"
                 form={passwordChange.form}
