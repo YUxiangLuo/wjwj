@@ -37,16 +37,20 @@ describe("Executive BI ECharts theme helpers", () => {
         const fallbackTokens = getExecutiveChartTokens();
         expect(fallbackTokens.chart1).toBe(EXECUTIVE_CHART_FALLBACK_TOKENS.chart1);
         expect(fallbackTokens.chart2).toBe("#0b57d0");
+        expect(fallbackTokens.chart4).toBe("#6a1b9a");
+        expect(fallbackTokens.chart5).toBe("#cc5f00");
+        expect(fallbackTokens.chart6).toBe("#c42072");
         expect(fallbackTokens.primary).toBe("#0b57d0");
+        expect(fallbackTokens.tertiary).toBe("#006a71");
         expect(fallbackTokens.success).toBe("#146c2e");
         expect(fallbackTokens.warning).toBe("#8c4a00");
         expect(fallbackTokens.info).toBe("#00639b");
         expect(fallbackTokens.destructive).toBe("#b3261e");
         expect(fallbackTokens.auxiliary).toBe("#65558f");
-        expect(fallbackTokens.foreground).toBe("#1f1f1f");
-        expect(fallbackTokens.mutedForeground).toBe("#444746");
+        expect(fallbackTokens.foreground).toBe("#1b1f24");
+        expect(fallbackTokens.mutedForeground).toBe("#3e444c");
         expect(fallbackTokens.popover).toBe("#ffffff");
-        expect(fallbackTokens.border).toBe("#dde3ea");
+        expect(fallbackTokens.border).toBe("#cdd7e4");
         expect(fallbackTokens.chartSeries.length).toBe(8);
         expect(resolveChartToneColor("primary", fallbackTokens)).toBe("#0b57d0");
         expect(resolveChartToneColor("success", fallbackTokens)).toBe("#146c2e");
@@ -63,7 +67,7 @@ describe("Executive BI ECharts theme helpers", () => {
         const tooltip = buildExecutiveTooltip();
         expect(tooltip.extraCssText).toBe(EXECUTIVE_TOOLTIP_EXTRA_CSS);
         expect(tooltip.backgroundColor).toBe("#ffffff");
-        expect(tooltip.borderColor).toBe("#dde3ea");
+        expect(tooltip.borderColor).toBe("#cdd7e4");
 
         const valueAxis = buildExecutiveValueAxis({ name: "有效样本量" });
         expect(valueAxis.name).toBe("有效样本量");

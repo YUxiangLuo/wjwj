@@ -9,7 +9,7 @@ export const CHART_FONT_FAMILY =
     '"Roboto", "Noto Sans SC", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 
 export const EXECUTIVE_TOOLTIP_EXTRA_CSS =
-    "border-radius: 12px; box-shadow: 0 8px 24px rgba(31, 31, 31, 0.12); font-variant-numeric: tabular-nums;";
+    "border-radius: 12px; box-shadow: 0 8px 24px rgba(27, 31, 36, 0.12); font-variant-numeric: tabular-nums;";
 
 /**
  * Exact hex fallbacks matching `:root` in `styles/theme.css` so ECharts renders
@@ -20,38 +20,41 @@ export const EXECUTIVE_CHART_FALLBACK_TOKENS = {
     chart1: "#5f6368",
     chart2: "#0b57d0",
     chart3: "#007b83",
-    chart4: "#7627bb",
-    chart5: "#e37400",
-    chart6: "#b06000",
+    chart4: "#6a1b9a",
+    chart5: "#cc5f00",
+    chart6: "#c42072",
     chart7: "#146c2e",
     chart8: "#b3261e",
     primary: "#0b57d0",
     primaryMuted: "#edf2fc",
     primaryBorder: "#a8c7fa",
+    tertiary: "#006a71",
+    tertiaryMuted: "#e0f4f5",
+    tertiaryBorder: "#9bd8dc",
     success: "#146c2e",
-    successMuted: "#e6f4ea",
-    successBorder: "#ceead6",
+    successMuted: "#e4f4e8",
+    successBorder: "#a8dab5",
     warning: "#8c4a00",
-    warningMuted: "#fef7e0",
-    warningBorder: "#fde293",
+    warningMuted: "#fef3d6",
+    warningBorder: "#f5cc7a",
     info: "#00639b",
-    infoMuted: "#e8f0fe",
-    infoBorder: "#c2e7ff",
+    infoMuted: "#e2f2ff",
+    infoBorder: "#99d0fa",
     destructive: "#b3261e",
     destructiveMuted: "#fce8e6",
-    destructiveBorder: "#f9dedc",
+    destructiveBorder: "#f2b8b5",
     auxiliary: "#65558f",
     auxiliaryStrong: "#4f378b",
-    auxiliaryMuted: "#f3edf7",
-    auxiliaryBorder: "#eaddff",
-    foreground: "#1f1f1f",
-    mutedForeground: "#444746",
-    background: "#f8fafd",
+    auxiliaryMuted: "#f2ebfa",
+    auxiliaryBorder: "#d0bcff",
+    foreground: "#1b1f24",
+    mutedForeground: "#3e444c",
+    background: "#eff3f9",
     card: "#ffffff",
     popover: "#ffffff",
-    popoverForeground: "#1f1f1f",
-    border: "#dde3ea",
-    muted: "#f0f4f9",
+    popoverForeground: "#1b1f24",
+    border: "#cdd7e4",
+    muted: "#e8eef6",
 } as const;
 
 export type ChartSemanticTone =
@@ -79,6 +82,9 @@ export interface ExecutiveChartTokens {
     primary: string;
     primaryMuted: string;
     primaryBorder: string;
+    tertiary: string;
+    tertiaryMuted: string;
+    tertiaryBorder: string;
     success: string;
     successMuted: string;
     successBorder: string;
@@ -158,6 +164,9 @@ export function getExecutiveChartTokens(): ExecutiveChartTokens {
         primary: readCssToken("--primary", f.primary, style),
         primaryMuted: readCssToken("--primary-muted", f.primaryMuted, style),
         primaryBorder: readCssToken("--primary-border", f.primaryBorder, style),
+        tertiary: readCssToken("--tertiary", f.tertiary, style),
+        tertiaryMuted: readCssToken("--tertiary-muted", f.tertiaryMuted, style),
+        tertiaryBorder: readCssToken("--tertiary-border", f.tertiaryBorder, style),
         success: readCssToken("--success", f.success, style),
         successMuted: readCssToken("--success-muted", f.successMuted, style),
         successBorder: readCssToken("--success-border", f.successBorder, style),
@@ -365,7 +374,7 @@ export function buildExecutiveTooltip(
                 type: "dashed",
             },
             shadowStyle: {
-                color: "rgba(31, 31, 31, 0.04)",
+                color: "rgba(27, 31, 36, 0.04)",
             },
             ...axisPointer,
         },

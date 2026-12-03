@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
+    PORTAL_SCOPES,
+    THEME_CONTRAST_CONTRACTS,
     contrastRatio,
     countDecorativeEffectClasses,
     countHardcodedPaletteClasses,
@@ -12,7 +14,9 @@ import {
     countNonSemanticShadowClasses,
     countResponsiveViewportClasses,
     countSemanticAlphaClasses,
+    hasPortalThemeBlock,
     readThemeHex,
+    readThemePalette,
 } from "./check-styles";
 
 describe("style guard", () => {
@@ -28,18 +32,23 @@ describe("style guard", () => {
         expect(themeCss).toContain('@source not "../src/test-utils";');
     });
 
-    test("enforces the desktop-only document contract", async () => {
+    test("enforces the desktop-only document contract and zero-FOUC Option B portal attributes", async () => {
         const themeCss = await Bun.file("styles/theme.css").text();
         const appHtml = await Promise.all([
-            Bun.file("src/admin/admin.html").text(),
-            Bun.file("src/teacher/teacher.html").text(),
-            Bun.file("src/student/student.html").text(),
-        ]);
+            ["admin", Bun.file("src/admin/admin.html").text()],
+            ["teacher", Bun.file("src/teacher/teacher.html").text()],
+            ["student", Bun.file("src/student/student.html").text()],
+        ].map(async ([portal, promise]) => [portal as string, await promise] as const));
 
         expect(themeCss).toContain("--breakpoint-*: initial;");
         expect(themeCss).toMatch(/html,\s*\n\s*body,\s*\n\s*#root\s*\{\s*\n\s*min-width:\s*64rem;/m);
         expect(themeCss).not.toMatch(/@media\s*[^\{]*(?:(?:min|max)-width|orientation|(?:any-)?pointer|hover)|@container\b/i);
-        for (const html of appHtml) expect(html).not.toMatch(/<meta\s+name=["']viewport["']/i);
+        expect(themeCss).toContain("NotoSansSC-Regular.woff2");
+        expect(themeCss).toContain("NotoSansSC-SemiBold.woff2");
+        for (const [portal, html] of appHtml) {
+            expect(html).not.toMatch(/<meta\s+name=["']viewport["']/i);
+            expect(html).toContain(`data-portal="${portal}"`);
+        }
     });
 
     test("detects viewport-responsive utilities without confusing component sizes", () => {
@@ -49,41 +58,56 @@ describe("style guard", () => {
 
     test("requires semantic shape and elevation classes in maintained design-system files", () => {
         expect(countNonSemanticRadiusClasses("rounded-xs rounded-sm rounded-md rounded-2xl rounded-control rounded-pill rounded-full")).toBe(5);
-        expect(countNonSemanticShadowClasses("shadow-2xs shadow-sm shadow-lg shadow-surface shadow-primary/20")).toBe(3);
+        expect(countNonSemanticShadowClasses("shadow-surface shadow-surface-hover shadow-floating")).toBe(0);
+        expect(countNonSemanticShadowClasses("shadow-2xs shadow-sm shadow-md shadow-lg shadow-surface shadow-surface-hover shadow-primary/20")).toBe(4);
     });
 
     test("counts legacy page shape and shadow debt for ratcheting", () => {
         expect(countLegacyRadiusClasses("rounded-xs rounded-sm rounded-md rounded-lg rounded-xl rounded-2xl rounded-feature")).toBe(6);
-        expect(countLegacyShadowClasses("shadow-2xs shadow-xs shadow-sm shadow-2xl shadow-surface")).toBe(4);
-        expect(countLegacyColoredShadowClasses("shadow-primary/20 shadow-info shadow-destructive/20 shadow-card")).toBe(3);
+        expect(countLegacyShadowClasses("shadow-2xs shadow-xs shadow-sm shadow-2xl shadow-surface shadow-surface-hover")).toBe(4);
+        expect(countLegacyColoredShadowClasses("shadow-primary/20 shadow-tertiary/20 shadow-info shadow-destructive/20 shadow-card")).toBe(4);
     });
 
     test("rejects raw typography, alpha color composition, and decorative effects", () => {
         expect(countLegacyTypographyClasses("text-xs text-sm text-[11px] text-meta text-body")).toBe(3);
-        expect(countSemanticAlphaClasses("bg-primary/10 border-success/20 text-foreground/90 bg-heatmap-low/50 bg-primary-muted")).toBe(4);
+        expect(countSemanticAlphaClasses("bg-primary/10 border-success/20 text-foreground/90 bg-heatmap-low/50 bg-surface-container-high/50 border-outline-variant/40 bg-primary-container/80 bg-tertiary-muted/50 bg-primary-muted bg-surface-container")).toBe(8);
         expect(countDecorativeEffectClasses("bg-gradient-to-r bg-linear-to-r bg-linear-45 bg-radial bg-conic-180 bg-[linear-gradient(to_right,red,blue)] backdrop-blur-sm hover:scale-105 disabled:opacity-50 transition-all animate-spin")).toBe(10);
-        expect(countDecorativeEffectClasses("bg-primary bg-primary-muted transition-colors animate-spin")).toBe(0);
+        expect(countDecorativeEffectClasses("bg-primary bg-primary-muted transition-colors transition-shadow animate-spin")).toBe(0);
     });
 
-    test("keeps body, muted, navigation, status, and input-boundary contrast readable under MD3 Light", async () => {
+    test("verifies all 162 WCAG contrast contracts across student, teacher, and admin portals", async () => {
         const themeCss = await Bun.file("styles/theme.css").text();
-        const foreground = readThemeHex(themeCss, "foreground");
-        const mutedForeground = readThemeHex(themeCss, "muted-foreground");
-        const background = readThemeHex(themeCss, "background");
-        const card = readThemeHex(themeCss, "card");
-        const navigation = readThemeHex(themeCss, "navigation");
-        const navigationActive = readThemeHex(themeCss, "navigation-active");
-        const navigationActiveForeground = readThemeHex(themeCss, "navigation-active-foreground");
-        const success = readThemeHex(themeCss, "success");
-        const successMuted = readThemeHex(themeCss, "success-muted");
-        const input = readThemeHex(themeCss, "input");
 
-        expect(contrastRatio(foreground!, background!)).toBeGreaterThanOrEqual(4.5);
-        expect(contrastRatio(mutedForeground!, background!)).toBeGreaterThanOrEqual(8);
-        expect(contrastRatio(mutedForeground!, navigation!)).toBeGreaterThanOrEqual(8);
-        expect(contrastRatio(navigationActiveForeground!, navigationActive!)).toBeGreaterThanOrEqual(7);
-        expect(contrastRatio(success!, successMuted!)).toBeGreaterThanOrEqual(4.5);
-        expect(contrastRatio(input!, card!)).toBeGreaterThanOrEqual(4.5);
+        expect(hasPortalThemeBlock(themeCss, "teacher")).toBe(true);
+        expect(hasPortalThemeBlock(themeCss, "admin")).toBe(true);
+        expect(readThemeHex(themeCss, "primary", "student")).toBe("#0b57d0");
+        expect(readThemeHex(themeCss, "primary", "teacher")).toBe("#006a71");
+        expect(readThemeHex(themeCss, "primary", "admin")).toBe("#523a8f");
+        expect(readThemeHex(themeCss, "background", "student")).toBe("#eff3f9");
+        expect(readThemeHex(themeCss, "task-tone-3-accent", "student")).toBe("#9e4700");
+
+        let checked = 0;
+        for (const portal of PORTAL_SCOPES) {
+            const palette = readThemePalette(themeCss, portal);
+            for (const [_label, fgToken, bgToken, min] of THEME_CONTRAST_CONTRACTS) {
+                const fg = palette[fgToken];
+                const bg = palette[bgToken];
+                expect(fg).toBeDefined();
+                expect(bg).toBeDefined();
+                expect(contrastRatio(fg!, bg!)).toBeGreaterThanOrEqual(min);
+                checked += 1;
+            }
+        }
+        expect(checked).toBe(162);
+    });
+
+    test("detects tertiary same-intent filled pairs", () => {
+        const source = `
+            <div className="bg-tertiary">
+                <span className="text-tertiary">不可见</span>
+            </div>
+        `;
+        expect(countJsxSameIntentPairs("TertiaryBroken.tsx", source)).toBe(1);
     });
 
     test("defines shared cursors for enabled and disabled interactive controls", async () => {

@@ -262,7 +262,7 @@ export function AdminApp() {
                     );
 
     return (
-        <MaterialThemeProvider>
+        <MaterialThemeProvider portal="admin">
             {content}
             <AppToaster />
         </MaterialThemeProvider>

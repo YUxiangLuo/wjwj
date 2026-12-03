@@ -45,7 +45,9 @@ const COLOR_UTILITY_PREFIXES = [
 ] as const;
 
 const STATIC_COLORS = ["white", "black"] as const;
-const SEMANTIC_INTENT_COLORS = ["primary", "success", "warning", "info", "destructive", "auxiliary"] as const;
+const SEMANTIC_INTENT_COLORS = ["primary", "tertiary", "success", "warning", "info", "destructive", "auxiliary"] as const;
+export const PORTAL_SCOPES = ["student", "teacher", "admin"] as const;
+export type PortalScope = (typeof PORTAL_SCOPES)[number];
 
 const MAX_HARDCODED_COLOR_CLASSES = 0;
 const MAX_DARK_CLASSES = 0;
@@ -81,12 +83,15 @@ const semanticAlphaTextClassPattern = new RegExp(`text-(?:${semanticIntentPatter
 const semanticColorRolePattern = [
     "background",
     "foreground",
+    "surface(?:-container(?:-(?:lowest|low|default|high|highest))?)?",
+    "outline(?:-variant)?",
     "card(?:-foreground)?",
     "popover(?:-foreground)?",
-    "primary(?:-(?:hover|active|foreground|muted|border))?",
+    "primary(?:-(?:hover|active|foreground|muted|container|container-foreground|border))?",
     "secondary(?:-foreground)?",
     "muted(?:-foreground)?",
-    "accent(?:-foreground)?",
+    "accent(?:-(?:hover|foreground))?",
+    "tertiary(?:-(?:hover|foreground|muted|container|container-foreground|border))?",
     "destructive(?:-(?:hover|foreground|muted|border))?",
     "success(?:-(?:hover|foreground|muted|border))?",
     "warning(?:-(?:hover|foreground|muted|border))?",
@@ -108,7 +113,7 @@ const rawRadiusClassPattern = /(?<![\w-])(?:rounded|rounded-(?:xs|sm|md|lg|xl|2x
 const rawShadowClassPattern = /(?<![\w-])(?:shadow(?=[\s"'`])|shadow-(?:2xs|xs|sm|md|lg|xl|2xl|inner|\[[^\]]+\]))(?![\w-])/g;
 const legacyTypographyClassPattern = /(?<![\w-])text-(?:2xs|xs|sm|base|lg|xl|[2-9]xl|\[(?:[0-9.]+(?:px|rem|em))\])(?![\w-])/g;
 const decorativeEffectClassPattern = /(?<![\w-])(?:bg-(?:gradient|linear|radial|conic)(?:-[^\s"'`]+)?|bg-\[(?:radial|linear|conic)-gradient[^\]]*\]|(?:backdrop-)?blur(?:-[^\s"'`]+)?|(?:hover|group-hover|active):(?:scale|translate)-[^\s"'`]+|(?:disabled|data-\[disabled\]|peer-disabled|group-data-\[disabled=true\]):opacity-[^\s"'`]+|transition-all)(?![\w-])/g;
-const legacyColoredShadowClassPattern = /(?<![\w-])shadow-(?:primary|success|warning|info|destructive|auxiliary)(?:\/[0-9]+)?(?![\w-])/g;
+const legacyColoredShadowClassPattern = /(?<![\w-])shadow-(?:primary|tertiary|success|warning|info|destructive|auxiliary)(?:\/[0-9]+)?(?![\w-])/g;
 const MAX_LEGACY_RADIUS_CLASSES = 0;
 const MAX_LEGACY_SHADOW_CLASSES = 0;
 const MAX_LEGACY_COLORED_SHADOW_CLASSES = 0;
@@ -204,9 +209,97 @@ export function contrastRatio(foreground: string, background: string) {
     return (lighter + 0.05) / (darker + 0.05);
 }
 
-export function readThemeHex(themeCss: string, token: string) {
-    return themeCss.match(new RegExp(`--${token}:\\s*(#[0-9a-f]{6});`, "i"))?.[1] ?? null;
+function parseHexDeclarations(block: string) {
+    const tokens: Record<string, string> = {};
+    for (const match of block.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6});/gi)) {
+        const name = match[1];
+        const value = match[2];
+        if (name && value) tokens[name] = value.toLowerCase();
+    }
+    return tokens;
 }
+
+function readThemeBlock(themeCss: string, selector: string) {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const match = themeCss.match(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`));
+    return match?.[1] ?? null;
+}
+
+export function hasPortalThemeBlock(themeCss: string, portal: Exclude<PortalScope, "student">) {
+    return readThemeBlock(themeCss, `:root[data-portal="${portal}"]`) !== null;
+}
+
+export function readThemePalette(themeCss: string, portal: PortalScope = "student"): Record<string, string> {
+    const rootBlock = readThemeBlock(themeCss, ":root");
+    const baseTokens = rootBlock ? parseHexDeclarations(rootBlock) : parseHexDeclarations(themeCss);
+    const portalBlock = readThemeBlock(themeCss, `:root[data-portal="${portal}"]`);
+    if (!portalBlock) return baseTokens;
+    return {
+        ...baseTokens,
+        ...parseHexDeclarations(portalBlock),
+    };
+}
+
+export function readThemeHex(themeCss: string, token: string, portal: PortalScope = "student") {
+    return readThemePalette(themeCss, portal)[token] ?? null;
+}
+
+export const THEME_CONTRAST_CONTRACTS: ReadonlyArray<readonly [string, string, string, number]> = [
+    ["foreground on background", "foreground", "background", 4.5],
+    ["foreground on card", "foreground", "card", 4.5],
+    ["foreground on surface-container-low", "foreground", "surface-container-low", 4.5],
+    ["foreground on surface-container", "foreground", "surface-container", 4.5],
+    ["foreground on surface-container-high", "foreground", "surface-container-high", 4.5],
+    ["foreground on surface-container-highest", "foreground", "surface-container-highest", 4.5],
+    ["muted foreground on background", "muted-foreground", "background", 8],
+    ["muted foreground on card", "muted-foreground", "card", 8],
+    ["muted foreground on surface-container", "muted-foreground", "surface-container", 7],
+    ["muted foreground on surface-container-high", "muted-foreground", "surface-container-high", 7],
+    ["primary foreground on primary", "primary-foreground", "primary", 4.5],
+    ["primary on primary muted", "primary", "primary-muted", 4.5],
+    ["primary on card", "primary", "card", 4.5],
+    ["primary container foreground on primary container", "primary-container-foreground", "primary-container", 7],
+    ["accent foreground on accent", "accent-foreground", "accent", 7],
+    ["tertiary foreground on tertiary", "tertiary-foreground", "tertiary", 4.5],
+    ["tertiary on tertiary muted", "tertiary", "tertiary-muted", 4.5],
+    ["tertiary container foreground on tertiary container", "tertiary-container-foreground", "tertiary-container", 7],
+    ["navigation foreground on navigation", "navigation-foreground", "navigation", 4.5],
+    ["navigation muted on navigation", "navigation-muted", "navigation", 8],
+    ["navigation active foreground on navigation active", "navigation-active-foreground", "navigation-active", 7],
+    ["success foreground on success", "success-foreground", "success", 4.5],
+    ["success on success muted", "success", "success-muted", 4.5],
+    ["warning foreground on warning", "warning-foreground", "warning", 4.5],
+    ["warning on warning muted", "warning", "warning-muted", 4.5],
+    ["info foreground on info", "info-foreground", "info", 4.5],
+    ["info on info muted", "info", "info-muted", 4.5],
+    ["destructive foreground on destructive", "destructive-foreground", "destructive", 4.5],
+    ["destructive on destructive muted", "destructive", "destructive-muted", 4.5],
+    ["auxiliary foreground on auxiliary", "auxiliary-foreground", "auxiliary", 4.5],
+    ["auxiliary on auxiliary muted", "auxiliary", "auxiliary-muted", 4.5],
+    ["foreground on heatmap low", "foreground", "heatmap-low", 4.5],
+    ["foreground on heatmap moderate", "foreground", "heatmap-moderate", 4.5],
+    ["foreground on heatmap high", "foreground", "heatmap-high", 4.5],
+    ["foreground on heatmap maximum", "foreground", "heatmap-maximum", 4.5],
+    ["input boundary on card", "input", "card", 4.5],
+    ["task-tone-1-accent on task-tone-1-muted", "task-tone-1-accent", "task-tone-1-muted", 4.5],
+    ["task-tone-1-accent on card", "task-tone-1-accent", "card", 4.5],
+    ["foreground on task-tone-1-muted", "foreground", "task-tone-1-muted", 10],
+    ["task-tone-2-accent on task-tone-2-muted", "task-tone-2-accent", "task-tone-2-muted", 4.5],
+    ["task-tone-2-accent on card", "task-tone-2-accent", "card", 4.5],
+    ["foreground on task-tone-2-muted", "foreground", "task-tone-2-muted", 10],
+    ["task-tone-3-accent on task-tone-3-muted", "task-tone-3-accent", "task-tone-3-muted", 4.5],
+    ["task-tone-3-accent on card", "task-tone-3-accent", "card", 4.5],
+    ["foreground on task-tone-3-muted", "foreground", "task-tone-3-muted", 10],
+    ["task-tone-4-accent on task-tone-4-muted", "task-tone-4-accent", "task-tone-4-muted", 4.5],
+    ["task-tone-4-accent on card", "task-tone-4-accent", "card", 4.5],
+    ["foreground on task-tone-4-muted", "foreground", "task-tone-4-muted", 10],
+    ["task-tone-5-accent on task-tone-5-muted", "task-tone-5-accent", "task-tone-5-muted", 4.5],
+    ["task-tone-5-accent on card", "task-tone-5-accent", "card", 4.5],
+    ["foreground on task-tone-5-muted", "foreground", "task-tone-5-muted", 10],
+    ["task-tone-6-accent on task-tone-6-muted", "task-tone-6-accent", "task-tone-6-muted", 4.5],
+    ["task-tone-6-accent on card", "task-tone-6-accent", "card", 4.5],
+    ["foreground on task-tone-6-muted", "foreground", "task-tone-6-muted", 10],
+];
 
 export function countLegacyColoredShadowClasses(text: string) {
     return countMatches(text, legacyColoredShadowClassPattern);
@@ -539,43 +632,29 @@ async function main() {
     const themeCss = await Bun.file("styles/theme.css").text();
     const failures: string[] = [];
 
-    const contrastContracts: Array<[string, string, string, number]> = [
-        ["foreground on background", "foreground", "background", 4.5],
-        ["foreground on card", "foreground", "card", 4.5],
-        ["muted foreground on background", "muted-foreground", "background", 8],
-        ["muted foreground on card", "muted-foreground", "card", 8],
-        ["primary foreground on primary", "primary-foreground", "primary", 4.5],
-        ["primary on primary muted", "primary", "primary-muted", 4.5],
-        ["accent foreground on accent", "accent-foreground", "accent", 7],
-        ["navigation foreground on navigation", "navigation-foreground", "navigation", 4.5],
-        ["navigation muted on navigation", "navigation-muted", "navigation", 8],
-        ["navigation active foreground on navigation active", "navigation-active-foreground", "navigation-active", 7],
-        ["success foreground on success", "success-foreground", "success", 4.5],
-        ["success on success muted", "success", "success-muted", 4.5],
-        ["warning foreground on warning", "warning-foreground", "warning", 4.5],
-        ["warning on warning muted", "warning", "warning-muted", 4.5],
-        ["info foreground on info", "info-foreground", "info", 4.5],
-        ["info on info muted", "info", "info-muted", 4.5],
-        ["destructive foreground on destructive", "destructive-foreground", "destructive", 4.5],
-        ["destructive on destructive muted", "destructive", "destructive-muted", 4.5],
-        ["auxiliary foreground on auxiliary", "auxiliary-foreground", "auxiliary", 4.5],
-        ["auxiliary on auxiliary muted", "auxiliary", "auxiliary-muted", 4.5],
-        ["foreground on heatmap low", "foreground", "heatmap-low", 4.5],
-        ["foreground on heatmap moderate", "foreground", "heatmap-moderate", 4.5],
-        ["foreground on heatmap high", "foreground", "heatmap-high", 4.5],
-        ["foreground on heatmap maximum", "foreground", "heatmap-maximum", 4.5],
-        ["input boundary on card", "input", "card", 4.5],
-    ];
-    for (const [label, foregroundToken, backgroundToken, minimum] of contrastContracts) {
-        const foreground = readThemeHex(themeCss, foregroundToken);
-        const background = readThemeHex(themeCss, backgroundToken);
-        if (!foreground || !background) {
-            failures.push(`Missing hex theme token for ${label}.`);
-            continue;
+    for (const portal of ["teacher", "admin"] as const) {
+        if (!hasPortalThemeBlock(themeCss, portal)) {
+            failures.push(`styles/theme.css is missing :root[data-portal="${portal}"] role identity overrides.`);
         }
-        const ratio = contrastRatio(foreground, background);
-        if (ratio < minimum) {
-            failures.push(`${label} contrast is ${ratio.toFixed(2)}:1; minimum is ${minimum}:1.`);
+    }
+
+    let passedContrastContracts = 0;
+    const totalContrastContracts = PORTAL_SCOPES.length * THEME_CONTRAST_CONTRACTS.length;
+    for (const portal of PORTAL_SCOPES) {
+        const palette = readThemePalette(themeCss, portal);
+        for (const [label, foregroundToken, backgroundToken, minimum] of THEME_CONTRAST_CONTRACTS) {
+            const foreground = palette[foregroundToken];
+            const background = palette[backgroundToken];
+            if (!foreground || !background) {
+                failures.push(`[${portal}] Missing hex theme token for ${label}.`);
+                continue;
+            }
+            const ratio = contrastRatio(foreground, background);
+            if (ratio < minimum) {
+                failures.push(`[${portal}] ${label} contrast is ${ratio.toFixed(2)}:1; minimum is ${minimum}:1.`);
+                continue;
+            }
+            passedContrastContracts += 1;
         }
     }
 
@@ -663,11 +742,18 @@ async function main() {
         failures.push(`Raw or undersized typography classes increased to ${legacyTypographyClasses}; maximum is ${MAX_LEGACY_TYPOGRAPHY_CLASSES}. Use semantic type roles.`);
     }
 
-    const appHtmlFiles = ["src/admin/admin.html", "src/teacher/teacher.html", "src/student/student.html"];
-    for (const path of appHtmlFiles) {
+    const appHtmlFiles: ReadonlyArray<readonly [string, PortalScope]> = [
+        ["src/admin/admin.html", "admin"],
+        ["src/teacher/teacher.html", "teacher"],
+        ["src/student/student.html", "student"],
+    ];
+    for (const [path, portal] of appHtmlFiles) {
         const html = await Bun.file(path).text();
         if (/<meta\s+name=["']viewport["']/i.test(html)) {
             failures.push(`${path} must not declare a mobile viewport; the frontend is desktop-only.`);
+        }
+        if (!new RegExp(`<html\\b[^>]*\\bdata-portal=["']${portal}["']`, "i").test(html)) {
+            failures.push(`${path} must declare data-portal="${portal}" on <html> for zero-FOUC Option B portal identity.`);
         }
     }
     if (!themeCss.includes("--breakpoint-*: initial;")) {
@@ -696,6 +782,7 @@ async function main() {
     console.log(`  legacy shadow classes:     ${legacyShadowClasses}/${MAX_LEGACY_SHADOW_CLASSES}`);
     console.log(`  legacy colored shadows:    ${legacyColoredShadowClasses}/${MAX_LEGACY_COLORED_SHADOW_CLASSES}`);
     console.log(`  raw typography classes:    ${legacyTypographyClasses}/${MAX_LEGACY_TYPOGRAPHY_CLASSES}`);
+    console.log(`  WCAG portal contracts:     ${passedContrastContracts}/${totalContrastContracts} (${PORTAL_SCOPES.length} portals x ${THEME_CONTRAST_CONTRACTS.length})`);
 
     if (failures.length === 0) return;
 

@@ -300,6 +300,15 @@ describe("PortalAnalyticsCharts ECharts SVG rendering, interactions, edge cases 
         const svgText = view.getByTestId("teacher-dashboard-tasks-echart").querySelector("svg")?.textContent ?? "";
         expect(svgText).toContain("2026级商业分析班");
         expect(svgText).toContain("2026级商务统计1班");
+
+        // Option B Teacher portal guardrail: passive "进行中/未交" bar uses neutral slate (--chart-1) instead of Teacher's Material Teal.
+        const imgNode = view.getByTestId("teacher-dashboard-tasks-echart").querySelector<HTMLElement>('[role="img"]');
+        const instance = imgNode ? echarts.getInstanceByDom(imgNode) : null;
+        const opt = instance?.getOption() as {
+            series?: Array<{ name?: string; itemStyle?: { color?: string } }>;
+        } | undefined;
+        const unsubmittedSeries = opt?.series?.find((item) => item.name === "进行中/未交");
+        expect(unsubmittedSeries?.itemStyle?.color).toBe("#5f6368");
     });
 
     test("GradeScoreHistogramCard staggers close mean/median MarkLines on separate horizontal tiers without overlap at 1024x768 width", () => {

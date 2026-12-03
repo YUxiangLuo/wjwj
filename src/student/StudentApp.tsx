@@ -291,7 +291,7 @@ function StudentAppContent() {
 
 export function StudentApp() {
     return (
-        <MaterialThemeProvider>
+        <MaterialThemeProvider portal="student">
             <StudentProvider><StudentAppContent /></StudentProvider>
             <AppToaster />
         </MaterialThemeProvider>

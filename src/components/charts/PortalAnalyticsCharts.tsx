@@ -1615,7 +1615,8 @@ export function TeacherActiveTasksStructureCard({
             },
             {
                 name: "进行中/未交",
-                color: tokens.chart3,
+                // Neutral slate-gray (--chart-1) guardrail so passive unsubmitted bars never collide with Teacher's Material Teal primary.
+                color: tokens.chart1,
                 getValue: (r: (typeof rows)[number]) =>
                     isPercent ? Number(r.activePct.toFixed(1)) : r.inProgressOrNotStarted,
                 getRaw: (r: (typeof rows)[number]) => r.inProgressOrNotStarted,

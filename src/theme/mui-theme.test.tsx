@@ -15,8 +15,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useTheme } from "@mui/material/styles";
 import { installDomGlobals } from "@/test-utils/dom";
-import { MD3_LIGHT_TOKENS, muiTheme } from "@/theme/mui-theme";
+import { MD3_LIGHT_TOKENS, MD3_PORTAL_TOKENS, createPortalMuiTheme, muiTheme } from "@/theme/mui-theme";
 
 let restoreDom: (() => void) | null = null;
 
@@ -33,17 +34,58 @@ afterEach(() => {
 test("muiTheme enforces Google MD3 light palette, disableRipple, opacity:1 tabs, and synchronous overlay transitions", () => {
     expect(muiTheme.palette.mode).toBe("light");
     expect(muiTheme.palette.primary.main).toBe(MD3_LIGHT_TOKENS.primary);
-    expect(muiTheme.palette.background.default).toBe("#f8fafd");
-    expect(muiTheme.palette.text.primary).toBe("#1f1f1f");
-    expect(muiTheme.palette.text.secondary).toBe("#444746");
+    expect(muiTheme.palette.background.default).toBe("#eff3f9");
+    expect(muiTheme.palette.text.primary).toBe("#1b1f24");
+    expect(muiTheme.palette.text.secondary).toBe("#3e444c");
+    expect(muiTheme.palette.divider).toBe("#cdd7e4");
     expect(muiTheme.components?.MuiButtonBase?.defaultProps?.disableRipple).toBe(true);
     expect(muiTheme.components?.MuiDialog?.defaultProps?.transitionDuration).toBe(0);
     expect(muiTheme.components?.MuiPopover?.defaultProps?.transitionDuration).toBe(0);
     expect(muiTheme.components?.MuiMenu?.defaultProps?.transitionDuration).toBe(0);
     expect(muiTheme.components?.MuiModal?.defaultProps?.closeAfterTransition).toBe(false);
+    expect((muiTheme.components?.MuiTabs?.styleOverrides?.indicator as Record<string, unknown>)?.backgroundColor).toBe("var(--primary)");
     expect((muiTheme.components?.MuiTab?.styleOverrides?.root as Record<string, unknown>)?.opacity).toBe(1);
     expect((muiTheme.components?.MuiTab?.styleOverrides?.root as Record<string, unknown>)?.flexDirection).toBe("row");
     expect((muiTheme.components?.MuiDrawer?.styleOverrides?.paper as Record<string, unknown>)?.zIndex).toBe(20);
+    expect((muiTheme.components?.MuiDrawer?.styleOverrides?.paper as Record<string, unknown>)?.backgroundColor).toBe("var(--navigation)");
+
+    const teacherTheme = createPortalMuiTheme("teacher");
+    const adminTheme = createPortalMuiTheme("admin");
+    expect(teacherTheme.palette.primary.main).toBe(MD3_PORTAL_TOKENS.teacher.primary);
+    expect(teacherTheme.palette.primary.main).toBe("#006a71");
+    expect(adminTheme.palette.primary.main).toBe(MD3_PORTAL_TOKENS.admin.primary);
+    expect(adminTheme.palette.primary.main).toBe("#523a8f");
+});
+
+test("MaterialThemeProvider resolves portal theme from explicit portal prop and <html data-portal>", () => {
+    function ThemeProbe() {
+        const theme = useTheme();
+        return <span data-testid="theme-primary">{theme.palette.primary.main}</span>;
+    }
+
+    const explicitView = render(
+        <MaterialThemeProvider portal="teacher">
+            <MaterialThemeProvider>
+                <ThemeProbe />
+            </MaterialThemeProvider>
+        </MaterialThemeProvider>,
+    );
+    expect(explicitView.getByTestId("theme-primary").textContent).toBe("#006a71");
+    explicitView.unmount();
+
+    document.documentElement.setAttribute("data-portal", "admin");
+    try {
+        const attrView = render(
+            <MaterialThemeProvider>
+                <MaterialThemeProvider portal="admin">
+                    <ThemeProbe />
+                </MaterialThemeProvider>
+            </MaterialThemeProvider>,
+        );
+        expect(attrView.getByTestId("theme-primary").textContent).toBe("#523a8f");
+    } finally {
+        document.documentElement.removeAttribute("data-portal");
+    }
 });
 
 test("MaterialThemeProvider nests idempotently and keeps WorkspaceSidebar paper z-20 below SkipLink z-[100]", () => {

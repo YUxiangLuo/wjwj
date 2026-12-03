@@ -234,7 +234,7 @@ export function TeacherApp() {
                     );
 
     return (
-        <MaterialThemeProvider>
+        <MaterialThemeProvider portal="teacher">
             {content}
             <AppToaster />
         </MaterialThemeProvider>

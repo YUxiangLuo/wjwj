@@ -17,6 +17,15 @@
     font-display: swap;
 }
 
+@font-face {
+    font-family: "Noto Sans SC";
+    src: local("Noto Sans SC SemiBold"), local("Noto Sans CJK SC SemiBold"),
+        url("../public/fonts/NotoSansSC-SemiBold.woff2") format("woff2");
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+}
+
 /* Hover feedback must never make a disabled control look actionable. */
 @custom-variant hover {
     &:hover:not(:disabled):not([aria-disabled="true"]):not([data-disabled]) {
@@ -35,6 +44,17 @@
         "WenQuanYi Micro Hei", sans-serif, "Apple Color Emoji",
         "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 
+    /* MD3 5-tier Surface Container & Outline tokens */
+    --color-surface: var(--surface);
+    --color-surface-container-lowest: var(--surface-container-lowest);
+    --color-surface-container-low: var(--surface-container-low);
+    --color-surface-container: var(--surface-container);
+    --color-surface-container-default: var(--surface-container);
+    --color-surface-container-high: var(--surface-container-high);
+    --color-surface-container-highest: var(--surface-container-highest);
+    --color-outline: var(--outline);
+    --color-outline-variant: var(--outline-variant);
+
     --color-background: var(--background);
     --color-foreground: var(--foreground);
     --color-card: var(--card);
@@ -47,12 +67,22 @@
     --color-primary-foreground: var(--primary-foreground);
     --color-primary-muted: var(--primary-muted);
     --color-primary-border: var(--primary-border);
+    --color-primary-container: var(--primary-container);
+    --color-primary-container-foreground: var(--primary-container-foreground);
     --color-secondary: var(--secondary);
     --color-secondary-foreground: var(--secondary-foreground);
     --color-muted: var(--muted);
     --color-muted-foreground: var(--muted-foreground);
     --color-accent: var(--accent);
+    --color-accent-hover: var(--accent-hover);
     --color-accent-foreground: var(--accent-foreground);
+    --color-tertiary: var(--tertiary);
+    --color-tertiary-hover: var(--tertiary-hover);
+    --color-tertiary-foreground: var(--tertiary-foreground);
+    --color-tertiary-muted: var(--tertiary-muted);
+    --color-tertiary-container: var(--tertiary-container);
+    --color-tertiary-container-foreground: var(--tertiary-container-foreground);
+    --color-tertiary-border: var(--tertiary-border);
     --color-destructive: var(--destructive);
     --color-destructive-hover: var(--destructive-hover);
     --color-destructive-foreground: var(--destructive-foreground);
@@ -112,7 +142,9 @@
     --radius-circle: var(--shape-circle);
     --radius-toggle: var(--shape-toggle);
 
-    /* Regular surfaces are tonal/border-led; elevation is reserved for floating UI. */
+    /* MD3 3-level neutral elevation: Level 1 focus cards, Level 2 interactive hover, Level 3 floating overlays. */
+    --shadow-surface: var(--elevation-surface);
+    --shadow-surface-hover: var(--elevation-surface-hover);
     --shadow-floating: var(--elevation-floating);
 
     /* Semantic type roles. Normal HTML content never drops below 14px. */
@@ -158,97 +190,124 @@
 :root {
     color-scheme: light;
 
-    /* Google Material Design 3 Productivity Light Color Roles (WCAG AA/AAA verified) */
-    --background: #f8fafd;
-    --foreground: #1f1f1f;
+    /* Authentic MD3 5-Tier Surface Container Ramp & Neutral Ink (WCAG AA/AAA verified) */
+    --surface-container-lowest: #ffffff;
+    --surface-container-low: #f5f7fb;
+    --surface: #eff3f9;
+    --surface-container: #e8eef6;
+    --surface-container-high: #dfe7f2;
+    --surface-container-highest: #d5dfec;
+    --outline-variant: #cdd7e4;
+    --outline: #6c737d;
+
+    --background: #eff3f9;
+    --foreground: #1b1f24;
     --card: #ffffff;
-    --card-foreground: #1f1f1f;
+    --card-foreground: #1b1f24;
     --popover: #ffffff;
-    --popover-foreground: #1f1f1f;
+    --popover-foreground: #1b1f24;
+    --secondary: #dfe7f2;
+    --secondary-foreground: #1b1f24;
+    --muted: #e8eef6;
+    --muted-foreground: #3e444c;
+    --border: #cdd7e4;
+    --input: #6c737d;
+
+    /* Default & Student Portal Role Identity — Google Blue + Tertiary Teal */
     --primary: #0b57d0;
     --primary-hover: #0842a0;
     --primary-active: #062e6f;
     --primary-foreground: #ffffff;
     --primary-muted: #edf2fc;
     --primary-border: #a8c7fa;
-    --secondary: #e9eef6;
-    --secondary-foreground: #1f1f1f;
-    --muted: #f0f4f9;
-    --muted-foreground: #444746;
+    --primary-container: #d3e3fd;
+    --primary-container-foreground: #041e49;
     --accent: #c2e7ff;
+    --accent-hover: #a8dafc;
     --accent-foreground: #001d35;
+    --ring: #0b57d0;
+
+    --tertiary: #006a71;
+    --tertiary-hover: #004f55;
+    --tertiary-foreground: #ffffff;
+    --tertiary-muted: #e0f4f5;
+    --tertiary-container: #bcebf0;
+    --tertiary-container-foreground: #002022;
+    --tertiary-border: #9bd8dc;
+
+    /* Semantic Status Intents (all >= 4.5:1 on solid & muted surfaces) */
     --destructive: #b3261e;
     --destructive-hover: #8c1d18;
     --destructive-foreground: #ffffff;
     --destructive-muted: #fce8e6;
-    --destructive-border: #f9dedc;
-    --border: #dde3ea;
-    --input: #747775;
-    --ring: #0b57d0;
+    --destructive-border: #f2b8b5;
     --success: #146c2e;
     --success-hover: #0f5223;
     --success-foreground: #ffffff;
-    --success-muted: #e6f4ea;
-    --success-border: #ceead6;
+    --success-muted: #e4f4e8;
+    --success-border: #a8dab5;
     --warning: #8c4a00;
     --warning-hover: #6e3900;
     --warning-foreground: #ffffff;
-    --warning-muted: #fef7e0;
-    --warning-border: #fde293;
+    --warning-muted: #fef3d6;
+    --warning-border: #f5cc7a;
     --info: #00639b;
     --info-hover: #004a77;
     --info-foreground: #ffffff;
-    --info-muted: #e8f0fe;
-    --info-border: #c2e7ff;
+    --info-muted: #e2f2ff;
+    --info-border: #99d0fa;
     --auxiliary: #65558f;
     --auxiliary-hover: #4f378b;
     --auxiliary-foreground: #ffffff;
     --auxiliary-strong: #4f378b;
-    --auxiliary-muted: #f3edf7;
-    --auxiliary-border: #eaddff;
-    --navigation: #f0f4f9;
-    --navigation-foreground: #1f1f1f;
-    --navigation-muted: #444746;
-    --navigation-hover: #e1e7ef;
-    --navigation-hover-foreground: #1f1f1f;
-    --navigation-active: #c2e7ff;
-    --navigation-active-foreground: #001d35;
-    --navigation-border: #dde3ea;
-    --heatmap-low: #f0f4f9;
+    --auxiliary-muted: #f2ebfa;
+    --auxiliary-border: #d0bcff;
+
+    /* L-Shaped Tonal Workspace Shell Navigation */
+    --navigation: #e8eef6;
+    --navigation-foreground: #1b1f24;
+    --navigation-muted: #3e444c;
+    --navigation-hover: #dce5f2;
+    --navigation-hover-foreground: #1b1f24;
+    --navigation-active: #d3e3fd;
+    --navigation-active-foreground: #041e49;
+    --navigation-border: #cdd7e4;
+
+    --heatmap-low: #e8eef6;
     --heatmap-moderate: #d3e3fd;
     --heatmap-high: #a8c7fa;
     --heatmap-maximum: #7cacf8;
 
-    /* Google Material / Looker Studio categorical & status chart palette */
+    /* Pareto-optimal CVD-safe Material / Looker Studio 8-color chart palette */
     --chart-1: #5f6368;
     --chart-2: #0b57d0;
     --chart-3: #007b83;
-    --chart-4: #7627bb;
-    --chart-5: #e37400;
-    --chart-6: #b06000;
+    --chart-4: #6a1b9a;
+    --chart-5: #cc5f00;
+    --chart-6: #c42072;
     --chart-7: #146c2e;
     --chart-8: #b3261e;
 
-    /* Quiet categorical business case identities */
-    --task-tone-1-muted: #ffffff;
-    --task-tone-1-border: #dde3ea;
+    /* Restored 6-Case Commercial Identity Tones (WCAG AA/AAA verified) */
+    --task-tone-1-muted: #f0f5ff;
+    --task-tone-1-border: #bdd4fb;
     --task-tone-1-accent: #0b57d0;
-    --task-tone-2-muted: #ffffff;
-    --task-tone-2-border: #dde3ea;
+    --task-tone-2-muted: #eef8f1;
+    --task-tone-2-border: #b2dfc0;
     --task-tone-2-accent: #146c2e;
-    --task-tone-3-muted: #ffffff;
-    --task-tone-3-border: #dde3ea;
-    --task-tone-3-accent: #e37400;
-    --task-tone-4-muted: #ffffff;
-    --task-tone-4-border: #dde3ea;
-    --task-tone-4-accent: #65558f;
-    --task-tone-5-muted: #ffffff;
-    --task-tone-5-border: #dde3ea;
-    --task-tone-5-accent: #00639b;
-    --task-tone-6-muted: #ffffff;
-    --task-tone-6-border: #dde3ea;
-    --task-tone-6-accent: #8c4a00;
-    --overlay: rgb(31 31 31 / 0.42);
+    --task-tone-3-muted: #fff5eb;
+    --task-tone-3-border: #f5cba0;
+    --task-tone-3-accent: #9e4700;
+    --task-tone-4-muted: #f5f0fc;
+    --task-tone-4-border: #d5c2f4;
+    --task-tone-4-accent: #5e4392;
+    --task-tone-5-muted: #edf8fa;
+    --task-tone-5-border: #a9dde3;
+    --task-tone-5-accent: #006a71;
+    --task-tone-6-muted: #fdf0f3;
+    --task-tone-6-border: #efb8c6;
+    --task-tone-6-accent: #9c254d;
+    --overlay: rgb(27 31 36 / 0.42);
 
     /* Material Design 3 Shape Roles — 8px controls, pill actions/nav, 12px cards, 24px dialogs */
     --radius: 0.5rem;
@@ -259,17 +318,88 @@
     --shape-circle: 9999px;
     --shape-toggle: 9999px;
 
-    /* Elevation roles */
-    --elevation-floating: 0 8px 24px rgb(31 31 31 / 0.12), 0 2px 6px rgb(31 31 31 / 0.06);
+    /* MD3 3-Level Neutral Elevation Roles (zero colored glow) */
+    --elevation-surface: 0 1px 2px rgb(27 31 36 / 0.06), 0 1px 3px 1px rgb(27 31 36 / 0.04);
+    --elevation-surface-hover: 0 2px 6px 2px rgb(27 31 36 / 0.07), 0 1px 2px rgb(27 31 36 / 0.06);
+    --elevation-floating: 0 8px 24px rgb(27 31 36 / 0.12), 0 2px 6px rgb(27 31 36 / 0.06);
 
     /* WCAG 2.2 Focus Not Obscured sticky chrome scroll offsets */
     --scroll-offset-top: 5rem;
     --scroll-offset-bottom: 5.5rem;
 }
 
+/* Option B Portal Role Identity — Teacher Portal (Material Teal + Tertiary Google Blue) */
+:root[data-portal="teacher"] {
+    --primary: #006a71;
+    --primary-hover: #004f55;
+    --primary-active: #003a3f;
+    --primary-foreground: #ffffff;
+    --primary-muted: #e6f4f5;
+    --primary-border: #8fd2d6;
+    --primary-container: #c5ecee;
+    --primary-container-foreground: #002022;
+    --accent: #c5ecee;
+    --accent-hover: #a9e1e4;
+    --accent-foreground: #002022;
+    --ring: #006a71;
+    --navigation-active: #c5ecee;
+    --navigation-active-foreground: #002022;
+    --tertiary: #0b57d0;
+    --tertiary-hover: #0842a0;
+    --tertiary-foreground: #ffffff;
+    --tertiary-muted: #edf2fc;
+    --tertiary-container: #d3e3fd;
+    --tertiary-container-foreground: #041e49;
+    --tertiary-border: #a8c7fa;
+}
+
+/* Option B Portal Role Identity — Admin Portal (MD3 Indigo-Purple + Tertiary Teal) */
+:root[data-portal="admin"] {
+    --primary: #523a8f;
+    --primary-hover: #3f2a75;
+    --primary-active: #2f1e5b;
+    --primary-foreground: #ffffff;
+    --primary-muted: #f2ecfc;
+    --primary-border: #cab8f0;
+    --primary-container: #e5d9ff;
+    --primary-container-foreground: #1e0b4d;
+    --accent: #e5d9ff;
+    --accent-hover: #d5c2fd;
+    --accent-foreground: #1e0b4d;
+    --ring: #523a8f;
+    --navigation-active: #e5d9ff;
+    --navigation-active-foreground: #1e0b4d;
+    --tertiary: #006a71;
+    --tertiary-hover: #004f55;
+    --tertiary-foreground: #ffffff;
+    --tertiary-muted: #e0f4f5;
+    --tertiary-container: #bcebf0;
+    --tertiary-container-foreground: #002022;
+    --tertiary-border: #9bd8dc;
+}
+
 /* Unlayered so it overrides unlayered :root --scroll-offset-top in CSS Cascade Layers. */
 html:has([data-testid="student-experiment-navigation"]) {
     --scroll-offset-top: 9rem;
+}
+
+/* Commercial case identity bars & progress fill hooks stay unlayered so card/progress utilities do not swallow them. */
+.task-card {
+    background-color: var(--card);
+    border-top: 3px solid var(--task-card-accent);
+}
+
+.task-card [data-slot="progress"]:not([data-intent="success"]):not([data-intent="warning"]):not([data-intent="destructive"]) .MuiLinearProgress-bar,
+.task-card .task-card-progress-fill {
+    background-color: var(--task-card-accent);
+}
+
+.task-tone-dot {
+    background-color: var(--task-card-accent);
+}
+
+.task-tone-rail {
+    border-left: 3px solid var(--task-card-accent);
 }
 
 @layer base {
@@ -344,37 +474,43 @@ html:has([data-testid="student-experiment-navigation"]) {
 }
 
 @layer components {
-    .task-card {
+    .task-card,
+    [data-task-tone="0"] {
         --task-card-surface: var(--task-tone-1-muted);
         --task-card-border: var(--task-tone-1-border);
         --task-card-accent: var(--task-tone-1-accent);
     }
 
-    .task-card[data-task-tone="1"] {
+    .task-card[data-task-tone="1"],
+    [data-task-tone="1"] {
         --task-card-surface: var(--task-tone-2-muted);
         --task-card-border: var(--task-tone-2-border);
         --task-card-accent: var(--task-tone-2-accent);
     }
 
-    .task-card[data-task-tone="2"] {
+    .task-card[data-task-tone="2"],
+    [data-task-tone="2"] {
         --task-card-surface: var(--task-tone-3-muted);
         --task-card-border: var(--task-tone-3-border);
         --task-card-accent: var(--task-tone-3-accent);
     }
 
-    .task-card[data-task-tone="3"] {
+    .task-card[data-task-tone="3"],
+    [data-task-tone="3"] {
         --task-card-surface: var(--task-tone-4-muted);
         --task-card-border: var(--task-tone-4-border);
         --task-card-accent: var(--task-tone-4-accent);
     }
 
-    .task-card[data-task-tone="4"] {
+    .task-card[data-task-tone="4"],
+    [data-task-tone="4"] {
         --task-card-surface: var(--task-tone-5-muted);
         --task-card-border: var(--task-tone-5-border);
         --task-card-accent: var(--task-tone-5-accent);
     }
 
-    .task-card[data-task-tone="5"] {
+    .task-card[data-task-tone="5"],
+    [data-task-tone="5"] {
         --task-card-surface: var(--task-tone-6-muted);
         --task-card-border: var(--task-tone-6-border);
         --task-card-accent: var(--task-tone-6-accent);
@@ -396,7 +532,7 @@ html:has([data-testid="student-experiment-navigation"]) {
     }
 
     .workspace-nav-link[aria-current="page"] {
-        @apply bg-navigation-active font-medium text-navigation-active-foreground;
+        @apply bg-navigation-active font-semibold text-navigation-active-foreground;
     }
 
     .workspace-nav-link:focus-visible {
