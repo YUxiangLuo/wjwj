@@ -82,8 +82,8 @@ import {
     teaPricingFieldMapping,
     teaPricingFieldworkConfig,
     teaPricingQuestionnaire,
-} from "./happiness-topic";
-import { buildTeaPricingWorkbook } from "./happiness-materials";
+} from "./tea-pricing-topic";
+import { buildTeaPricingWorkbook } from "./tea-pricing-materials";
 import { readVariableSource } from "../../server/variable-source";
 import { validateDictionary } from "../../domain/variables/dictionary";
 import { validateQuestionBindings } from "../../domain/variables/question-binding";

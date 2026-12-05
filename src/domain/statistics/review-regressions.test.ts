@@ -4,7 +4,7 @@ import { buildPpsStandardErrorContext } from "./pps";
 import { performPPSSampling } from "./sampling";
 import { buildStratifiedNumericStats } from "./population";
 import { allocateNeymanSampleCounts } from "../../student/components/stratified-allocation";
-import { calculateMeanSampleSizeMetrics, calculateOptimalAllocationWithCost } from "../../student/experiment/sample-plan";
+import { calculateMeanSampleSizeMetrics } from "../../student/experiment/sample-plan";
 import { computeStratifiedValueSe } from "./stratified";
 
 const ppsFrame = () => Array.from({ length: 1000 }, (_, i) => ({ y: i === 0 ? 1000 : 0, size: i === 0 ? 0.001 : 1 }));
@@ -129,19 +129,6 @@ test("known zero population stratum variance differs from missing numeric values
     expect(stats.g?.single?.y).toEqual({ mean: 10, stdDev: 0 });
     expect(stats.g?.constant?.y).toEqual({ mean: 20, stdDev: 0 });
     expect(stats.g?.missing?.y).toBeUndefined();
-});
-
-test("budget integer approximation preserves every nonempty stratum when coverage is affordable", () => {
-    const layers = [{ name: "A", populationSize: 10, stdDev: 1, unitCost: 2 }, { name: "B", populationSize: 10, stdDev: 4, unitCost: 1 }];
-    expect(calculateOptimalAllocationWithCost(layers, 5)).toMatchObject({ totalSampleSize: 4, totalCost: 5, uncoveredLayers: [] });
-    expect(calculateOptimalAllocationWithCost(layers, 5)!.allocation.map(layer => layer.sampleSize)).toEqual([1, 3]);
-    for (let cost = 1; cost <= 8; cost++) for (let budget = cost + 2; budget < 40; budget++) {
-        const varied = [layers[0]!, { ...layers[1]!, unitCost: cost }];
-        const result = calculateOptimalAllocationWithCost(varied, budget)!;
-        expect(result.totalCost).toBeLessThanOrEqual(budget);
-        expect(result.uncoveredLayers).toEqual([]);
-        expect(result.allocation.every((layer) => layer.sampleSize >= 1 && layer.sampleSize <= 10)).toBe(true);
-    }
 });
 
 test("mean precision preserves zero as a provided center but does not invent a zero mean or RSE", () => {

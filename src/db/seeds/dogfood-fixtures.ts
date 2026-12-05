@@ -383,13 +383,3 @@ export function createNevTestDrivePopulation() {
         };
     });
 }
-
-// Compatibility aliases
-export const computeYouthHappinessPlan = computeTeaPricingPlan;
-export const computeReadingPlan = computeSaasBudgetPlan;
-export const computeDiningPlan = computeFreshFulfillmentPlan;
-export const createYouthHappinessPopulation = createTeaPricingPopulation;
-export const createMeanPopulation = createSaasBudgetPopulation;
-export const createGraduateIntentionPopulation = createVipRenewalPopulation;
-export const createDiningServicePopulation = createFreshFulfillmentPopulation;
-export const createGreenCommutePopulation = createNevTestDrivePopulation;

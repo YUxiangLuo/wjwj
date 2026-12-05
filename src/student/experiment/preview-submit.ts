@@ -37,7 +37,6 @@ export function getPreviewSubmitBlocker(
         experiment.samplePlan,
         experiment.populationSize,
         experiment.analysisTarget?.target.kind,
-        { allowLegacyAdvancedSourceWithoutSnapshot: true },
     );
     if (samplePlanError) return samplePlanError;
 

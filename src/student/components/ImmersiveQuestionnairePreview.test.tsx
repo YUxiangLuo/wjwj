@@ -2,9 +2,9 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { installDomGlobals } from "@/test-utils/dom";
 import type { QuestionnaireData } from "../api-client";
 import * as XLSX from "xlsx";
-import { happinessQuestionnaire } from "../../db/seeds/happiness-topic";
-import { buildHappinessWorkbook } from "../../db/seeds/happiness-materials";
-import { createYouthHappinessPopulation } from "../../db/seeds/dogfood-fixtures";
+import { teaPricingQuestionnaire } from "../../db/seeds/tea-pricing-topic";
+import { buildTeaPricingWorkbook } from "../../db/seeds/tea-pricing-materials";
+import { createTeaPricingPopulation } from "../../db/seeds/dogfood-fixtures";
 
 const bootstrapDom = installDomGlobals();
 const { cleanup, fireEvent, render } = await import("@testing-library/react");
@@ -26,13 +26,13 @@ const questionnaire: QuestionnaireData = {
 };
 
 test("the happiness leisure hint gives an accepted zero answer in both the questionnaire and downloadable brief", () => {
-    const leisure = happinessQuestionnaire.questions.find(question => question.id === "hq13")!;
+    const leisure = teaPricingQuestionnaire.questions.find(question => question.id === "hq13")!;
     const suggestedZero = /(?:没有则填|请填)(\d+(?:\.\d+)?)/.exec(leisure.content)?.[1];
     expect(suggestedZero).toBeDefined();
-    const workbook = XLSX.read(buildHappinessWorkbook(createYouthHappinessPopulation()), { type: "buffer" });
+    const workbook = XLSX.read(buildTeaPricingWorkbook(createTeaPricingPopulation()), { type: "buffer" });
     const brief = XLSX.utils.sheet_to_json<{ 项目: string; 说明: string }>(workbook.Sheets["调查说明"]!);
     expect(brief.find(row => row.项目 === "推荐题8（numeric）")?.说明).toBe(leisure.content);
-    const view = render(<ImmersiveQuestionnairePreview questionnaire={{ ...happinessQuestionnaire, questions: [leisure] }} onComplete={() => {}} onClose={() => {}} />);
+    const view = render(<ImmersiveQuestionnairePreview questionnaire={{ ...teaPricingQuestionnaire, questions: [leisure] }} onComplete={() => {}} onClose={() => {}} />);
     fireEvent.click(view.getByTestId("immersive-preview-start"));
     fireEvent.change(view.getByTestId("questionnaire-preview-numeric"), { target: { value: suggestedZero } });
     expect((view.getByTestId("immersive-preview-next") as HTMLButtonElement).disabled).toBe(false);
@@ -199,7 +199,7 @@ test("getNumericAnswerError gives specific feedback for attached units, range bo
 
 test("QA-P2-04: cover screen uses evaluateQuestionnaireBurden duration consistent with Stage 1 header", () => {
     // Topic 1 (14 recommended questions) evaluates to 254s -> ceil(254/60) = 5 minutes (not 6 minutes from Math.ceil(14 * 0.4))
-    const view = render(<ImmersiveQuestionnairePreview questionnaire={happinessQuestionnaire} onComplete={() => {}} onClose={() => {}} />);
+    const view = render(<ImmersiveQuestionnairePreview questionnaire={teaPricingQuestionnaire} onComplete={() => {}} onClose={() => {}} />);
     const text = view.getByTestId("immersive-questionnaire-preview").textContent ?? "";
     expect(text).toContain("共 14 题");
     expect(text).toContain("约 5 分钟");

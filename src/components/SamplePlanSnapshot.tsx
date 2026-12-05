@@ -1,8 +1,6 @@
-import { AdvancedPlanDetails } from "./AdvancedPlanDetails";
 import {
     formatMarginOfError,
     formatSamplePlanNumber,
-    getAdvancedPlanSourceLabel,
     getEstimationTypeLabel,
     getMarginOfErrorLabel,
     normalizeSamplePlanData,
@@ -31,7 +29,6 @@ export function SamplePlanSnapshot({
         return <p className="text-label text-muted-foreground">{emptyText}</p>;
     }
 
-    const advancedSource = getAdvancedPlanSourceLabel(plan.advancedPlanSource);
     const items = [
         { label: "估计类型", value: getEstimationTypeLabel(plan.estimationType) },
         { label: "置信水平", value: `${plan.confidenceLevel}%` },
@@ -48,7 +45,6 @@ export function SamplePlanSnapshot({
         { label: "预期无回答率", value: `${Math.round(plan.nonResponseRate * 100)}%` },
         { label: "推荐样本量", value: plan.recommendedSize.toLocaleString() },
         { label: "最终样本量", value: plan.finalSampleSize.toLocaleString() },
-        ...(advancedSource ? [{ label: "最终样本量来源", value: `${advancedSource}（高级工具）` }] : []),
     ];
 
     return (
@@ -60,7 +56,6 @@ export function SamplePlanSnapshot({
             <div className="grid gap-3 grid-cols-3">
                 {items.map((item) => <ValueItem key={item.label} {...item} />)}
             </div>
-            <AdvancedPlanDetails value={plan.advancedPlans} source={plan.advancedPlanSource} populationSize={populationSize} />
             {plan.finalSampleSize !== plan.recommendedSize && (
                 <p className="rounded-surface border border-info-border bg-info-muted p-3 text-label text-info">
                     最终采用 {plan.finalSampleSize.toLocaleString()} 个样本；常规公式推荐值为 {plan.recommendedSize.toLocaleString()}。

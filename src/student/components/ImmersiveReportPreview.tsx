@@ -7,7 +7,6 @@ import type { ExperimentData, MethodKey } from "@/domain/experiment/types";
 import {
     formatMarginOfError,
     formatSamplePlanNumber,
-    getAdvancedPlanSourceLabel,
     getEstimationTypeLabel,
     getMarginOfErrorLabel,
 } from "../experiment/sample-plan-display";
@@ -209,7 +208,6 @@ function OverviewSection({
     questionCount: number;
     samplingPolicy: ReturnType<typeof resolveSamplingPolicy>;
 }) {
-    const advancedSourceLabel = getAdvancedPlanSourceLabel(samplePlan?.advancedPlanSource);
     const stats = [
         { label: "总体规模", value: populationSize.toLocaleString(), sub: "个单位" },
         { label: "最终样本量", value: samplePlan?.finalSampleSize?.toLocaleString() ?? "—", sub: "个单位" },
@@ -218,9 +216,6 @@ function OverviewSection({
     ];
     const samplePlanRows = samplePlan ? [
         { label: "估计类型", value: getEstimationTypeLabel(samplePlan.estimationType) },
-        ...(advancedSourceLabel
-            ? [{ label: "最终样本量来源", value: `${advancedSourceLabel}（高级工具）` }]
-            : []),
         { label: "置信水平", value: `${samplePlan.confidenceLevel}%` },
         {
             label: getMarginOfErrorLabel(samplePlan.estimationType),
@@ -314,12 +309,6 @@ function OverviewSection({
                     ))}
                 </div>
             </div>
-
-            {advancedSourceLabel && (
-                <div className="rounded-surface border border-warning-border bg-warning-muted p-4 text-label text-warning">
-                    最终样本量来源：{advancedSourceLabel}。报告解读当前 n 时，应以该高级工具的推演结论为准；上方“推荐样本量 n”仅表示常规公式的基线建议。
-                </div>
-            )}
         </div>
     );
 }
@@ -410,8 +399,6 @@ function SamplingSection({
         return <EmptyState text="暂无抽样数据" />;
     }
 
-    const advancedSourceLabel = getAdvancedPlanSourceLabel(samplePlan?.advancedPlanSource);
-
     const methodCards: { key: MethodKey; label: string; data: { completed?: boolean; unavailable?: boolean; sampleCount?: number; seed?: number; interval?: number; kValue?: number; randomStart?: number; stratifyBy?: string; sizeField?: string; layers?: Array<{ name: string; sampleCount: number }> } | undefined }[] = [
         {
             key: "simple" as const,
@@ -442,11 +429,6 @@ function SamplingSection({
                 <p className="text-label text-muted-foreground">
                     规划样本量: {samplePlan?.finalSampleSize?.toLocaleString() ?? "—"}
                 </p>
-                {advancedSourceLabel && (
-                    <p className="text-meta text-warning mt-1">
-                        当前最终样本量来自「{advancedSourceLabel}」。
-                    </p>
-                )}
             </div>
 
             <div className="space-y-4">

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { questionSignature, validateQuestionBindings } from "./question-binding";
 import type { Question, QuestionnaireData } from "../../lib/questionnaire-types";
 import type { RawValue, VariableDictionary } from "./types";
-import { createHappinessDictionary, happinessQuestionnaire } from "../../db/seeds/happiness-topic";
+import { createTeaPricingDictionary, teaPricingQuestionnaire } from "../../db/seeds/tea-pricing-topic";
 
 const dictionary: VariableDictionary = { source: "population.csv", revision: 2, variables: [
     { field: "sex", label: "性别", unit: "", kind: "nominal", categories: [{ value: 1, label: "男" }, { value: 2, label: "女" }], missing: [null] },
@@ -150,8 +150,8 @@ describe("question variable binding", () => {
 });
 
 describe("single-choice ordinal and explicit missing bindings", () => {
-    const happiness = createHappinessDictionary("happiness-source");
-    const serviceQuestion = happinessQuestionnaire.questions.find(question => question.id === "hq14")!;
+    const happiness = createTeaPricingDictionary("happiness-source");
+    const serviceQuestion = teaPricingQuestionnaire.questions.find(question => question.id === "hq14")!;
     function bound(values: RawValue[] = [1, 2, 3, 4, 5, null], question = serviceQuestion): Question {
         return { ...question, variableBinding: { taskId: 1, source: happiness.source, revision: happiness.revision,
             signature: questionSignature(question), mappings: [{ field: "门店小程序体验评分",

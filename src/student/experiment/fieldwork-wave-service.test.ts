@@ -10,7 +10,7 @@ import {
     teaPricingFieldMapping,
     teaPricingFieldworkConfig,
     teaPricingQuestionnaire,
-} from "../../db/seeds/happiness-topic";
+} from "../../db/seeds/tea-pricing-topic";
 import { createTeaPricingPopulation } from "../../db/seeds/dogfood-fixtures";
 import { finitePopulationS2ToSigma2 } from "./sample-plan";
 import { validateMeanPlanVariance } from "./submit-validation";

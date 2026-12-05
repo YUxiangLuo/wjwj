@@ -3,19 +3,9 @@ import {
     attachCalculatedSampleSize,
     calculateFinitePopulationSampleSize,
     calculateSampleSizeMetrics,
-    calculateSampleSizeByCV,
-    calculateClusterSamplingSize,
-    calculateOptimalAllocationWithCost,
-    calculateSquareRootAllocation,
-    calculateSampleSizeForDifferentP,
-    calculateSampleSizeSensitivity,
     calculateMeanEstimationSampleSize,
     calculateMeanSampleSizeMetrics,
     calculateSampleSizeStepDetails,
-    calculateSampleSizeSteps,
-    calculateSizeMeasureAllocation,
-    calculateSqrtSizeMeasureAllocation,
-    calculateSurveyVariableRequiredSampleSize,
     finitePopulationS2ToSigma2,
     finitePopulationVarianceFactor,
 } from "./sample-plan";
@@ -164,7 +154,7 @@ test("N=200 deff=2 uses variance-equation sample size 159, not a census", () => 
     expect(metrics?.precisionUnreachable).toBe(false);
     expect(metrics?.marginOfError).toBeCloseTo(0.05, 3);
 
-    const steps = calculateSampleSizeSteps({
+    const steps = calculateSampleSizeStepDetails({
         estimationType: "proportion",
         confidenceLevel: "95",
         marginOfError: 5,
@@ -295,396 +285,6 @@ test("metrics returns null for invalid population", () => {
     })).toBeNull();
 });
 
-// ========== calculateSampleSizeByCV tests ==========
-
-test("CV-based sample size returns valid result", () => {
-    const result = calculateSampleSizeByCV({
-        confidenceLevel: "95",
-        targetCV: 0.05,
-        populationSize: 10000,
-        estimatedCV: 0.3,
-    });
-    expect(result).not.toBeNull();
-    expect(result!.requiredSampleSize).toBeGreaterThan(0);
-    expect(result!.requiredSampleSize).toBeLessThanOrEqual(10000);
-    expect(result!.achievedCV).toBeGreaterThan(0);
-});
-
-test("CV-based sample size capped at population size is zero only with complete response", () => {
-    const result = calculateSampleSizeByCV({
-        confidenceLevel: "99",
-        targetCV: 0.001,
-        populationSize: 100,
-        estimatedCV: 0.5,
-    });
-    expect(result).not.toBeNull();
-    expect(result!.requiredSampleSize).toBe(100);
-    expect(result!.expectedRespondentSampleSize).toBe(100);
-    expect(result!.achievedCV).toBe(0);
-});
-
-test("CV-based full-population invitation retains uncertainty when nonresponse is expected", () => {
-    const result = calculateSampleSizeByCV({
-        confidenceLevel: "95",
-        targetCV: 0.05,
-        populationSize: 100,
-        estimatedCV: 0.5,
-        designEffect: 2,
-        nonResponseRate: 0.5,
-    });
-    expect(result).not.toBeNull();
-    expect(result!.requiredSampleSize).toBe(100);
-    expect(result!.expectedRespondentSampleSize).toBe(50);
-    expect(result!.cappedAtPopulation).toBe(true);
-    expect(result!.achievedCV).toBeCloseTo(0.07106690545187015, 12);
-});
-
-test("CV-based achievedCV approximates targetCV by construction", () => {
-    const result = calculateSampleSizeByCV({
-        confidenceLevel: "95",
-        targetCV: 0.05,
-        populationSize: 10000,
-        estimatedCV: 0.3,
-    });
-    expect(result).not.toBeNull();
-    // The sample size is designed to achieve targetCV, so achievedCV ≈ targetCV
-    expect(Math.abs(result!.achievedCV - 0.05)).toBeLessThan(0.005);
-});
-
-test("CV-based achievedCV approximates targetCV for small population", () => {
-    const result = calculateSampleSizeByCV({
-        confidenceLevel: "95",
-        targetCV: 0.05,
-        populationSize: 200,
-        estimatedCV: 0.3,
-    });
-    expect(result).not.toBeNull();
-    // Even with strong FPC, achievedCV should still approximate targetCV
-    expect(Math.abs(result!.achievedCV - 0.05)).toBeLessThan(0.005);
-});
-
-test("CV-based achievedCV follows correct formula", () => {
-    const result = calculateSampleSizeByCV({
-        confidenceLevel: "95",
-        targetCV: 0.05,
-        populationSize: 5000,
-        estimatedCV: 0.4,
-        designEffect: 1.5,
-        nonResponseRate: 0.1,
-    });
-    expect(result).not.toBeNull();
-    const expectedRespondents = result!.requiredSampleSize * 0.9;
-    const fpc = (5000 - expectedRespondents) / (5000 - 1);
-    // achievedCV = CV_pop × √(deff × FPC / expected respondents)  (no z factor)
-    const expectedCV = 0.4 * Math.sqrt(1.5 * fpc / expectedRespondents);
-    expect(Math.abs(result!.achievedCV - expectedCV)).toBeLessThan(1e-10);
-});
-
-test("CV-based returns null for invalid params", () => {
-    expect(calculateSampleSizeByCV({
-        confidenceLevel: "95",
-        targetCV: 0,
-        populationSize: 1000,
-    })).toBeNull();
-    expect(calculateSampleSizeByCV({
-        confidenceLevel: "95",
-        targetCV: 0.05,
-        populationSize: 0,
-    })).toBeNull();
-    expect(calculateSampleSizeByCV({
-        confidenceLevel: "95",
-        targetCV: 0.05,
-        populationSize: NaN,
-    })).toBeNull();
-    expect(calculateSampleSizeByCV({
-        confidenceLevel: "95",
-        targetCV: NaN,
-        populationSize: 1000,
-    })).toBeNull();
-});
-
-test("CV-based returns null when nonResponseRate >= 1 (division by zero guard)", () => {
-    expect(calculateSampleSizeByCV({
-        confidenceLevel: "95",
-        targetCV: 0.05,
-        populationSize: 1000,
-        nonResponseRate: 1,
-    })).toBeNull();
-    expect(calculateSampleSizeByCV({
-        confidenceLevel: "95",
-        targetCV: 0.05,
-        populationSize: 1000,
-        nonResponseRate: 1.5,
-    })).toBeNull();
-    expect(calculateSampleSizeByCV({
-        confidenceLevel: "95",
-        targetCV: 0.05,
-        populationSize: 1000,
-        nonResponseRate: -0.1,
-    })).toBeNull();
-    expect(calculateSampleSizeByCV({
-        confidenceLevel: "95",
-        targetCV: 0.05,
-        populationSize: 1000,
-        estimatedCV: 0,
-    })).toBeNull();
-    expect(calculateSampleSizeByCV({
-        confidenceLevel: "95",
-        targetCV: 0.05,
-        populationSize: 1000,
-        designEffect: 0,
-    })).toBeNull();
-});
-
-test("CV-based base formula is n₀ = CV_pop² / targetCV² (no z factor)", () => {
-    // With very large population (negligible FPC), deff=1, nrr=0,
-    // the result should approximate CV_pop² / targetCV²
-    const result = calculateSampleSizeByCV({
-        confidenceLevel: "95",
-        targetCV: 0.05,
-        populationSize: 1_000_000,
-        estimatedCV: 0.3,
-    });
-    expect(result).not.toBeNull();
-    // n₀ = 0.3² / 0.05² = 0.09 / 0.0025 = 36
-    expect(result!.requiredSampleSize).toBe(36);
-});
-
-test("CV-based: Z 随置信水平变化；requiredSampleSize 与 confidenceLevel 无关", () => {
-    const base = {
-        targetCV: 0.05,
-        populationSize: 10000,
-        estimatedCV: 0.3,
-        designEffect: 1,
-        nonResponseRate: 0,
-    };
-    const r90 = calculateSampleSizeByCV({ ...base, confidenceLevel: "90" });
-    const r99 = calculateSampleSizeByCV({ ...base, confidenceLevel: "99" });
-    expect(r90).not.toBeNull();
-    expect(r99).not.toBeNull();
-    expect(r90!.requiredSampleSize).toBe(r99!.requiredSampleSize);
-    expect(r90!.achievedCV).toBeCloseTo(r99!.achievedCV!, 10);
-    expect(r90!.z).toBe(1.645);
-    expect(r99!.z).toBe(2.576);
-    // UI「Z×CV」行会随置信水平变化
-    expect(r90!.z * r90!.achievedCV).not.toBeCloseTo(r99!.z * r99!.achievedCV!, 6);
-});
-
-// ========== calculateClusterSamplingSize tests ==========
-
-test("cluster sampling includes finite population correction", () => {
-    const result = calculateClusterSamplingSize({
-        populationSize: 1000,
-        confidenceLevel: "95",
-        marginOfError: 5,
-        clusterSize: 50,
-        deff: 2.0,
-    });
-    expect(result).not.toBeNull();
-    expect(result!.requiredClusters).toBeGreaterThan(0);
-    expect(result!.requiredSampleSize).toBeGreaterThan(0);
-    // With deff=2, cluster sample should be larger than SRS
-    const srs = calculateFinitePopulationSampleSize({
-        confidenceLevel: "95",
-        marginOfError: 5,
-        populationSize: 1000,
-    });
-    expect(result!.requiredSampleSize).toBeGreaterThan(srs!);
-});
-
-test("cluster sampling intra-class correlation in valid range", () => {
-    const result = calculateClusterSamplingSize({
-        populationSize: 9990,
-        confidenceLevel: "95",
-        marginOfError: 5,
-        clusterSize: 30,
-        deff: 1.5,
-    });
-    expect(result).not.toBeNull();
-    expect(result!.intraClassCorrelation).toBeGreaterThanOrEqual(0);
-    expect(result!.intraClassCorrelation).toBeLessThanOrEqual(1);
-});
-
-test("cluster sampling returns null for invalid params", () => {
-    expect(calculateClusterSamplingSize({
-        populationSize: 0,
-        confidenceLevel: "95",
-        marginOfError: 5,
-        clusterSize: 50,
-        deff: 2.0,
-    })).toBeNull();
-});
-
-test("cluster sampling treats marginOfError=1 as 1% (not 100%)", () => {
-    // Regression: marginOfError=1 was passed through as 1.0 (100%) due to `> 1` check
-    const result = calculateClusterSamplingSize({
-        populationSize: 10000,
-        confidenceLevel: "95",
-        marginOfError: 1,
-        clusterSize: 30,
-        deff: 2.0,
-    });
-    expect(result).not.toBeNull();
-    // With 1% margin of error, we need a VERY large sample
-    // (much larger than with 5% margin). If the bug were still present,
-    // e=1.0 would give n≈1 (trivial sample).
-    expect(result!.requiredSampleSize).toBeGreaterThan(1000);
-});
-
-test("cluster sampling: 置信水平影响所需样本量", () => {
-    const base = {
-        populationSize: 10000,
-        marginOfError: 5,
-        clusterSize: 50,
-        deff: 2.0,
-        nonResponseRate: 0,
-    };
-    const lo = calculateClusterSamplingSize({ ...base, confidenceLevel: "90" });
-    const hi = calculateClusterSamplingSize({ ...base, confidenceLevel: "99" });
-    expect(lo).not.toBeNull();
-    expect(hi).not.toBeNull();
-    expect(hi!.requiredSampleSize).toBeGreaterThan(lo!.requiredSampleSize);
-});
-
-// ========== calculateOptimalAllocationWithCost tests ==========
-
-test("cost allocation reports missing strata instead of omitting their variance", () => {
-    const layers = [
-        { name: "A", populationSize: 100, stdDev: 10, unitCost: 1 },
-        { name: "B", populationSize: 100, stdDev: 10, unitCost: 1 },
-    ];
-    const partial = calculateOptimalAllocationWithCost(layers, 1)!;
-    expect(partial.allocation.map(layer => layer.sampleSize)).toEqual([1, 0]);
-    expect(partial.uncoveredLayers).toEqual(["B"]);
-    expect(partial.totalVariance).toBeNull();
-    expect(partial.efficiency).toBeNull();
-    const covered = calculateOptimalAllocationWithCost(layers, 2)!;
-    expect(covered.uncoveredLayers).toEqual([]);
-    expect(covered.totalVariance).toBeCloseTo(49.5);
-    const census = calculateOptimalAllocationWithCost(layers, 200)!;
-    expect(census.totalVariance).toBe(0);
-    expect(census.efficiency).toBeNull();
-    const zeroVariance = calculateOptimalAllocationWithCost(layers.map(layer => ({ ...layer, stdDev: 0 })), 10)!;
-    expect(zeroVariance.uncoveredLayers).toEqual([]);
-    expect(zeroVariance.totalVariance).toBe(0);
-});
-
-test("cluster planning includes a partial last cluster rather than reducing required precision", () => {
-    const params = { populationSize: 95, confidenceLevel: "95", marginOfError: 1, clusterSize: 30, deff: 2 };
-    const result = calculateClusterSamplingSize(params)!;
-    expect(result.requiredClusters).toBe(4);
-    expect(result.requiredSampleSize).toBe(95);
-    expect(result.marginOfError).toBe(0);
-    expect(result.precisionUnreachable).toBe(false);
-    const withNonresponse = calculateClusterSamplingSize({ ...params, nonResponseRate: 0.5 })!;
-    expect(withNonresponse.requiredSampleSize).toBe(95);
-    expect(withNonresponse.marginOfError).toBeGreaterThan(0.01);
-    expect(withNonresponse.precisionUnreachable).toBe(true);
-});
-
-test("optimal allocation with cost produces valid result", () => {
-    const result = calculateOptimalAllocationWithCost(
-        [
-            { name: "Layer A", populationSize: 500, stdDev: 10, unitCost: 20 },
-            { name: "Layer B", populationSize: 300, stdDev: 15, unitCost: 50 },
-            { name: "Layer C", populationSize: 200, stdDev: 8, unitCost: 30 },
-        ],
-        50000,
-        5000,
-    );
-    expect(result).not.toBeNull();
-    expect(result!.totalSampleSize).toBeGreaterThan(0);
-    expect(result!.totalCost).toBeLessThanOrEqual(50000);
-    expect(result!.allocation.length).toBe(3);
-});
-
-test("optimal allocation follows n_h ∝ N_h S_h / √c_h when caps do not bind", () => {
-    const result = calculateOptimalAllocationWithCost(
-        [
-            { name: "Cheap", populationSize: 5000, stdDev: 10, unitCost: 1 },
-            { name: "Expensive", populationSize: 5000, stdDev: 10, unitCost: 4 },
-        ],
-        900,
-        0,
-    );
-    expect(result).not.toBeNull();
-    // Closed form: n_h = C w_h / Σ(w_i c_i) → n1=300, n2=150, ratio 2:1
-    expect(result!.allocation[0]!.sampleSize).toBe(300);
-    expect(result!.allocation[1]!.sampleSize).toBe(150);
-    expect(result!.allocation[0]!.sampleSize / result!.allocation[1]!.sampleSize).toBeCloseTo(2, 5);
-    expect(result!.totalCost).toBeLessThanOrEqual(900);
-    expect(result!.formula).toContain("C ×");
-});
-
-test("optimal allocation returns null for insufficient budget", () => {
-    const result = calculateOptimalAllocationWithCost(
-        [{ name: "A", populationSize: 100, stdDev: 10, unitCost: 20 }],
-        100,
-        100,
-    );
-    expect(result).toBeNull();
-});
-
-// ========== calculateSquareRootAllocation tests ==========
-
-test("square root allocation sums to total exactly", () => {
-    const allocation = calculateSquareRootAllocation(
-        [
-            { name: "A", populationSize: 1000 },
-            { name: "B", populationSize: 250 },
-            { name: "C", populationSize: 100 },
-        ],
-        100,
-    );
-    const total = allocation.reduce((s, a) => s + a.sampleSize, 0);
-    // Largest remainder method guarantees exact sum
-    expect(total).toBe(100);
-    // Larger layers get more but not proportional
-    expect(allocation[0]!.sampleSize).toBeGreaterThan(allocation[2]!.sampleSize);
-});
-
-test("square root allocation returns empty for no layers", () => {
-    expect(calculateSquareRootAllocation([], 100)).toEqual([]);
-});
-
-// ========== calculateSampleSizeForDifferentP tests ==========
-
-test("p=0.5 gives largest sample size", () => {
-    const results = calculateSampleSizeForDifferentP({
-        confidenceLevel: "95",
-        marginOfError: 5,
-        populationSize: 5000,
-    });
-    expect(results.length).toBe(4);
-    const p05 = results.find(r => r.p === 0.5);
-    expect(p05).toBeDefined();
-    for (const r of results) {
-        expect(r.sampleSize).toBeLessThanOrEqual(p05!.sampleSize);
-    }
-});
-
-// ========== calculateSampleSizeSensitivity tests ==========
-
-test("sensitivity matrix covers all combinations", () => {
-    const matrix = calculateSampleSizeSensitivity({ populationSize: 10000 });
-    expect(matrix).not.toBeNull();
-    // 3 confidence levels × 6 margin of errors = 18
-    expect(matrix!.length).toBe(18);
-});
-
-test("sensitivity: higher confidence or lower margin -> larger sample", () => {
-    const matrix = calculateSampleSizeSensitivity({ populationSize: 10000 });
-    expect(matrix).not.toBeNull();
-    // 99% confidence should require more than 90% at same margin
-    const n99_5 = matrix!.find(m => m.confidenceLevel === "99" && m.marginOfError === 5);
-    const n90_5 = matrix!.find(m => m.confidenceLevel === "90" && m.marginOfError === 5);
-    expect(n99_5!.sampleSize).toBeGreaterThan(n90_5!.sampleSize);
-    // 1% margin should require more than 10% at same confidence
-    const n95_1 = matrix!.find(m => m.confidenceLevel === "95" && m.marginOfError === 1);
-    const n95_10 = matrix!.find(m => m.confidenceLevel === "95" && m.marginOfError === 10);
-    expect(n95_1!.sampleSize).toBeGreaterThan(n95_10!.sampleSize);
-});
-
 // ========== calculateMeanEstimationSampleSize tests ==========
 
 test("mean estimation: basic sample size calculation", () => {
@@ -799,64 +399,6 @@ test("mean metrics: RSE = SE / |mean|", () => {
     expect(Math.abs(metrics!.relativeStandardError! - metrics!.standardError / 50)).toBeLessThan(1e-10);
 });
 
-// ========== calculateSizeMeasureAllocation tests ==========
-
-test("size measure allocation sums to total exactly", () => {
-    const alloc = calculateSizeMeasureAllocation(
-        [
-            { name: "Urban", populationSize: 500, sizeMeasure: 1000 },
-            { name: "Suburban", populationSize: 300, sizeMeasure: 600 },
-            { name: "Rural", populationSize: 200, sizeMeasure: 200 },
-        ],
-        100,
-    );
-    expect(alloc.length).toBe(3);
-    const total = alloc.reduce((s, a) => s + a.sampleSize, 0);
-    expect(total).toBe(100);
-});
-
-test("size measure allocation: larger Nh×Yh gets more samples", () => {
-    const alloc = calculateSizeMeasureAllocation(
-        [
-            { name: "A", populationSize: 100, sizeMeasure: 10 },
-            { name: "B", populationSize: 100, sizeMeasure: 100 },
-        ],
-        100,
-    );
-    expect(alloc[1]!.sampleSize).toBeGreaterThan(alloc[0]!.sampleSize);
-});
-
-test("size measure allocation: empty layers returns empty", () => {
-    expect(calculateSizeMeasureAllocation([], 100)).toEqual([]);
-});
-
-// ========== calculateSqrtSizeMeasureAllocation tests ==========
-
-test("sqrt size measure allocation sums to total exactly", () => {
-    const alloc = calculateSqrtSizeMeasureAllocation(
-        [
-            { name: "Urban", populationSize: 500, sizeMeasure: 1000 },
-            { name: "Suburban", populationSize: 300, sizeMeasure: 600 },
-            { name: "Rural", populationSize: 200, sizeMeasure: 200 },
-        ],
-        100,
-    );
-    expect(alloc.length).toBe(3);
-    const total = alloc.reduce((s, a) => s + a.sampleSize, 0);
-    expect(total).toBe(100);
-});
-
-test("sqrt allocation gives more balanced distribution than linear", () => {
-    const layers = [
-        { name: "A", populationSize: 100, sizeMeasure: 10 },
-        { name: "B", populationSize: 100, sizeMeasure: 1000 },
-    ];
-    const linear = calculateSizeMeasureAllocation(layers, 100);
-    const sqrt = calculateSqrtSizeMeasureAllocation(layers, 100);
-    // sqrt should give "A" a larger share compared to linear
-    expect(sqrt[0]!.sampleSize).toBeGreaterThan(linear[0]!.sampleSize);
-});
-
 test("attachCalculatedSampleSize uses mean formula when estimationType=mean", () => {
     const attached = attachCalculatedSampleSize({
         estimationType: "mean",
@@ -898,59 +440,6 @@ test("attachCalculatedSampleSize keeps proportion formula as default", () => {
     );
 });
 
-// ========== calculateSampleSizeSteps tests ==========
-
-test("steps proportion: n3 matches the canonical formula", () => {
-    const steps = calculateSampleSizeSteps({
-        estimationType: "proportion",
-        confidenceLevel: "95",
-        marginOfError: 5,
-        populationSize: 1000,
-        designEffect: 1.5,
-        nonResponseRate: 0.1,
-    });
-    const canonical = calculateFinitePopulationSampleSize({
-        confidenceLevel: "95", marginOfError: 5, populationSize: 1000,
-        designEffect: 1.5, nonResponseRate: 0.1,
-    })!;
-    expect(steps.n3).toBe(canonical);
-    expect(steps.n1).toBeGreaterThanOrEqual(steps.n0);
-    expect(steps.n2).toBeLessThanOrEqual(steps.n1);
-    expect(steps.n3).toBeGreaterThanOrEqual(steps.n2);
-    expect(steps.formulaLabel).toBe("Z²p(1-p)/E²");
-});
-
-test("steps mean: n3 matches the canonical formula", () => {
-    const steps = calculateSampleSizeSteps({
-        estimationType: "mean",
-        confidenceLevel: "95",
-        marginOfError: 2,
-        populationSize: 5000,
-        populationVariance: 100,
-        designEffect: 2,
-        nonResponseRate: 0.15,
-    });
-    const canonical = calculateMeanEstimationSampleSize({
-        confidenceLevel: "95", marginOfError: 2, populationSize: 5000,
-        populationVariance: 100, designEffect: 2, nonResponseRate: 0.15,
-    })!;
-    expect(steps.n3).toBe(canonical);
-    expect(steps.formulaLabel).toBe("Z²σ²/e²");
-});
-
-test("steps: returns zeros for invalid inputs", () => {
-    const steps = calculateSampleSizeSteps({
-        estimationType: "proportion",
-        confidenceLevel: "95",
-        marginOfError: 0,
-        populationSize: 1000,
-        designEffect: 1,
-        nonResponseRate: 0,
-    });
-    expect(steps.n0).toBe(0);
-    expect(steps.n3).toBe(0);
-});
-
 test("step details expose raw values consistent with canonical formulas", () => {
     const details = calculateSampleSizeStepDetails({
         estimationType: "proportion",
@@ -968,9 +457,9 @@ test("step details expose raw values consistent with canonical formulas", () => 
     expect(details.n2).toBe(367);
 });
 
-// ========== Regression tests: QA-S0-03, QA-S1-06, QA-S2-02 ==========
+// ========== Regression tests: QA-S0-03, QA-S2-02 ==========
 
-test("QA-S0-03: N=1 with nonResponseRate>0 returns null instead of fake zero-error census in mean and CV planners", () => {
+test("QA-S0-03: N=1 with nonResponseRate>0 returns null instead of fake zero-error census in proportion and mean planners", () => {
     // Proportion planner baseline already returns null
     expect(calculateSampleSizeMetrics({
         confidenceLevel: "95",
@@ -990,16 +479,6 @@ test("QA-S0-03: N=1 with nonResponseRate>0 returns null instead of fake zero-err
         nonResponseRate: 0.2,
     })).toBeNull();
 
-    // CV planner must not misreport expectedRespondentSampleSize=0.8 as achievedCV=0 census
-    expect(calculateSampleSizeByCV({
-        confidenceLevel: "95",
-        targetCV: 0.05,
-        populationSize: 1,
-        estimatedCV: 0.5,
-        designEffect: 1,
-        nonResponseRate: 0.2,
-    })).toBeNull();
-
     // Complete response (nrr=0) on N=1 remains a valid singleton census
     const meanCensus = calculateMeanSampleSizeMetrics({
         confidenceLevel: "95",
@@ -1014,49 +493,6 @@ test("QA-S0-03: N=1 with nonResponseRate>0 returns null instead of fake zero-err
     expect(meanCensus!.expectedCompleted).toBe(1);
     expect(meanCensus!.standardError).toBe(0);
     expect(meanCensus!.marginOfError).toBe(0);
-
-    const cvCensus = calculateSampleSizeByCV({
-        confidenceLevel: "95",
-        targetCV: 0.05,
-        populationSize: 1,
-        estimatedCV: 0.5,
-        designEffect: 1,
-        nonResponseRate: 0,
-    });
-    expect(cvCensus).not.toBeNull();
-    expect(cvCensus!.requiredSampleSize).toBe(1);
-    expect(cvCensus!.expectedRespondentSampleSize).toBe(1);
-    expect(cvCensus!.achievedCV).toBe(0);
-});
-
-test("QA-S1-06: calculateSurveyVariableRequiredSampleSize caps at N instead of returning 0 on mean n0 overflow", () => {
-    const hugeStdDev = calculateSurveyVariableRequiredSampleSize({
-        id: "v-overflow",
-        name: "extreme-mean",
-        type: "mean",
-        estimatedValue: 1,
-        estimatedStdDev: 1e200,
-        importance: "primary",
-        confidenceLevel: "95",
-        marginOfError: 1,
-        requiredSampleSize: 100,
-    }, 1000);
-    expect(hugeStdDev).toBe(1000);
-
-    // Simultaneous huge mean & stdDev with reasonable CV=1 should not falsely overflow
-    const balancedHuge = calculateSurveyVariableRequiredSampleSize({
-        id: "v-balanced-huge",
-        name: "balanced-extreme-mean",
-        type: "mean",
-        estimatedValue: 1e308,
-        estimatedStdDev: 1e308,
-        importance: "primary",
-        confidenceLevel: "95",
-        marginOfError: 10,
-        requiredSampleSize: 100,
-    }, 1000);
-    // n0 = (1.96 * 1 / 0.1)^2 = 384.16 -> FPC(N=1000) -> ceil(277.7408...) = 278
-    expect(balancedHuge).toBe(278);
 });
 
 test("QA-S2-02: parseMeanEstimationParams rejects non-finite populationVariance while preserving legacy deff/nrr fallback", () => {

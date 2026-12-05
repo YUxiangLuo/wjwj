@@ -22,7 +22,7 @@ databaseUrl.pathname = `/${databaseName}`;
 const workdir = await mkdtemp(join(tmpdir(), "wj-teaching-"));
 const artifacts = resolve(process.env.TEACHING_TEST_ARTIFACTS ?? join(root, "test-results/teaching-flow"));
 await mkdir(artifacts, { recursive: true });
-for (const name of ["server.log", "server-errors.log", "student-failure.png", "teacher-failure.png", "result.json", "teacher-dictionary.png", "teacher-dictionary-save-order.png", "numeric-variable-binding.png", "sampling-pps-policy.png", "sampling-animation-exact.png", "sampling-animation-receipt.png", "sampling-animation-zoom-200.png", "sampling-animation-zoom-200-pagination.png", "sampling-animation-zoom-200-draw.png", "stage4-saved-analysis.png", "teacher-submitted-appendix.png", "stale-analysis-warning.png", "empty-path-narrow.png"]) {
+for (const name of ["server.log", "server-errors.log", "student-failure.png", "teacher-failure.png", "result.json", "teacher-dictionary.png", "teacher-dictionary-save-order.png", "numeric-variable-binding.png", "sampling-pps-policy.png", "stage4-saved-analysis.png", "teacher-submitted-appendix.png", "stale-analysis-warning.png", "empty-path-narrow.png"]) {
     await Bun.file(join(artifacts, name)).delete().catch(() => undefined);
 }
 const adminTestPassword = `Test-${crypto.randomUUID()}`;

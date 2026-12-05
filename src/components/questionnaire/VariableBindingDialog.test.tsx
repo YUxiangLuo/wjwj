@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { installDomGlobals } from "@/test-utils/dom";
-import { createHappinessDictionary, happinessQuestionnaire } from "@/db/seeds/happiness-topic";
+import { createTeaPricingDictionary, teaPricingQuestionnaire } from "@/db/seeds/tea-pricing-topic";
 import { validateQuestionBindings } from "@/domain/variables/question-binding";
 import { validateQuestionAtIndex } from "@/lib/validate-question";
 import type { Question } from "@/lib/questionnaire-types";
@@ -14,8 +14,8 @@ let restore: () => void;
 beforeEach(() => { restore = installDomGlobals().restore; });
 afterEach(async () => { cleanup(); await new Promise(resolve => setTimeout(resolve, 0)); restore(); });
 
-const dictionary = createHappinessDictionary("happiness-source");
-const question = happinessQuestionnaire.questions.find(item => item.id === "hq14")!;
+const dictionary = createTeaPricingDictionary("happiness-source");
+const question = teaPricingQuestionnaire.questions.find(item => item.id === "hq14")!;
 type View = ReturnType<typeof render>;
 async function select(view: View, label: string, option: string) {
     fireEvent.keyDown(view.getByRole("combobox", { name: label }), { key: "ArrowDown" });
@@ -24,7 +24,7 @@ async function select(view: View, label: string, option: string) {
     await waitFor(() => expect(view.queryByRole("listbox")).toBeNull());
 }
 const confirm = (view: View) => view.getByRole("button", { name: "确认关联" }) as HTMLButtonElement;
-const validate = (value: Question, source = dictionary) => validateQuestionBindings({ ...happinessQuestionnaire, questions: [value] }, source, 1);
+const validate = (value: Question, source = dictionary) => validateQuestionBindings({ ...teaPricingQuestionnaire, questions: [value] }, source, 1);
 
 test("service binding requires an explicit missing answer, survives reopen, and passes server validation", async () => {
     const saved = mock((_value: Question) => {}), close = mock(() => {});
@@ -81,7 +81,7 @@ test("multiple declared missing codes require an explicit code selection", async
 });
 
 test("ordinary five-point scales still bind without a missing-option prompt", async () => {
-    const scale = happinessQuestionnaire.questions.find(item => item.id === "hq3")!;
+    const scale = teaPricingQuestionnaire.questions.find(item => item.id === "hq3")!;
     const saved = mock((_value: Question) => {});
     const view = render(<VariableBindingDialog open question={scale} dictionary={dictionary} taskId={1} onConfirm={saved} onOpenChange={() => {}} />);
     await select(view, "选择变量字段", "健康低糖关注度（健康低糖关注度）");
@@ -106,7 +106,7 @@ test("screening boolean question with no matching dictionary variable explains w
 });
 
 test("already-bound fields on other questions display a duplicate-measurement hint", async () => {
-    const scale = happinessQuestionnaire.questions.find(item => item.id === "hq3")!;
+    const scale = teaPricingQuestionnaire.questions.find(item => item.id === "hq3")!;
     const view = render(
         <VariableBindingDialog
             open
@@ -143,7 +143,7 @@ test("binds 22-category proportion variable directly, via option sync, and 10+1 
     fireEvent.click(confirm(viewDirect));
     const bound22 = savedDirect.mock.calls[0]![0];
     expect(validateQuestionAtIndex(bound22, 1)).toBeNull();
-    expect(() => validateQuestionBindings({ ...happinessQuestionnaire, questions: [bound22] }, bigDict, 5)).not.toThrow();
+    expect(() => validateQuestionBindings({ ...teaPricingQuestionnaire, questions: [bound22] }, bigDict, 5)).not.toThrow();
     viewDirect.unmount();
 
     // 2. Syncing options from dictionary inside VariableBindingDialog for a 2-option placeholder question
@@ -157,7 +157,7 @@ test("binds 22-category proportion variable directly, via option sync, and 10+1 
     const synced22 = savedSync.mock.calls[0]![0];
     expect(synced22.options).toEqual(cats22);
     expect(validateQuestionAtIndex(synced22, 1)).toBeNull();
-    expect(() => validateQuestionBindings({ ...happinessQuestionnaire, questions: [synced22] }, bigDict, 5)).not.toThrow();
+    expect(() => validateQuestionBindings({ ...teaPricingQuestionnaire, questions: [synced22] }, bigDict, 5)).not.toThrow();
     viewSync.unmount();
 
     // 3. Binding 10 valid categories + 1 explicit missing option (= 11 options total)
@@ -171,5 +171,5 @@ test("binds 22-category proportion variable directly, via option sync, and 10+1 
     fireEvent.click(confirm(view11));
     const bound11 = saved11.mock.calls[0]![0];
     expect(validateQuestionAtIndex(bound11, 1)).toBeNull();
-    expect(() => validateQuestionBindings({ ...happinessQuestionnaire, questions: [bound11] }, bigDict, 5)).not.toThrow();
+    expect(() => validateQuestionBindings({ ...teaPricingQuestionnaire, questions: [bound11] }, bigDict, 5)).not.toThrow();
 });

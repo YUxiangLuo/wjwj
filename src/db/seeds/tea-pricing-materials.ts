@@ -1,5 +1,5 @@
 import * as XLSX from "xlsx";
-import { teaPricingQuestionnaire, teaPricingVariables } from "./happiness-topic";
+import { teaPricingQuestionnaire, teaPricingVariables } from "./tea-pricing-topic";
 
 export function buildTeaPricingWorkbook(population: Array<Record<string, unknown>>) {
     const workbook = XLSX.utils.book_new();
@@ -36,5 +36,3 @@ export function buildTeaPricingWorkbook(population: Array<Record<string, unknown
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(notes), "调查说明");
     return XLSX.write(workbook, { type: "buffer", bookType: "xlsx" });
 }
-
-export const buildHappinessWorkbook = buildTeaPricingWorkbook;

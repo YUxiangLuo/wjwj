@@ -127,7 +127,7 @@
 
 ### 全平台图表目录
 
-- **学生端外勤与多波次推断图表**：[FieldworkFunnelChart.tsx](src/components/charts/FieldworkFunnelChart.tsx)、[ConfidenceIntervalPlot.tsx](src/components/charts/ConfidenceIntervalPlot.tsx)、[StratumComparisonChart.tsx](src/components/charts/StratumComparisonChart.tsx)、[WaveDeltaScorecard.tsx](src/components/charts/WaveDeltaScorecard.tsx)、[WaveLoopSnapshot.tsx](src/components/WaveLoopSnapshot.tsx)、[CostPrecisionChart.tsx](src/student/components/CostPrecisionChart.tsx)、Stage 5 [AnalysisReport.tsx](src/student/pages/stages/AnalysisReport.tsx) 与 [AnalysisResultChart.tsx](src/components/charts/AnalysisResultChart.tsx)。
+- **学生端外勤与多波次推断图表**：[FieldworkFunnelChart.tsx](src/components/charts/FieldworkFunnelChart.tsx)、[ConfidenceIntervalPlot.tsx](src/components/charts/ConfidenceIntervalPlot.tsx)、[StratumComparisonChart.tsx](src/components/charts/StratumComparisonChart.tsx)、[WaveDeltaScorecard.tsx](src/components/charts/WaveDeltaScorecard.tsx)、[WaveLoopSnapshot.tsx](src/components/WaveLoopSnapshot.tsx)、Stage 5 [AnalysisReport.tsx](src/student/pages/stages/AnalysisReport.tsx) 与 [AnalysisResultChart.tsx](src/components/charts/AnalysisResultChart.tsx)。
 - **教师端与管理端门户分析图表（[PortalAnalyticsCharts.tsx](src/components/charts/PortalAnalyticsCharts.tsx)）**：[TaskProgressDetail.tsx](src/teacher/pages/TaskProgressDetail.tsx)、[GradeExport.tsx](src/teacher/pages/GradeExport.tsx)、[Teacher/Dashboard.tsx](src/teacher/pages/Dashboard.tsx)、[Admin/Dashboard.tsx](src/admin/pages/Dashboard.tsx)。
 
 ---

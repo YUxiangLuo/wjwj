@@ -25,7 +25,6 @@ import type { Question } from "@/lib/questionnaire-types";
 import {
     formatMarginOfError,
     formatSamplePlanNumber,
-    getAdvancedPlanSourceLabel,
     getEstimationTypeLabel,
     getMarginOfErrorLabel,
 } from "../experiment/sample-plan-display";
@@ -194,7 +193,6 @@ export function SubmissionPreview() {
         waves: experiment.waves,
     });
     const canSubmit = submitBlocker === null;
-    const advancedSourceLabel = getAdvancedPlanSourceLabel(samplePlan?.advancedPlanSource);
     const previewUnitLabel = inferTargetUnitFromExperiment({
         analysisTarget: experiment.analysisTarget,
         waves: experiment.waves,
@@ -319,9 +317,6 @@ export function SubmissionPreview() {
                                 {samplePlan ? (
                                     <div className="space-y-1 text-label text-foreground">
                                         <p>估计类型：{getEstimationTypeLabel(samplePlan.estimationType)}</p>
-                                        {advancedSourceLabel && (
-                                            <p>最终样本量来源：{advancedSourceLabel}（高级工具）</p>
-                                        )}
                                         <p>置信水平：{samplePlan.confidenceLevel}%</p>
                                         <p>
                                             {getMarginOfErrorLabel(samplePlan.estimationType)}：
@@ -339,11 +334,6 @@ export function SubmissionPreview() {
                                         )}
                                         <p>建议样本量：{samplePlan.recommendedSize}</p>
                                         <p>最终样本量：{samplePlan.finalSampleSize}</p>
-                                        {advancedSourceLabel && (
-                                            <p className="text-meta text-muted-foreground">
-                                                说明：推荐样本量仍对应常规公式建议，当前最终样本量来自「{advancedSourceLabel}」。
-                                            </p>
-                                        )}
                                     </div>
                                 ) : (
                                     <div className="text-label text-muted-foreground">暂无样本量规划数据</div>

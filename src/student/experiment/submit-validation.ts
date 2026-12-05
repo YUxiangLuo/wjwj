@@ -4,7 +4,6 @@ import { normalizeSamplePlanEstimationType } from "./sample-plan-display";
 import { getFinalSampleSizeBounds } from "./final-sample-bounds";
 import { getSamplingAcceptedRange } from "./sampling-tolerance";
 import { calculateFinitePopulationSampleSize, calculateMeanEstimationSampleSize } from "./sample-plan";
-import { parseAdvancedPlans, validateAdvancedPlanConsistency } from "./advanced-plan";
 import {
     applyPpsAvailability,
     evaluateSamplingPolicy,
@@ -120,7 +119,7 @@ export function validateSamplePlanForSubmit(
     samplePlan: unknown,
     populationSize: number | null,
     analysisTargetKind?: "mean" | "proportion" | null,
-    options: { allowLegacyAdvancedSourceWithoutSnapshot?: boolean; minimumSampleSize?: number } = {},
+    options: { minimumSampleSize?: number } = {},
 ): string | null {
     if (!samplePlan || typeof samplePlan !== "object") {
         return "请先完成样本量规划";
@@ -176,51 +175,6 @@ export function validateSamplePlanForSubmit(
     }
     if (!Number.isFinite(finalSampleSize) || !Number.isInteger(finalSampleSize) || finalSampleSize < 1) {
         return "最终样本量需为不小于 1 的整数";
-    }
-
-    const advancedSource = data.advancedPlanSource;
-    if (
-        advancedSource !== undefined
-        && advancedSource !== "cost"
-        && advancedSource !== "multivar"
-        && advancedSource !== "cv"
-        && advancedSource !== "cluster"
-    ) {
-        return "高级规划来源无效";
-    }
-    if (estimationType === "mean" && (advancedSource === "cost" || advancedSource === "cluster")) {
-        return "当前高级规划仅适用于比例估计，请改用均值规划工具";
-    }
-    if (estimationType === "proportion" && advancedSource === "cv") {
-        return "CV-based 规划仅适用于具有自然零点的均值目标";
-    }
-    if (advancedSource && data.advancedPlans === undefined && !options.allowLegacyAdvancedSourceWithoutSnapshot) {
-        return "高级样本量缺少可复核快照，请重新应用该高级规划";
-    }
-
-    // 高级规划快照：形状严格校验、逐份复算 inputs→result；
-    // 当前来源种类的快照必须存在且其推荐样本量与最终样本量一致。
-    // 历史数据只有来源标记、没有快照时保持放行（grandfathered）。
-    if (data.advancedPlans !== undefined) {
-        const advancedPlans = parseAdvancedPlans(data.advancedPlans);
-        if (!advancedPlans) return "高级规划快照格式无效";
-        if (advancedPlans.length > 4 || new Set(advancedPlans.map((plan) => plan.kind)).size !== advancedPlans.length) {
-            return "每类高级规划最多保留一份快照";
-        }
-        const appliedPlan = advancedSource
-            ? advancedPlans.find((plan) => plan.kind === advancedSource)
-            : undefined;
-        if (advancedSource && !appliedPlan) {
-            return "高级样本量缺少可复核快照，请重新应用该高级规划";
-        }
-        for (const plan of advancedPlans) {
-            const consistencyError = validateAdvancedPlanConsistency(
-                plan,
-                populationSize,
-                plan === appliedPlan ? finalSampleSize : null,
-            );
-            if (consistencyError) return consistencyError;
-        }
     }
 
     if (populationSize !== null && Number.isFinite(populationSize) && populationSize > 0) {

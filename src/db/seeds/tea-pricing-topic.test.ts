@@ -6,8 +6,8 @@ import {
     teaPricingFieldMapping,
     teaPricingQuestionnaire,
     teaPricingVariables,
-} from "./happiness-topic";
-import { buildTeaPricingWorkbook } from "./happiness-materials";
+} from "./tea-pricing-topic";
+import { buildTeaPricingWorkbook } from "./tea-pricing-materials";
 import { validateDictionary, interpretNumeric } from "../../domain/variables/dictionary";
 import { parseSpreadsheetFile } from "../../lib/spreadsheet";
 import { validateRecommendQuestionsPayload } from "../../lib/validate-question";
@@ -39,7 +39,7 @@ test("the tea-pricing workbook keeps a parseable population first and supplies a
     expect(XLSX.utils.sheet_to_json(workbook.Sheets["变量说明"]!)).toHaveLength(14);
 });
 
-test("tea-pricing recommendations cover screening, a directly measured WTP target and an explicit nonuser option", () => {
+test("tea-pricing recommendations cover screening, a directly measured WTP target and an explicit nonuser option", async () => {
     const result = validateRecommendQuestionsPayload(teaPricingQuestionnaire.questions);
     expect(result).toBeNull();
     expect(teaPricingQuestionnaire.questions).toHaveLength(14);

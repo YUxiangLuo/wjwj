@@ -1,11 +1,8 @@
-import { AdvancedPlanDetails } from "@/components/AdvancedPlanDetails";
 import { SamplingObservationNotice } from "../../components/SamplingObservationNotice";
 import type { ReactNode } from "react";
-import { Info } from "lucide-react";
 import type { SamplePlanData, SamplingResultsData } from "@/domain/experiment/types";
 import {
     formatMarginOfError,
-    getAdvancedPlanSourceLabel,
     getEstimationTypeLabel,
     getMarginOfErrorLabel,
 } from "../../experiment/sample-plan-display";
@@ -203,22 +200,8 @@ export function SamplePlanDecisionPanel({
     samplePlan: SamplePlanData | null;
     populationSize: number;
 }) {
-    const advancedSourceLabel = getAdvancedPlanSourceLabel(samplePlan?.advancedPlanSource);
-
     return (
         <div className="space-y-4">
-            <div className="rounded-surface bg-muted p-3.5">
-                <div className="flex gap-2">
-                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                    <div className="space-y-1.5 text-meta leading-relaxed text-muted-foreground">
-                        <p className="font-medium text-foreground">关于高级工具（子总体、多变量、成本/CV/整群等）</p>
-                        <p>
-                            成本、多变量、CV 和整群工具应用时的输入与结果快照会保存，并在下方展示。基础参数保持独立；后续分析仍采用基础置信水平和目标误差限。
-                        </p>
-                    </div>
-                </div>
-            </div>
-
             {!samplePlan ? (
                 <div className="rounded-surface border border-dashed border-border bg-muted py-12 text-center text-label text-muted-foreground">
                     尚未保存样本量规划数据
@@ -226,7 +209,7 @@ export function SamplePlanDecisionPanel({
             ) : (
                 <div className="rounded-surface border border-border bg-card p-4">
                     <SamplingObservationNotice nonResponseRate={samplePlan.nonResponseRate} />
-<p className="mb-2 text-label font-medium">基础规划参数</p>
+                    <p className="mb-2 text-label font-medium">基础规划参数</p>
                     <ParamRow label="总体规模 N" value={populationSize > 0 ? populationSize.toLocaleString() : "—"} />
                     <ParamRow
                         label="估计类型"
@@ -236,12 +219,6 @@ export function SamplePlanDecisionPanel({
                                 : getEstimationTypeLabel(samplePlan.estimationType)
                         }
                     />
-                    {advancedSourceLabel && (
-                        <ParamRow
-                            label="最终样本量来源"
-                            value={`${advancedSourceLabel}（高级工具）`}
-                        />
-                    )}
                     <ParamRow label="置信水平" value={`${samplePlan.confidenceLevel}%`} />
                     <ParamRow
                         label={getMarginOfErrorLabel(samplePlan.estimationType)}
@@ -265,14 +242,8 @@ export function SamplePlanDecisionPanel({
                     />
                     <ParamRow label="推荐样本量 n" value={samplePlan.recommendedSize?.toLocaleString() ?? "—"} />
                     <ParamRow label="最终样本量 n" value={samplePlan.finalSampleSize?.toLocaleString() ?? "—"} />
-                    {advancedSourceLabel && (
-                        <p className="mt-2 text-meta text-warning">
-                            当前最终样本量由「{advancedSourceLabel}」回写；此处的“推荐样本量 n”仍是常规公式建议值。
-                        </p>
-                    )}
                 </div>
             )}
-            {samplePlan && <AdvancedPlanDetails value={samplePlan.advancedPlans} source={samplePlan.advancedPlanSource} populationSize={populationSize} />}
         </div>
     );
 }

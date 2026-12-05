@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createTeaPricingDictionary, teaPricingQuestionnaire } from "../../db/seeds/happiness-topic";
+import { createTeaPricingDictionary, teaPricingQuestionnaire } from "../../db/seeds/tea-pricing-topic";
 import type { Question, QuestionnaireData } from "../../lib/questionnaire-types";
 import { validateQuestionBindings } from "../variables/question-binding";
 import type { VariableDictionary } from "../variables/types";

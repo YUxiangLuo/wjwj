@@ -3,7 +3,7 @@ import { installDomGlobals } from "@/test-utils/dom";
 import type { Question } from "@/lib/questionnaire-types";
 import type { VariableDictionary } from "@/domain/variables/types";
 import { questionSignature } from "@/domain/variables/question-binding";
-import { happinessQuestionnaire } from "@/db/seeds/happiness-topic";
+import { teaPricingQuestionnaire } from "@/db/seeds/tea-pricing-topic";
 const bootstrap = installDomGlobals();
 const { cleanup, render, fireEvent, waitFor } = await import("@testing-library/react");
 const { QuestionEditor } = await import("./QuestionEditor");
@@ -117,7 +117,7 @@ for (const type of ["single", "multiple"] as const) {
 }
 
 function boundServiceQuestion(): Question {
-    const question = structuredClone(happinessQuestionnaire.questions.find(item => item.id === "hq14")!);
+    const question = structuredClone(teaPricingQuestionnaire.questions.find(item => item.id === "hq14")!);
     question.variableBinding = {
         taskId: 7, source: "confirmed-source", revision: 2, signature: questionSignature(question),
         mappings: [{ field: "社区服务满意度", answers: question.options!.map((answer, index) => ({ answer, value: index === 5 ? null : index + 1 })) }],

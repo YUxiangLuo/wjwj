@@ -17,8 +17,6 @@ export type TaskStatus = "not_started" | ExperimentStatus;
 
 export interface SamplePlanData {
     estimationType?: "proportion" | "mean";
-    advancedPlanSource?: "cost" | "multivar" | "cv" | "cluster";
-    advancedPlans?: import("./planning-types").AdvancedPlanSnapshot[];
     confidenceLevel: string;
     marginOfError: number;
     populationVariance?: number;

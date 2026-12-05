@@ -20,7 +20,7 @@ import { experimentApi } from "../../api-client";
 import type { MethodKey, SamplePlanData, SamplingResultsData } from "@/domain/experiment/types";
 import { resolveFieldworkConfig } from "@/domain/fieldwork";
 import { calculateSampleSizeStepDetails, finitePopulationS2ToSigma2 } from "../../experiment/sample-plan";
-import { getFinalSampleSizeBounds } from "../../components/immersive-sample-planning/types";
+import { getFinalSampleSizeBounds } from "../../experiment/final-sample-bounds";
 import { getSamplingResultCount } from "../../experiment/sampling-results";
 import { pickDefaultPpsSizeField } from "../../experiment/pps-size-field";
 import { formatSystematicInterval, getSystematicInterval } from "../../experiment/systematic-sampling";

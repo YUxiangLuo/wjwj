@@ -10,7 +10,7 @@ import {
     teaPricingFieldMapping,
     teaPricingFieldworkConfig,
     teaPricingQuestionnaire,
-} from "../../db/seeds/happiness-topic";
+} from "../../db/seeds/tea-pricing-topic";
 import { createTeaPricingPopulation } from "../../db/seeds/dogfood-fixtures";
 import { createStudentAuthModuleMock } from "../../test-utils/mock-auth-modules";
 import { createMockDb } from "../../test-utils/mock-db";

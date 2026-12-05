@@ -47,8 +47,7 @@ import {
     type CleaningConfig,
 } from "@/domain/fieldwork";
 import { calculateSampleSizeStepDetails, finitePopulationS2ToSigma2 } from "../../experiment/sample-plan";
-import { getRequiredStratifiedMinimum } from "../../experiment/final-sample-bounds";
-import { getFinalSampleSizeBounds } from "../../components/immersive-sample-planning/types";
+import { getFinalSampleSizeBounds, getRequiredStratifiedMinimum } from "../../experiment/final-sample-bounds";
 import { getSamplingAcceptedRange } from "../../experiment/sampling-tolerance";
 import { getSamplingResultCount } from "../../experiment/sampling-results";
 import { pickDefaultPpsSizeField } from "../../experiment/pps-size-field";

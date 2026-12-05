@@ -35,7 +35,7 @@ import {
     QUESTIONNAIRE_TEMPLATE_ATTACHMENT_PATH,
     READING_POPULATION_PATH,
 } from "./dogfood-fixtures";
-import { teaPricingVariables } from "./happiness-topic";
+import { teaPricingVariables } from "./tea-pricing-topic";
 import { readVariableSource } from "../../server/variable-source";
 import { validateDictionary } from "../../domain/variables/dictionary";
 import { validateAdjustmentPlan, validateFieldworkConfig } from "../../domain/fieldwork";

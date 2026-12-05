@@ -2,23 +2,9 @@ import type { SamplePlanData } from "@/domain/experiment/types";
 import { attachCalculatedSampleSize } from "./sample-plan";
 
 export type SamplePlanEstimationType = "proportion" | "mean";
-export type SamplePlanAdvancedSource = "cost" | "multivar" | "cv" | "cluster";
-
-const ADVANCED_SOURCE_LABELS: Record<SamplePlanAdvancedSource, string> = {
-    cost: "成本权衡",
-    multivar: "多变量规划",
-    cv: "CV-based计算",
-    cluster: "整群抽样",
-};
 
 export function normalizeSamplePlanEstimationType(value: unknown): SamplePlanEstimationType {
     return value === "mean" ? "mean" : "proportion";
-}
-
-export function normalizeSamplePlanAdvancedSource(value: unknown): SamplePlanAdvancedSource | undefined {
-    return value === "cost" || value === "multivar" || value === "cv" || value === "cluster"
-        ? value
-        : undefined;
 }
 
 function toFiniteNumber(value: unknown): number | null {
@@ -40,7 +26,6 @@ export function normalizeSamplePlanData(
     const confidenceLevel = typeof data.confidenceLevel === "string"
         ? data.confidenceLevel
         : String(data.confidenceLevel ?? "");
-    const { advancedPlanSource: _ignoredAdvancedSource, ...restData } = data;
     const estimationType = normalizeSamplePlanEstimationType(data.estimationType);
     const marginOfError = toFiniteNumber(data.marginOfError);
     const finalSampleSize = toFiniteNumber(data.finalSampleSize);
@@ -50,18 +35,16 @@ export function normalizeSamplePlanData(
     const designEffect = toFiniteNumber(data.designEffect);
     const nonResponseRate = toFiniteNumber(data.nonResponseRate);
     const populationVariance = toFiniteNumber(data.populationVariance);
-    const advancedPlanSource = normalizeSamplePlanAdvancedSource(data.advancedPlanSource);
 
     if (!confidenceLevel || marginOfError == null || finalSampleSize == null || finalSampleSize <= 0) {
         return null;
     }
 
     return {
-        ...restData,
+        ...data,
         estimationType,
         confidenceLevel,
         marginOfError,
-        ...(advancedPlanSource ? { advancedPlanSource } : {}),
         ...(estimationType === "mean" && populationVariance != null && populationVariance > 0
             ? { populationVariance }
             : {}),
@@ -80,11 +63,6 @@ export function getEstimationTypeLabel(value: unknown): string {
 
 export function getMarginOfErrorLabel(value: unknown): string {
     return normalizeSamplePlanEstimationType(value) === "mean" ? "绝对误差限" : "允许误差";
-}
-
-export function getAdvancedPlanSourceLabel(value: unknown): string | null {
-    const source = normalizeSamplePlanAdvancedSource(value);
-    return source ? ADVANCED_SOURCE_LABELS[source] : null;
 }
 
 export function formatMarginOfError(
