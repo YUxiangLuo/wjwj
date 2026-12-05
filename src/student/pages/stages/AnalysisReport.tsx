@@ -118,6 +118,7 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
     const [isExporting, setIsExporting] = useState(false);
     const [exportError, setExportError] = useState<string | null>(null);
     const [zoomChart, setZoomChart] = useState<ZoomChartType>(null);
+    const [wavesReviewOpen, setWavesReviewOpen] = useState(false);
     const [distViewMode, setDistViewMode] = useState<DistributionViewMode>("grouped");
     const [analysisMetrics, setAnalysisMetrics] = useState<AnalysisMetricsData | null>(null);
     const [analysisMetricsError, setAnalysisMetricsError] = useState<string | null>(null);
@@ -607,24 +608,31 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
                     {target && <TargetEstimateComparisonCard target={target} methods={completedAnalysisMethods} />}
                     {(experiment?.waves?.length ?? 0) > 0 && (
                         <details
+                            open={wavesReviewOpen}
                             data-testid="student-analysis-waves-section"
                             className="rounded-surface border border-outline-variant bg-surface-container-low p-5"
                         >
                             <summary
                                 className="cursor-pointer text-label font-semibold text-foreground"
                                 data-testid="student-analysis-workspace-waves"
+                                onClick={(event) => {
+                                    event.preventDefault();
+                                    setWavesReviewOpen((prev) => !prev);
+                                }}
                             >
                                 多轮质检与校准演进复盘（共 {experiment!.waves!.length} 轮）
                             </summary>
-                            <div className="mt-4 min-w-0">
-                                <WaveLoopSnapshot
-                                    waves={experiment?.waves ?? []}
-                                    adjustmentPlan={experiment?.adjustmentPlan ?? null}
-                                    analysisTarget={experiment?.analysisTarget ?? null}
-                                    unitLabel={target?.unit ?? ""}
-                                    confidenceLevel={plannedConfidenceLevel}
-                                />
-                            </div>
+                            {wavesReviewOpen && (
+                                <div className="mt-4 min-w-0">
+                                    <WaveLoopSnapshot
+                                        waves={experiment?.waves ?? []}
+                                        adjustmentPlan={experiment?.adjustmentPlan ?? null}
+                                        analysisTarget={experiment?.analysisTarget ?? null}
+                                        unitLabel={target?.unit ?? ""}
+                                        confidenceLevel={plannedConfidenceLevel}
+                                    />
+                                </div>
+                            )}
                         </details>
                     )}
                     <details className="px-5 py-2">

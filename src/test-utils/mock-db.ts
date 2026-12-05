@@ -11,6 +11,7 @@ export interface MockDbOperation {
     kind: QueryKind | "execute" | "transaction";
     table?: unknown;
     values?: unknown;
+    onConflictDoUpdate?: unknown;
     onConflictDoNothing?: boolean;
     lockStrength?: string;
     set?: unknown;
@@ -93,7 +94,8 @@ function createBuilder(kind: QueryKind, operation: MockDbOperation, queues: Requ
             operation.set = values;
             return builder;
         },
-        onConflictDoUpdate() {
+        onConflictDoUpdate(config?: unknown) {
+            operation.onConflictDoUpdate = config ?? true;
             return builder;
         },
         onConflictDoNothing() {

@@ -1,6 +1,3 @@
-import { sql } from "drizzle-orm";
-import { db } from "../../../db";
-import { experiment } from "../../../db/schema";
 import { validateObservedVersion } from "../../../lib/observed-version";
 import { error, json, parseBody } from "../../../server/http";
 import type { RouteDefinition } from "../../../server/route-types";
@@ -37,14 +34,12 @@ import {
     ensureActiveWave,
     getVerifiedWave1EmpiricalVariances,
     parseStoredWaves,
-    syncExperimentWaveRow,
-    syncExperimentWavesSnapshot,
+    persistExperimentWaveMutation,
 } from "../../experiment/fieldwork-wave-service";
 import {
     buildExperimentResponse,
     getTaskId,
     loadOwnedExperiment,
-    matchesObservedExperiment,
 } from "./shared";
 
 export const wavePlanRoutes: RouteDefinition = {
@@ -130,22 +125,18 @@ export const wavePlanRoutes: RouteDefinition = {
         };
         const nextWaves = waves.map((w) => (w.waveNumber === activeWaveNum ? nextWave : w));
 
-        const updated = await db.transaction(async (tx) => {
-            const [row] = await tx
-                .update(experiment)
-                .set({
-                    version: record.version + 1,
-                    activeWaveNumber: activeWaveNum,
-                    samplePlan,
-                    ...(sizeChanged ? { samplingResults: null, samplingGeneration: sql`${experiment.samplingGeneration} + 1` } : {}),
-                    wavesData: nextWaves,
-                    updatedAt: new Date(),
-                })
-                .where(matchesObservedExperiment(record, versionResult.value))
-                .returning();
-            if (!row) return null;
-            await syncExperimentWaveRow(tx, record.id, nextWave);
-            return row;
+        const updated = await persistExperimentWaveMutation({
+            record,
+            observedVersion: versionResult.value,
+            bumpVersion: true,
+            bumpSamplingGeneration: sizeChanged,
+            updates: {
+                activeWaveNumber: activeWaveNum,
+                samplePlan,
+                ...(sizeChanged ? { samplingResults: null } : {}),
+                wavesData: nextWaves,
+            },
+            syncWave: nextWave,
         });
         if (!updated) return error("实验记录已发生变化，请刷新后重试", "VERSION_CONFLICT", 409);
         const response = await buildExperimentResponse(updated, populationSize, taskId, auth.student.classId);
@@ -210,21 +201,16 @@ export const waveQuestionnaireRoutes: RouteDefinition = {
         const nextWaves = waves.map((w) => (w.waveNumber === activeWaveNum ? nextWave : w));
         const populationSize = await findStudentTaskPopulationSize(taskId, auth.student.classId);
 
-        const updated = await db.transaction(async (tx) => {
-            const [row] = await tx
-                .update(experiment)
-                .set({
-                    version: record.version + 1,
-                    questionnaire,
-                    wavesData: nextWaves,
-                    samplingGeneration: sql`${experiment.samplingGeneration} + 1`,
-                    updatedAt: new Date(),
-                })
-                .where(matchesObservedExperiment(record, versionResult.value))
-                .returning();
-            if (!row) return null;
-            await syncExperimentWaveRow(tx, record.id, nextWave);
-            return row;
+        const updated = await persistExperimentWaveMutation({
+            record,
+            observedVersion: versionResult.value,
+            bumpVersion: true,
+            bumpSamplingGeneration: true,
+            updates: {
+                questionnaire,
+                wavesData: nextWaves,
+            },
+            syncWave: nextWave,
         });
         if (!updated) return error("实验记录已发生变化，请刷新后重试", "VERSION_CONFLICT", 409);
         const response = await buildExperimentResponse(updated, populationSize, taskId, auth.student.classId);
@@ -308,24 +294,19 @@ export const newWaveRoutes: RouteDefinition = {
             createdWave,
         ];
 
-        const updated = await db.transaction(async (tx) => {
-            const [row] = await tx
-                .update(experiment)
-                .set({
-                    version: record.version + 1,
-                    activeWaveNumber: nextWaveNumber,
-                    questionnaire: createdWave.questionnaire,
-                    samplePlan: createdWave.samplePlan,
-                    samplingResults: null,
-                    wavesData: nextWaves,
-                    samplingGeneration: sql`${experiment.samplingGeneration} + 1`,
-                    updatedAt: new Date(),
-                })
-                .where(matchesObservedExperiment(record, versionResult.value))
-                .returning();
-            if (!row) return null;
-            await syncExperimentWavesSnapshot(tx, record.id, nextWaves);
-            return row;
+        const updated = await persistExperimentWaveMutation({
+            record,
+            observedVersion: versionResult.value,
+            bumpVersion: true,
+            bumpSamplingGeneration: true,
+            updates: {
+                activeWaveNumber: nextWaveNumber,
+                questionnaire: createdWave.questionnaire,
+                samplePlan: createdWave.samplePlan,
+                samplingResults: null,
+                wavesData: nextWaves,
+            },
+            syncAllWaves: nextWaves,
         });
         if (!updated) return error("实验记录已发生变化，请刷新后重试", "VERSION_CONFLICT", 409);
         const response = await buildExperimentResponse(updated, populationSize, taskId, auth.student.classId);

@@ -28,6 +28,7 @@ import type { ExperimentData } from "@/domain/experiment/types";
 import { formatStudyContractSummary } from "@/lib/analysis-target";
 import { formatMarginOfError } from "../experiment/sample-plan-display";
 import { getExperimentRouteRedirect } from "../experiment/page-access";
+import { clearExperimentStageDrafts } from "../experiment/experiment-draft";
 import { QuestionnaireDesign } from "./stages/QuestionnaireDesign";
 import { PilotWaveStage } from "./stages/PilotWaveStage";
 import { FieldworkDiagnosticsStage } from "./stages/FieldworkDiagnosticsStage";
@@ -167,6 +168,7 @@ function ExperimentWorkspace() {
         if (!mounted.current) return false;
         setIsSaving(false);
         if (response.success && response.data) {
+            clearExperimentStageDrafts(response.data.id, [stage]);
             setExperiment(response.data);
             return true;
         }
@@ -183,6 +185,10 @@ function ExperimentWorkspace() {
             const response = await experimentApi.reopenStage(numericTaskId, reopenStage, experiment.version);
             if (!mounted.current) return;
             if (response.success && response.data) {
+                if (reopenStage < 5) {
+                    const downstreamStages = Array.from({ length: 5 - reopenStage }, (_, idx) => reopenStage + 1 + idx);
+                    clearExperimentStageDrafts(response.data.id, downstreamStages);
+                }
                 setSaveError(null);
                 setExperiment(response.data);
             } else {

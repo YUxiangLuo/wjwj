@@ -38,6 +38,7 @@ import { parseAdjustmentPlan, resolveFieldworkConfig, type StoredExperimentWave 
 import {
     ensureActiveWave,
     hydrateWaveViews,
+    matchesObservedExperimentRecord,
     parseStoredWaves,
     syncExperimentWaveRow,
 } from "../../experiment/fieldwork-wave-service";
@@ -179,15 +180,7 @@ export async function loadOwnedExperiment(studentId: number, taskId: number) {
     return record ?? null;
 }
 
-export function matchesObservedExperiment(record: typeof experiment.$inferSelect, observedVersion: number) {
-    return and(
-        eq(experiment.id, record.id),
-        eq(experiment.version, observedVersion),
-        eq(experiment.status, record.status),
-        eq(experiment.currentStage, record.currentStage),
-        eq(experiment.samplingGeneration, record.samplingGeneration),
-    );
-}
+export const matchesObservedExperiment = matchesObservedExperimentRecord;
 
 export type StoredSamplingResults = Record<string, Record<string, unknown> | undefined>;
 

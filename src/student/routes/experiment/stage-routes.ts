@@ -1,5 +1,3 @@
-import { db } from "../../../db";
-import { experiment } from "../../../db/schema";
 import { validateObservedVersion } from "../../../lib/observed-version";
 import {
     error,
@@ -34,7 +32,7 @@ import {
     ensureActiveWave,
     getVerifiedWave1EmpiricalVariances,
     parseStoredWaves,
-    syncExperimentWavesSnapshot,
+    persistExperimentWaveMutation,
 } from "../../experiment/fieldwork-wave-service";
 import {
     buildExperimentResponse,
@@ -43,7 +41,6 @@ import {
     getTaskId,
     isEditableExperiment,
     loadOwnedExperiment,
-    matchesObservedExperiment,
     prepareStoredSamplingResultsForFormalCompletion,
 } from "./shared";
 
@@ -191,17 +188,13 @@ export const stageCompleteRoutes: RouteDefinition = {
             } catch (cause) { return handleServerError(cause); }
         }
 
-        const updated = await db.transaction(async (tx) => {
-            const [row] = await tx
-                .update(experiment)
-                .set(result.updates)
-                .where(matchesObservedExperiment(completionRecord, versionResult.value))
-                .returning();
-            if (!row) return null;
-            if (Array.isArray(result.updates.wavesData)) {
-                await syncExperimentWavesSnapshot(tx, row.id, result.updates.wavesData as StoredExperimentWave[]);
-            }
-            return row;
+        const updated = await persistExperimentWaveMutation({
+            record: completionRecord,
+            observedVersion: versionResult.value,
+            updates: result.updates,
+            syncAllWaves: Array.isArray(result.updates.wavesData)
+                ? (result.updates.wavesData as StoredExperimentWave[])
+                : undefined,
         });
         if (!updated) return error("实验记录已发生变化，请刷新后重试", "VERSION_CONFLICT", 409);
         const response = await buildExperimentResponse(updated, populationSize, taskId, auth.student.classId);
@@ -234,17 +227,13 @@ export const stageReopenRoutes: RouteDefinition = {
         });
         if (!result.ok) return error(result.message, result.code, result.status);
         const populationSize = await findStudentTaskPopulationSize(taskId, auth.student.classId);
-        const updated = await db.transaction(async (tx) => {
-            const [row] = await tx
-                .update(experiment)
-                .set(result.updates)
-                .where(matchesObservedExperiment(record, versionResult.value))
-                .returning();
-            if (!row) return null;
-            if (Array.isArray(result.updates.wavesData)) {
-                await syncExperimentWavesSnapshot(tx, row.id, result.updates.wavesData as StoredExperimentWave[]);
-            }
-            return row;
+        const updated = await persistExperimentWaveMutation({
+            record,
+            observedVersion: versionResult.value,
+            updates: result.updates,
+            syncAllWaves: Array.isArray(result.updates.wavesData)
+                ? (result.updates.wavesData as StoredExperimentWave[])
+                : undefined,
         });
         if (!updated) return error("实验记录已发生变化，请刷新后重试", "VERSION_CONFLICT", 409);
         const response = await buildExperimentResponse(updated, populationSize, taskId, auth.student.classId);

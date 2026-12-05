@@ -17,6 +17,7 @@ import { experimentApi } from "../../api-client";
 import type { MethodKey, SamplePlanData, SamplingResultsData } from "@/domain/experiment/types";
 import { resolveFieldworkConfig } from "@/domain/fieldwork";
 import { finitePopulationS2ToSigma2 } from "../../experiment/sample-plan";
+import { clearExperimentStageDrafts } from "../../experiment/experiment-draft";
 import { pickDefaultPpsSizeField } from "../../experiment/pps-size-field";
 import {
     parseOptionalSeed,
@@ -226,6 +227,7 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
             const payload = buildPlanPayload();
             const res = await experimentApi.saveWavePlan(taskId, experiment.version, payload);
             if (res.success && res.data) {
+                clearExperimentStageDrafts(res.data.id, [2]);
                 updateExperiment(res.data);
                 setCustomFinalSizeInput(String(res.data.samplePlan?.finalSampleSize ?? payload.finalSampleSize));
                 toast.success("首轮试投样本量方案已保存");

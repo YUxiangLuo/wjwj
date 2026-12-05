@@ -22,6 +22,7 @@ import {
     type CleaningConfig,
 } from "@/domain/fieldwork";
 import { finitePopulationS2ToSigma2 } from "../../experiment/sample-plan";
+import { clearExperimentStageDrafts } from "../../experiment/experiment-draft";
 import { getRequiredStratifiedMinimum } from "../../experiment/final-sample-bounds";
 import { getSamplingAcceptedRange } from "../../experiment/sampling-tolerance";
 import { getSamplingResultCount } from "../../experiment/sampling-results";
@@ -398,6 +399,7 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
             const payload = buildFormalPlanPayload();
             const res = await experimentApi.saveWavePlan(taskId, experiment.version, payload);
             if (res.success && res.data) {
+                clearExperimentStageDrafts(res.data.id, [4]);
                 updateExperiment(res.data);
                 setHasConfirmedPlanInSession(true);
                 const nextN = res.data.samplePlan?.finalSampleSize ?? payload.finalSampleSize;
@@ -421,6 +423,7 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
         try {
             const res = await experimentApi.saveWaveQuestionnaire(taskId, experiment.version, waveQuestionnaire);
             if (res.success && res.data) {
+                clearExperimentStageDrafts(res.data.id, [4]);
                 updateExperiment(res.data);
                 const updatedWave = res.data.waves?.find((w) => w.waveNumber === (res.data?.activeWaveNumber ?? activeWaveNum));
                 const persistedQ = updatedWave?.questionnaire ?? res.data.questionnaire;

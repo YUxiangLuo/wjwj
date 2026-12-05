@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { installDomGlobals } from "@/test-utils/dom";
 import {
     clearExperimentDraft,
+    clearExperimentStageDrafts,
     readExperimentDraft,
     writeExperimentDraft,
     useExperimentDraft,
@@ -131,4 +132,18 @@ test("unavailable storage never blocks editing", () => {
     } finally {
         globalThis.localStorage = storage;
     }
+});
+
+test("clearExperimentStageDrafts removes all versions of specified stages without touching sibling experiments", () => {
+    writeExperimentDraft({ experimentId: 30, experimentVersion: 2, stage: 1 }, { title: "保留阶段1" });
+    writeExperimentDraft({ experimentId: 30, experimentVersion: 2, stage: 3 }, { note: "将清空阶段3" });
+    writeExperimentDraft({ experimentId: 30, experimentVersion: 5, stage: 5 }, { report: "将清空阶段5" });
+    writeExperimentDraft({ experimentId: 31, experimentVersion: 2, stage: 5 }, { report: "其他实验保留" });
+
+    clearExperimentStageDrafts(30, [3, 4, 5]);
+
+    expect(readExperimentDraft<{ title: string }>({ experimentId: 30, experimentVersion: 2, stage: 1 })).toEqual({ title: "保留阶段1" });
+    expect(readExperimentDraft({ experimentId: 30, experimentVersion: 2, stage: 3 })).toBeNull();
+    expect(readExperimentDraft({ experimentId: 30, experimentVersion: 5, stage: 5 })).toBeNull();
+    expect(readExperimentDraft<{ report: string }>({ experimentId: 31, experimentVersion: 2, stage: 5 })).toEqual({ report: "其他实验保留" });
 });

@@ -1,4 +1,4 @@
-import { and, eq, notInArray } from "drizzle-orm";
+import { and, eq, notInArray, sql } from "drizzle-orm";
 import { db } from "../../db";
 import { experiment, experimentWave } from "../../db/schema";
 import type { ExperimentWaveView, SamplePlanData, SamplingResultsData } from "../../domain/experiment/types";
@@ -319,6 +319,19 @@ export function getVerifiedWave1EmpiricalVariance(params: {
     return variances[0] ?? null;
 }
 
+export function matchesObservedExperimentRecord(
+    record: Pick<ExperimentRecord, "id" | "status" | "currentStage" | "samplingGeneration">,
+    observedVersion: number,
+) {
+    return and(
+        eq(experiment.id, record.id),
+        eq(experiment.version, observedVersion),
+        eq(experiment.status, record.status),
+        eq(experiment.currentStage, record.currentStage),
+        eq(experiment.samplingGeneration, record.samplingGeneration),
+    );
+}
+
 export async function syncExperimentWaveRow(
     executor: DbExecutor,
     experimentId: number,
@@ -327,29 +340,10 @@ export async function syncExperimentWaveRow(
 ) {
     const now = new Date();
     const completedDate = wave.completedAt ? new Date(wave.completedAt) : null;
-    const existing = await executor
-        .select({ id: experimentWave.id })
-        .from(experimentWave)
-        .where(and(eq(experimentWave.experimentId, experimentId), eq(experimentWave.waveNumber, wave.waveNumber)));
-
-    if (existing.length > 0) {
-        await executor
-            .update(experimentWave)
-            .set({
-                kind: wave.kind,
-                label: wave.label,
-                questionnaireSnapshot: wave.questionnaire,
-                samplePlan: wave.samplePlan,
-                samplingResults: wave.samplingResults,
-                fieldworkResults: wave.fieldwork,
-                cleaningConfig: wave.cleaningConfig as CleaningConfig,
-                ...(diagnosticsSummary !== undefined ? { diagnosticsSummary } : {}),
-                completedAt: completedDate,
-                updatedAt: now,
-            })
-            .where(and(eq(experimentWave.experimentId, experimentId), eq(experimentWave.waveNumber, wave.waveNumber)));
-    } else {
-        await executor.insert(experimentWave).values({
+    const cleaningConfig = wave.cleaningConfig as CleaningConfig;
+    await executor
+        .insert(experimentWave)
+        .values({
             experimentId,
             waveNumber: wave.waveNumber,
             kind: wave.kind,
@@ -358,11 +352,26 @@ export async function syncExperimentWaveRow(
             samplePlan: wave.samplePlan,
             samplingResults: wave.samplingResults,
             fieldworkResults: wave.fieldwork,
-            cleaningConfig: wave.cleaningConfig as CleaningConfig,
+            cleaningConfig,
             diagnosticsSummary: diagnosticsSummary ?? null,
             completedAt: completedDate,
+            updatedAt: now,
+        })
+        .onConflictDoUpdate({
+            target: [experimentWave.experimentId, experimentWave.waveNumber],
+            set: {
+                kind: wave.kind,
+                label: wave.label,
+                questionnaireSnapshot: wave.questionnaire,
+                samplePlan: wave.samplePlan,
+                samplingResults: wave.samplingResults,
+                fieldworkResults: wave.fieldwork,
+                cleaningConfig,
+                ...(diagnosticsSummary !== undefined ? { diagnosticsSummary } : {}),
+                completedAt: completedDate,
+                updatedAt: now,
+            },
         });
-    }
 }
 
 export async function syncExperimentWavesSnapshot(
@@ -381,4 +390,45 @@ export async function syncExperimentWavesSnapshot(
     for (const wave of waves) {
         await syncExperimentWaveRow(executor, experimentId, wave);
     }
+}
+
+export async function persistExperimentWaveMutation(params: {
+    record: ExperimentRecord;
+    observedVersion: number;
+    updates: Record<string, unknown>;
+    syncWave?: StoredExperimentWave;
+    syncAllWaves?: StoredExperimentWave[];
+    bumpVersion?: boolean;
+    bumpSamplingGeneration?: boolean;
+}): Promise<ExperimentRecord | null> {
+    const {
+        record,
+        observedVersion,
+        updates,
+        syncWave,
+        syncAllWaves,
+        bumpVersion = false,
+        bumpSamplingGeneration = false,
+    } = params;
+
+    return db.transaction(async (tx) => {
+        const setPayload: Record<string, unknown> = {
+            ...updates,
+            ...(bumpVersion ? { version: record.version + 1 } : {}),
+            ...(bumpSamplingGeneration ? { samplingGeneration: sql`${experiment.samplingGeneration} + 1` } : {}),
+            updatedAt: (updates.updatedAt as Date | undefined) ?? new Date(),
+        };
+        const [row] = await tx
+            .update(experiment)
+            .set(setPayload)
+            .where(matchesObservedExperimentRecord(record, observedVersion))
+            .returning();
+        if (!row) return null;
+        if (syncAllWaves !== undefined) {
+            await syncExperimentWavesSnapshot(tx, row.id, syncAllWaves);
+        } else if (syncWave) {
+            await syncExperimentWaveRow(tx, row.id, syncWave);
+        }
+        return row;
+    });
 }

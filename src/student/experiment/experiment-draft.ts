@@ -115,6 +115,31 @@ export function clearExperimentDraft(identity: ExperimentDraftIdentity) {
     }
 }
 
+export function clearExperimentStageDrafts(
+    experimentId: number | null | undefined,
+    stages?: readonly number[],
+) {
+    if (!Number.isInteger(experimentId) || Number(experimentId) <= 0) return;
+    const storage = getStorage();
+    if (!storage) return;
+    const stageFilter = stages ? new Set(stages) : null;
+    const expPrefix = `${DRAFT_PREFIX}:${experimentId}:stage:`;
+    try {
+        const keysToRemove: string[] = [];
+        for (let index = 0; index < storage.length; index += 1) {
+            const key = storage.key(index);
+            if (!key?.startsWith(expPrefix)) continue;
+            const stageNum = Number(key.slice(expPrefix.length).split(":")[0]);
+            if (!stageFilter || stageFilter.has(stageNum)) {
+                keysToRemove.push(key);
+            }
+        }
+        keysToRemove.forEach((key) => storage.removeItem(key));
+    } catch {
+        // Ignore unavailable storage and browser quota failures.
+    }
+}
+
 export function useExperimentDraft<T>({
     data,
     baseline,
