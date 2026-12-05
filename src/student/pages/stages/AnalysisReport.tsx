@@ -1,39 +1,24 @@
 import { SamplingObservationNotice } from "../../components/SamplingObservationNotice";
 import { useSectionNavigation } from "@/hooks/useSectionNavigation";
-import { useState, useEffect, useMemo, useRef, type MutableRefObject, type ReactNode } from "react";
+import { useState, useEffect, useMemo, useRef, type MutableRefObject } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
+import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/components/ui/select";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Download, FileText, Send, Loader2, Maximize2, AlertCircle, ArrowRight, ChevronLeft } from "lucide-react";
+import { Download, FileText, Send, Loader2, AlertCircle, ArrowRight, ChevronLeft } from "lucide-react";
 import { StageActions } from "../../components/StageActions";
 import { getRichTextPlainLength } from "@/utils/rich-text";
 import { useExperiment } from "../ExperimentLayout";
-import { RichTextEditor } from "@/components/RichTextEditor";
 import { experimentApi, downloadStudentFile } from "../../api-client";
-import type { AnalysisMetricsData, TargetAnalysisMetrics } from "@/domain/experiment/analysis-types";
+import type { AnalysisMetricsData } from "@/domain/experiment/analysis-types";
 import {
     type MethodKey,
     type ChartSeries,
     type ChartRow,
-    METHOD_META,
-    POPULATION_SERIES,
-    preferAnalysisField,
+     preferAnalysisField,
 } from "./analysis-utils";
 import { downloadChartAsSvg, sanitizeFileName } from "./chart-svg-export";
-import { SamplePlanDecisionPanel, SamplingMethodParamsPanel } from "./analysis-params-panels";
-import { TargetMetricsPanel, formatTargetEstimate, formatTargetMargin } from "../../components/TargetMetricsPanel";
-import { chartScale } from "./chart-scale";
-import { formatStatistic } from "@/utils/statistic-format";
+import { TargetMetricsPanel } from "../../components/TargetMetricsPanel";
 import {
     readExperimentDraft,
     useExperimentDraft,
@@ -42,28 +27,35 @@ import { isCompletedSamplingResult, SAMPLING_METHODS, resolveSamplingPolicy } fr
 import { normalizeConfidenceLevel, zForConfidenceLevel } from "@/domain/statistics/confidence-level";
 import { UnivariateWorkspace } from "../../components/UnivariateWorkspace";
 import { WaveLoopSnapshot } from "@/components/WaveLoopSnapshot";
-import { EChartBox } from "@/components/charts/EChartBox";
 import type { ECharts, EChartsCoreOption } from "@/components/charts/echarts-core";
 import {
-    CHART_FONT_FAMILY,
-    buildExecutiveCategoryAxis,
-    buildExecutiveGrid,
-    buildExecutiveLegend,
-    buildExecutiveTooltip,
-    buildExecutiveValueAxis,
-    getExecutiveChartTokens,
-    type ExecutiveChartTokens,
-} from "@/components/charts/echarts-theme";
+    buildDeviationBarOption,
+    buildDistributionChartOption,
+    buildMeanChartOption,
+    buildRepresentativenessRadarOption,
+    buildStandardErrorChartOption,
+    DEVIATION_DISCLAIMER,
+    type DistributionViewMode,
+    type ZoomChartType,
+} from "./analysis-report/chart-options";
+import { TargetEstimateComparisonCard } from "./analysis-report/ChartPanels";
+import {
+    DecisionReportWorkspace,
+    ExportSamplingDataDialog,
+} from "./analysis-report/DecisionReportWorkspace";
+import {
+    MultiDimChartsWorkspace,
+    ZoomChartDialog,
+} from "./analysis-report/MultiDimChartsWorkspace";
+import { useAnalysisChartData } from "./analysis-report/chart-data";
 
 interface AnalysisReportProps {
     onPrev: () => void;
     onSubmit: () => void;
 }
 
-type ZoomChartType = "mean" | "dist" | "error" | "representNumeric" | "representCategorical" | null;
 type AnalysisWorkspace = "overview" | "charts" | "univariate" | "report";
 type StoredAnalysisWorkspace = AnalysisWorkspace | "waves" | "records";
-type DistributionViewMode = "grouped" | "stacked";
 
 function normalizeAnalysisWorkspace(raw: StoredAnalysisWorkspace | undefined): AnalysisWorkspace {
     if (raw === "waves") return "overview";
@@ -71,532 +63,6 @@ function normalizeAnalysisWorkspace(raw: StoredAnalysisWorkspace | undefined): A
     if (raw === "charts" || raw === "univariate") return raw;
     return "overview";
 }
-
-const DEVIATION_DISCLAIMER = "数值相对偏差（%）与分类分布偏差（百分点）使用独立尺度，不可横比；分类分布偏差受类别总数 K 影响（增加零频类别会摊薄均值），仅作同一抽样框下不同抽样方法的横向对比参考；接近总体也不能单独证明样本无偏或具有整体代表性。";
-
-function escapeHtml(text: string): string {
-    return text
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-}
-
-function truncateChartLabel(label: string, maxChars = 11): string {
-    return label.length > maxChars ? `${label.slice(0, maxChars - 1)}…` : label;
-}
-
-function resolveMethodColor(method: MethodKey, tokens: ExecutiveChartTokens): string {
-    switch (method) {
-        case "simple":
-            return tokens.chart2;
-        case "systematic":
-            return tokens.chart3;
-        case "pps":
-            return tokens.chart4;
-        case "stratified":
-            return tokens.chart5;
-    }
-}
-
-function resolveSeriesTokenColor(colorSpec: string, tokens: ExecutiveChartTokens): string {
-    switch (colorSpec) {
-        case "var(--chart-1)":
-            return tokens.chart1;
-        case "var(--chart-2)":
-            return tokens.chart2;
-        case "var(--chart-3)":
-            return tokens.chart3;
-        case "var(--chart-4)":
-            return tokens.chart4;
-        case "var(--chart-5)":
-            return tokens.chart5;
-        case "var(--chart-6)":
-            return tokens.chart6;
-        case "var(--chart-7)":
-            return tokens.chart7;
-        case "var(--chart-8)":
-            return tokens.chart8;
-        default:
-            return colorSpec;
-    }
-}
-
-function computeNiceStep(rawSpan: number, targetSplits = 5): number {
-    const safeSpan = Number.isFinite(rawSpan) && rawSpan > 0 ? rawSpan : 1;
-    const rough = safeSpan / targetSplits;
-    const pow10 = 10 ** Math.floor(Math.log10(rough));
-    const fraction = rough / pow10;
-    let niceFraction: number;
-    if (fraction <= 1) niceFraction = 1;
-    else if (fraction <= 2) niceFraction = 2;
-    else if (fraction <= 2.5) niceFraction = 2.5;
-    else if (fraction <= 5) niceFraction = 5;
-    else niceFraction = 10;
-    return niceFraction * pow10;
-}
-
-function computeValueAxisDomain(
-    values: number[],
-    includeZero = true,
-): { min: number; max: number; interval: number } {
-    const finite = values.filter((v) => Number.isFinite(v));
-    if (includeZero) finite.push(0);
-    if (finite.length === 0) return { min: 0, max: 1, interval: 0.2 };
-    let rawMin = Math.min(...finite);
-    let rawMax = Math.max(...finite);
-    const span = Math.max(Math.abs(rawMax - rawMin), Math.max(Math.abs(rawMax), Math.abs(rawMin)) * 0.15, 1e-6);
-    rawMin = includeZero && rawMin >= 0 ? 0 : rawMin - span * 0.1;
-    rawMax = includeZero && rawMax <= 0 ? 0 : rawMax + span * 0.14;
-    const step = computeNiceStep(rawMax - rawMin, 5);
-    const niceMin = rawMin === 0 ? 0 : Math.floor(rawMin / step) * step;
-    const niceMax = rawMax === 0 ? 0 : Math.ceil(rawMax / step) * step;
-    const finalMax = niceMax <= niceMin ? niceMin + step : niceMax;
-    return {
-        min: Number(niceMin.toPrecision(10)),
-        max: Number(finalMax.toPrecision(10)),
-        interval: Number(step.toPrecision(10)),
-    };
-}
-
-// ---------------------------------------------------------------------------
-// Screen-reader accessible summary preserving exact row/series value parity
-// ---------------------------------------------------------------------------
-
-function ChartRowsSrSummary({
-    rows,
-    series,
-    unit = "",
-}: {
-    rows: ChartRow[];
-    series: ChartSeries[];
-    unit?: string;
-}) {
-    const scale = useMemo(() => {
-        const values = rows.flatMap((row) => series.map((s) => row.values[s.key] ?? 0));
-        return chartScale(values);
-    }, [rows, series]);
-
-    return (
-        <div>
-            {rows.map((row) => (
-                <div key={row.label}>
-                    <span>{`${row.label} 明细`}</span>
-                    {series.map((s) => {
-                        const value = row.values[s.key] ?? 0;
-                        const widthPercent = scale.range > 0 ? (Math.abs(value) / scale.range) * 100 : 0;
-                        return (
-                            <div key={`${row.label}-${s.key}`}>
-                                <span>{s.label}</span>
-                                <span
-                                    aria-hidden="true"
-                                    style={{
-                                        width: `${Math.max(0, Math.min(100, widthPercent))}%`,
-                                        backgroundColor: s.color,
-                                    }}
-                                />
-                                <span>
-                                    {formatStatistic(value, 2)}
-                                    {unit}
-                                </span>
-                            </div>
-                        );
-                    })}
-                </div>
-            ))}
-        </div>
-    );
-}
-
-// ---------------------------------------------------------------------------
-// Overview Cross-Method Estimate & Teaching CI Comparison Chart
-// ---------------------------------------------------------------------------
-
-function TargetEstimateComparisonCard({
-    target,
-    methods,
-}: {
-    target: TargetAnalysisMetrics;
-    methods: MethodKey[];
-}) {
-    const kind = target.contract.contract.target.kind;
-    const scaleFactor = kind === "proportion" ? 100 : 1;
-    const unitSuffix = kind === "proportion" ? "%" : target.unit ? ` ${target.unit}` : "";
-
-    const plottedMethods = useMemo(
-        () =>
-            methods.filter((m) => {
-                const est = target.methods[m]?.estimate;
-                return est !== null && est !== undefined && Number.isFinite(est);
-            }),
-        [methods, target.methods],
-    );
-
-    const option = useMemo<EChartsCoreOption | null>(() => {
-        if (plottedMethods.length === 0) return null;
-        const tokens = getExecutiveChartTokens();
-        const popDisplay = target.populationValue * scaleFactor;
-        const plannedHalf =
-            target.plannedMarginOfError !== null && Number.isFinite(target.plannedMarginOfError)
-                ? target.plannedMarginOfError * scaleFactor
-                : null;
-
-        const domainValues = [popDisplay];
-        if (plannedHalf !== null) {
-            domainValues.push(popDisplay - plannedHalf, popDisplay + plannedHalf);
-        }
-
-        const customRows = plottedMethods.map((method, idx) => {
-            const metrics = target.methods[method];
-            const est = metrics.estimate! * scaleFactor;
-            const half =
-                metrics.marginOfError !== null && Number.isFinite(metrics.marginOfError)
-                    ? metrics.marginOfError * scaleFactor
-                    : 0;
-            const low = est - half;
-            const high = est + half;
-            domainValues.push(low, high, est);
-            return {
-                method,
-                idx,
-                est,
-                low,
-                high,
-                half,
-                sampleSize: metrics.sampleSize,
-                color: resolveMethodColor(method, tokens),
-            };
-        });
-
-        const domain = computeValueAxisDomain(domainValues, false);
-        const popTruthLegendLabel = `虚拟总体真值 (${formatTargetEstimate(target.populationValue, kind, target.unit)})`;
-
-        return {
-            grid: buildExecutiveGrid({ left: 14, right: 28, top: 44, bottom: 14 }),
-            legend: buildExecutiveLegend({
-                data: [
-                    `${target.confidenceLevel}% 教学区间与点估计`,
-                    popTruthLegendLabel,
-                    ...(plannedHalf !== null ? ["规划允许误差带 (±E)"] : []),
-                ],
-            }, tokens),
-            tooltip: buildExecutiveTooltip({
-                trigger: "axis",
-                formatter: (params: unknown) => {
-                    const list = Array.isArray(params) ? params : [params];
-                    const first = list[0] as { dataIndex?: number } | undefined;
-                    const row = customRows[first?.dataIndex ?? 0];
-                    if (!row) return "";
-                    const rawMetrics = target.methods[row.method];
-                    const estText = formatTargetEstimate(rawMetrics.estimate, kind, target.unit);
-                    const marginText = formatTargetMargin(rawMetrics.marginOfError, kind, target.unit);
-                    const popText = formatTargetEstimate(target.populationValue, kind, target.unit);
-                    const intervalText =
-                        rawMetrics.marginOfError !== null
-                            ? `[${formatStatistic(row.low, 2)}${unitSuffix}, ${formatStatistic(row.high, 2)}${unitSuffix}]`
-                            : "—";
-                    return [
-                        `<div style="font-weight:600;margin-bottom:4px;">${escapeHtml(METHOD_META[row.method].label)}（n = ${row.sampleSize ?? "—"}）</div>`,
-                        `<div>点估计：<b>${escapeHtml(estText)}</b></div>`,
-                        `<div>${target.confidenceLevel}% 正态教学半宽：<b>${escapeHtml(marginText)}</b></div>`,
-                        `<div>教学区间范围：<b>${escapeHtml(intervalText)}</b></div>`,
-                        `<div style="margin-top:4px;border-top:1px solid ${tokens.border};padding-top:4px;">虚拟总体真值对照：<b>${escapeHtml(popText)}</b></div>`,
-                    ].join("");
-                },
-            }, tokens),
-            xAxis: buildExecutiveValueAxis({
-                min: domain.min,
-                max: domain.max,
-                interval: domain.interval,
-                axisLabel: {
-                    formatter: (val: number) =>
-                        kind === "proportion" ? `${formatStatistic(val, 1)}%` : formatStatistic(val, 2),
-                },
-            }, tokens),
-            yAxis: buildExecutiveCategoryAxis({
-                inverse: true,
-                data: customRows.map((r) => METHOD_META[r.method].label),
-            }, tokens),
-            series: [
-                {
-                    name: `${target.confidenceLevel}% 教学区间与点估计`,
-                    type: "custom",
-                    z: 6,
-                    encode: { x: [1, 2, 3], y: 0 },
-                    data: customRows.map((r) => [r.idx, r.low, r.high, r.est]),
-                    renderItem: (
-                        params: { dataIndex: number },
-                        api: {
-                            value: (idx: number) => number;
-                            coord: (pt: [number, number]) => [number, number];
-                        },
-                    ) => {
-                        const row = customRows[params.dataIndex];
-                        const strokeColor = row?.color ?? tokens.chart2;
-                        const yIdx = api.value(0);
-                        const lowPt = api.coord([api.value(1), yIdx]);
-                        const highPt = api.coord([api.value(2), yIdx]);
-                        const estPt = api.coord([api.value(3), yIdx]);
-                        const capHalf = 6;
-                        return {
-                            type: "group",
-                            children: [
-                                {
-                                    type: "line",
-                                    shape: { x1: lowPt[0], y1: lowPt[1], x2: highPt[0], y2: highPt[1] },
-                                    style: { stroke: strokeColor, lineWidth: 2.5 },
-                                },
-                                {
-                                    type: "line",
-                                    shape: {
-                                        x1: lowPt[0],
-                                        y1: lowPt[1] - capHalf,
-                                        x2: lowPt[0],
-                                        y2: lowPt[1] + capHalf,
-                                    },
-                                    style: { stroke: strokeColor, lineWidth: 2 },
-                                },
-                                {
-                                    type: "line",
-                                    shape: {
-                                        x1: highPt[0],
-                                        y1: highPt[1] - capHalf,
-                                        x2: highPt[0],
-                                        y2: highPt[1] + capHalf,
-                                    },
-                                    style: { stroke: strokeColor, lineWidth: 2 },
-                                },
-                                {
-                                    type: "circle",
-                                    shape: { cx: estPt[0], cy: estPt[1], r: 6 },
-                                    style: {
-                                        fill: strokeColor,
-                                        stroke: tokens.card,
-                                        lineWidth: 2,
-                                    },
-                                },
-                            ],
-                        };
-                    },
-                    markLine: {
-                        silent: true,
-                        symbol: "none",
-                        lineStyle: {
-                            color: tokens.chart1,
-                            width: 2,
-                            type: "dashed",
-                        },
-                        label: { show: false },
-                        data: [{ xAxis: popDisplay }],
-                    },
-                    ...(plannedHalf !== null
-                        ? {
-                              markArea: {
-                                  silent: true,
-                                  label: { show: false },
-                                  itemStyle: {
-                                      color: tokens.successMuted,
-                                      borderColor: tokens.successBorder,
-                                      borderWidth: 1,
-                                      borderType: "dashed",
-                                  },
-                                  data: [
-                                      [
-                                          { xAxis: popDisplay - plannedHalf },
-                                          { xAxis: popDisplay + plannedHalf },
-                                      ],
-                                  ],
-                              },
-                          }
-                        : {}),
-                },
-                {
-                    name: popTruthLegendLabel,
-                    type: "line",
-                    data: [],
-                    lineStyle: { color: tokens.chart1, width: 2, type: "dashed" },
-                    itemStyle: { color: tokens.chart1 },
-                },
-                ...(plannedHalf !== null
-                    ? [
-                          {
-                              name: "规划允许误差带 (±E)",
-                              type: "line",
-                              data: [],
-                              itemStyle: { color: tokens.success },
-                          },
-                      ]
-                    : []),
-            ],
-        };
-    }, [plottedMethods, scaleFactor, target, kind, unitSuffix]);
-
-    if (!option) return null;
-
-    const chartHeight = Math.max(208, 84 + plottedMethods.length * 42);
-
-    return (
-        <Card className="min-w-0 gap-0 rounded-surface border-border bg-card py-0" data-testid="student-target-comparison-chart">
-            <CardContent className="space-y-3 p-5">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <div>
-                        <h3 className="text-subheading font-semibold text-foreground">
-                            跨抽样方法目标点估计与 {target.confidenceLevel}% 教学区间森林图
-                        </h3>
-                        <p className="mt-0.5 text-meta text-muted-foreground">
-                            圆点表示各方法点估计，水平须线为正态近似教学区间，虚线标注虚拟总体真值
-                            {target.plannedMarginOfError !== null
-                                ? `，浅绿底纹带表示真值周围 ${formatTargetMargin(target.plannedMarginOfError, kind, target.unit)} 规划容差走廊`
-                                : ""}
-                        </p>
-                    </div>
-                </div>
-                <EChartBox
-                    option={option}
-                    height={chartHeight}
-                    fallbackWidth={720}
-                    ariaLabel="跨抽样方法目标估计与教学误差带对比森林图"
-                />
-            </CardContent>
-        </Card>
-    );
-}
-
-// ---------------------------------------------------------------------------
-// ChartTabPanel — EChartBox wrapper with zoom, vector SVG export, & controls
-// ---------------------------------------------------------------------------
-
-function ChartTabPanel({
-    title,
-    description,
-    rows,
-    series,
-    option,
-    unit,
-    height = 300,
-    emptyMessage,
-    chartRef,
-    onZoom,
-    onDownload,
-    fieldSelector,
-    extraControls,
-}: {
-    title: string;
-    description: string;
-    rows: ChartRow[];
-    series: ChartSeries[];
-    option: EChartsCoreOption;
-    unit?: string;
-    height?: number;
-    emptyMessage: string;
-    chartRef?: MutableRefObject<ECharts | null>;
-    onZoom: () => void;
-    onDownload: () => void;
-    fieldSelector?: ReactNode;
-    extraControls?: ReactNode;
-}) {
-    const firstPeriodIdx = description.indexOf("。");
-    const leadDescription = firstPeriodIdx >= 0 ? description.slice(0, firstPeriodIdx + 1) : description;
-    const detailDescription = firstPeriodIdx >= 0 ? description.slice(firstPeriodIdx + 1).trim() : "";
-
-    return (
-        <div className="mt-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                    {fieldSelector}
-                    {extraControls}
-                </div>
-                <div className="flex items-center gap-2">
-                    <Button
-                        type="button"
-                        aria-label="放大图表"
-                        title="放大图表"
-                        variant="outline"
-                        size="icon-sm"
-                        disabled={rows.length === 0}
-                        onClick={onZoom}
-                    >
-                        <Maximize2 className="w-4 h-4" />
-                    </Button>
-                    <Button
-                        type="button"
-                        aria-label="下载图表 SVG"
-                        title="下载图表 SVG"
-                        variant="outline"
-                        size="icon-sm"
-                        disabled={rows.length === 0}
-                        onClick={onDownload}
-                    >
-                        <Download className="w-4 h-4" />
-                    </Button>
-                </div>
-            </div>
-            {rows.length === 0 ? (
-                <div className="flex h-72 items-center justify-center rounded-surface border border-dashed border-border bg-muted text-label text-muted-foreground">
-                    {emptyMessage}
-                </div>
-            ) : (
-                <div className="rounded-surface border border-border bg-card p-4">
-                    <EChartBox
-                        option={option}
-                        height={height}
-                        fallbackWidth={720}
-                        ariaLabel={title}
-                        chartRef={chartRef}
-                        srSummary={<ChartRowsSrSummary rows={rows} series={series} unit={unit} />}
-                    />
-                </div>
-            )}
-            <div className="space-y-2">
-                <p className="text-meta leading-relaxed text-muted-foreground">{leadDescription}</p>
-                {detailDescription.length > 0 && (
-                    <details className="rounded-control border border-outline-variant bg-surface-container-low px-3.5 py-2 text-meta text-muted-foreground">
-                        <summary className="cursor-pointer font-medium text-foreground">
-                            查看统计口径与偏差边界说明
-                        </summary>
-                        <p className="mt-1.5 leading-relaxed">{detailDescription}</p>
-                    </details>
-                )}
-            </div>
-        </div>
-    );
-}
-
-// ---------------------------------------------------------------------------
-// FieldSelect — field selector dropdown
-// ---------------------------------------------------------------------------
-
-function FieldSelect({
-    value,
-    onChange,
-    fields,
-    placeholder,
-}: {
-    value: string;
-    onChange: (v: string) => void;
-    fields: string[];
-    placeholder: string;
-}) {
-    return (
-        <Select value={value} onValueChange={onChange}>
-            <SelectTrigger aria-label={placeholder} className="w-64 max-w-full bg-card border-input text-foreground">
-                <SelectValue placeholder={placeholder} />
-            </SelectTrigger>
-            <SelectContent className="bg-card border-border text-foreground">
-                {fields.map((field) => (
-                    <SelectItem key={field} value={field}>
-                        {field}
-                    </SelectItem>
-                ))}
-            </SelectContent>
-        </Select>
-    );
-}
-
-// ---------------------------------------------------------------------------
-// Main component
-// ---------------------------------------------------------------------------
 
 export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
     const { experiment, populationSize, completeStage, refreshRequired, requireRefresh } = useExperiment();
@@ -701,8 +167,6 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
                 ? `还需至少 ${minLength - reportTextLength} 字`
                 : "字数符合要求，请检查结论与数据";
 
-    // ---- Data derivation ----
-
     const numericFields = analysisMetrics?.numericFields ?? [];
     const categoricalFields = analysisMetrics?.categoricalFields ?? [];
     const reportedPpsMonteCarloReplicates = analysisMetrics?.ppsMonteCarloReplicates;
@@ -793,159 +257,23 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
         };
     }, [experiment?.taskId, samplingResultsKey, metricsRetry]);
 
-    // ---- Chart data (memoized) ----
-
-    const meanRows = useMemo<ChartRow[]>(() => {
-        const fieldMetrics = selectedNumericField ? analysisMetrics?.numeric[selectedNumericField] : null;
-        if (!fieldMetrics) return [];
-
-        const populationMean = Number.isFinite(fieldMetrics.populationMean) ? fieldMetrics.populationMean : null;
-        return completedAnalysisMethods.reduce<ChartRow[]>((rows, method) => {
-            const estimate = fieldMetrics.methods[method].estimate;
-            if (estimate !== null) {
-                rows.push({
-                    label: METHOD_META[method].label,
-                    values: populationMean === null ? { value: estimate } : { value: estimate, population: populationMean },
-                });
-            }
-            return rows;
-        }, []);
-    }, [analysisMetrics, completedAnalysisMethods, selectedNumericField]);
-
-    const errorRows = useMemo<ChartRow[]>(() => {
-        const fieldMetrics = selectedNumericField ? analysisMetrics?.numeric[selectedNumericField] : null;
-        if (!fieldMetrics) return [];
-
-        return completedAnalysisMethods.reduce<ChartRow[]>((rows, method) => {
-            const standardError = fieldMetrics.methods[method].standardError;
-            if (standardError !== null) {
-                rows.push({ label: METHOD_META[method].label, values: { value: standardError } });
-            }
-            return rows;
-        }, []);
-    }, [analysisMetrics, completedAnalysisMethods, selectedNumericField]);
-
-    const distributionRows = useMemo(() => {
-        const fieldMetrics = selectedCategoricalField ? analysisMetrics?.categorical[selectedCategoricalField] : null;
-        if (!fieldMetrics) return [];
-
-        const categories = Array.from(
-            new Set([
-                ...Object.keys(fieldMetrics.population),
-                ...completedAnalysisMethods.flatMap((method) => Object.keys(fieldMetrics.methods[method])),
-            ]),
-        ).sort((left, right) => left.localeCompare(right, "zh-CN"));
-
-        return categories.map((category) => ({
-            label: category,
-            values: Object.fromEntries([
-                ...completedAnalysisMethods.map((method) => [method, fieldMetrics.methods[method][category] ?? 0]),
-                ["population", fieldMetrics.population[category] ?? 0],
-            ]) as Record<string, number>,
-        }));
-    }, [analysisMetrics, completedAnalysisMethods, selectedCategoricalField]);
-
-    const representativenessRows = useMemo(() => {
-        const rows: ChartRow[] = [];
-        const categoricalRows: ChartRow[] = [];
-
-        for (const field of numericFields) {
-            const fieldMetrics = analysisMetrics?.numeric[field];
-            if (!fieldMetrics || fieldMetrics.populationMean === 0) continue;
-
-            const values: Record<string, number> = {};
-            let hasValue = false;
-
-            for (const method of completedAnalysisMethods) {
-                const estimate = fieldMetrics.methods[method].estimate;
-                if (estimate === null) continue;
-                values[method] =
-                    (Math.abs(estimate - fieldMetrics.populationMean) / Math.abs(fieldMetrics.populationMean)) * 100;
-                hasValue = true;
-            }
-
-            if (hasValue) {
-                rows.push({ label: `${field}（均值偏差）`, values });
-            }
-        }
-
-        for (const field of categoricalFields) {
-            const fieldMetrics = analysisMetrics?.categorical[field];
-            if (!fieldMetrics) continue;
-
-            const values: Record<string, number> = {};
-            let hasValue = false;
-
-            for (const method of completedAnalysisMethods) {
-                const representativeness = fieldMetrics.representativeness[method];
-                if (representativeness === null) continue;
-                values[method] = representativeness;
-                hasValue = true;
-            }
-
-            if (hasValue) {
-                categoricalRows.push({ label: `${field}（分布偏差）`, values });
-            }
-        }
-
-        return { numeric: rows, categorical: categoricalRows };
-    }, [analysisMetrics, categoricalFields, completedAnalysisMethods, numericFields]);
-
-    // ---- Series ----
-
-    const methodSeries = useMemo<ChartSeries[]>(
-        () =>
-            completedAnalysisMethods.map((key) => ({
-                key,
-                label: METHOD_META[key].label,
-                color: METHOD_META[key].color,
-            })),
-        [completedAnalysisMethods],
-    );
-
-    const meanSeries = useMemo<ChartSeries[]>(() => {
-        const estimateSeries: ChartSeries = {
-            key: "value",
-            label: selectedNumericField ? `${selectedNumericField} 估计均值` : "估计均值",
-            color: "var(--chart-2)",
-        };
-        const hasPopulation = meanRows.some((row) => Object.prototype.hasOwnProperty.call(row.values, "population"));
-        return hasPopulation ? [estimateSeries, { ...POPULATION_SERIES, label: "总体真值" }] : [estimateSeries];
-    }, [meanRows, selectedNumericField]);
-
-    const errorSeries = useMemo<ChartSeries[]>(
-        () => [{ key: "value", label: `${selectedNumericField || "字段"} 设计标准误`, color: "var(--chart-5)" }],
-        [selectedNumericField],
-    );
-
-    const distributionSeries = useMemo<ChartSeries[]>(() => {
-        const fieldMetrics = selectedCategoricalField ? analysisMetrics?.categorical[selectedCategoricalField] : null;
-        if (!fieldMetrics) {
-            return methodSeries;
-        }
-        return [
-            ...completedAnalysisMethods.map((key) => ({
-                key,
-                label: METHOD_META[key].label,
-                color: METHOD_META[key].color,
-            })),
-            POPULATION_SERIES,
-        ];
-    }, [analysisMetrics, completedAnalysisMethods, methodSeries, selectedCategoricalField]);
-
-    const representSeries = useMemo<ChartSeries[]>(() => {
-        const availableMethodKeys = completedAnalysisMethods.filter((method) =>
-            [...representativenessRows.numeric, ...representativenessRows.categorical].some((row) =>
-                Object.prototype.hasOwnProperty.call(row.values, method),
-            ),
-        );
-
-        return availableMethodKeys.map((key) => ({
-            key,
-            label: METHOD_META[key].label,
-            color: METHOD_META[key].color,
-        }));
-    }, [completedAnalysisMethods, representativenessRows]);
+    const {
+        meanRows,
+        errorRows,
+        distributionRows,
+        representativenessRows,
+        meanSeries,
+        errorSeries,
+        distributionSeries,
+        representSeries,
+    } = useAnalysisChartData({
+        analysisMetrics,
+        completedAnalysisMethods,
+        numericFields,
+        categoricalFields,
+        selectedNumericField,
+        selectedCategoricalField,
+    });
 
     const target = analysisMetrics?.target;
     const plannedConfidenceLevel = normalizeConfidenceLevel(
@@ -966,470 +294,32 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
         return undefined;
     }, [selectedNumericField, target]);
 
-    // ---- ECharts Options across all 4 multi-dimensional tabs ----
+    const meanOption = useMemo<EChartsCoreOption>(
+        () => buildMeanChartOption({
+            analysisMetrics,
+            completedAnalysisMethods,
+            selectedNumericField,
+            selectedNumericUnit,
+            plannedZ,
+            meanIntervalLabel,
+        }),
+        [analysisMetrics, completedAnalysisMethods, selectedNumericField, selectedNumericUnit, plannedZ, meanIntervalLabel],
+    );
 
-    const meanOption = useMemo<EChartsCoreOption>(() => {
-        const tokens = getExecutiveChartTokens();
-        const fieldMetrics = selectedNumericField ? analysisMetrics?.numeric[selectedNumericField] : null;
-        if (!fieldMetrics) return {};
+    const distOption = useMemo<EChartsCoreOption>(
+        () => buildDistributionChartOption({ distViewMode, distributionRows, distributionSeries }),
+        [distViewMode, distributionRows, distributionSeries],
+    );
 
-        const popMean = Number.isFinite(fieldMetrics.populationMean) ? fieldMetrics.populationMean : null;
-        const unitStr = selectedNumericUnit ? ` ${selectedNumericUnit}` : "";
-        const entries = completedAnalysisMethods
-            .map((method) => {
-                const m = fieldMetrics.methods[method];
-                if (m.estimate === null) return null;
-                const se = m.standardError;
-                const ciHalf = se !== null && Number.isFinite(se) ? plannedZ * se : null;
-                return {
-                    method,
-                    label: METHOD_META[method].label,
-                    estimate: m.estimate,
-                    se,
-                    low: ciHalf !== null ? m.estimate - ciHalf : null,
-                    high: ciHalf !== null ? m.estimate + ciHalf : null,
-                    color: resolveMethodColor(method, tokens),
-                };
-            })
-            .filter((item): item is NonNullable<typeof item> => item !== null);
-
-        const domainValues = entries.flatMap((e) => [
-            e.estimate,
-            ...(e.low !== null ? [e.low] : []),
-            ...(e.high !== null ? [e.high] : []),
-        ]);
-        if (popMean !== null) domainValues.push(popMean);
-        const domain = computeValueAxisDomain(domainValues, true);
-
-        const ciWhiskers = entries
-            .map((e, idx) => (e.low !== null && e.high !== null ? [idx, e.low, e.high, e.estimate] : null))
-            .filter((x): x is [number, number, number, number] => x !== null);
-        const popLegendLabel =
-            popMean !== null ? `真值参考线 (${formatStatistic(popMean, 2)}${unitStr})` : null;
-
-        return {
-            grid: buildExecutiveGrid({ left: 16, right: 24, top: 44, bottom: 14 }),
-            legend: buildExecutiveLegend({
-                data: [
-                    "样本均值估计",
-                    ...(ciWhiskers.length > 0 ? [meanIntervalLabel] : []),
-                    ...(popLegendLabel ? [popLegendLabel] : []),
-                ],
-            }, tokens),
-            tooltip: buildExecutiveTooltip({
-                trigger: "axis",
-                formatter: (params: unknown) => {
-                    const list = Array.isArray(params) ? params : [params];
-                    const first = list[0] as { dataIndex?: number } | undefined;
-                    const item = entries[first?.dataIndex ?? 0];
-                    if (!item) return "";
-                    const ciLine =
-                        item.low !== null && item.high !== null
-                            ? `<div>${escapeHtml(meanIntervalLabel)}：<b>[${formatStatistic(item.low, 2)}, ${formatStatistic(item.high, 2)}]${escapeHtml(unitStr)}</b>（SE = ${formatStatistic(item.se ?? 0, 3)}）</div>`
-                            : "";
-                    const popLine =
-                        popMean !== null
-                            ? `<div>虚拟总体均值：<b>${formatStatistic(popMean, 2)}${escapeHtml(unitStr)}</b></div>`
-                            : "";
-                    return [
-                        `<div style="font-weight:600;margin-bottom:4px;">${escapeHtml(item.label)} · ${escapeHtml(selectedNumericField)}</div>`,
-                        `<div>估计均值：<b>${formatStatistic(item.estimate, 2)}${escapeHtml(unitStr)}</b></div>`,
-                        ciLine,
-                        popLine,
-                    ].join("");
-                },
-            }, tokens),
-            xAxis: buildExecutiveCategoryAxis({
-                data: entries.map((e) => e.label),
-            }, tokens),
-            yAxis: buildExecutiveValueAxis({
-                min: domain.min,
-                max: domain.max,
-                interval: domain.interval,
-                name: selectedNumericUnit ? `均值（${selectedNumericUnit}）` : undefined,
-                nameGap: 12,
-                nameTextStyle: { align: "left" },
-            }, tokens),
-            series: [
-                {
-                    name: "样本均值估计",
-                    type: "bar",
-                    barMaxWidth: 50,
-                    data: entries.map((e) => ({
-                        value: e.estimate,
-                        itemStyle: {
-                            color: e.color,
-                            borderRadius: e.estimate >= 0 ? [6, 6, 0, 0] : [0, 0, 6, 6],
-                        },
-                    })),
-                    ...(popMean !== null
-                        ? {
-                              markLine: {
-                                  silent: true,
-                                  symbol: "none",
-                                  lineStyle: {
-                                      color: tokens.chart1,
-                                      width: 2,
-                                      type: "dashed",
-                                  },
-                                  label: { show: false },
-                                  data: [{ yAxis: popMean }],
-                              },
-                          }
-                        : {}),
-                },
-                ...(popLegendLabel
-                    ? [
-                          {
-                              name: popLegendLabel,
-                              type: "line",
-                              data: [],
-                              lineStyle: { color: tokens.chart1, width: 2, type: "dashed" },
-                              itemStyle: { color: tokens.chart1 },
-                          },
-                      ]
-                    : []),
-                ...(ciWhiskers.length > 0
-                    ? [
-                          {
-                              name: meanIntervalLabel,
-                              type: "custom",
-                              z: 8,
-                              encode: { x: 0, y: [1, 2, 3] },
-                              data: ciWhiskers,
-                              renderItem: (
-                                  _params: unknown,
-                                  api: {
-                                      value: (idx: number) => number;
-                                      coord: (pt: [number, number]) => [number, number];
-                                  },
-                              ) => {
-                                  const xIdx = api.value(0);
-                                  const lowPt = api.coord([xIdx, api.value(1)]);
-                                  const highPt = api.coord([xIdx, api.value(2)]);
-                                  const estPt = api.coord([xIdx, api.value(3)]);
-                                  const capHalf = 7;
-                                  return {
-                                      type: "group",
-                                      children: [
-                                          {
-                                              type: "line",
-                                              shape: { x1: lowPt[0], y1: lowPt[1], x2: highPt[0], y2: highPt[1] },
-                                              style: { stroke: tokens.foreground, lineWidth: 2 },
-                                          },
-                                          {
-                                              type: "line",
-                                              shape: {
-                                                  x1: highPt[0] - capHalf,
-                                                  y1: highPt[1],
-                                                  x2: highPt[0] + capHalf,
-                                                  y2: highPt[1],
-                                              },
-                                              style: { stroke: tokens.foreground, lineWidth: 2 },
-                                          },
-                                          {
-                                              type: "line",
-                                              shape: {
-                                                  x1: lowPt[0] - capHalf,
-                                                  y1: lowPt[1],
-                                                  x2: lowPt[0] + capHalf,
-                                                  y2: lowPt[1],
-                                              },
-                                              style: { stroke: tokens.foreground, lineWidth: 2 },
-                                          },
-                                          {
-                                              type: "circle",
-                                              shape: { cx: estPt[0], cy: estPt[1], r: 3.5 },
-                                              style: {
-                                                  fill: tokens.card,
-                                                  stroke: tokens.foreground,
-                                                  lineWidth: 2,
-                                              },
-                                          },
-                                      ],
-                                  };
-                              },
-                          },
-                      ]
-                    : []),
-            ],
-        };
-    }, [analysisMetrics, completedAnalysisMethods, selectedNumericField, selectedNumericUnit, plannedZ, meanIntervalLabel]);
-
-    const distOption = useMemo<EChartsCoreOption>(() => {
-        const tokens = getExecutiveChartTokens();
-        if (distributionRows.length === 0) return {};
-
-        if (distViewMode === "stacked") {
-            // 100% Stacked Composition View: X-axis = Methods + 总体基准, Series = Categories summing to 100%
-            const methodColumns = distributionSeries.map((s) => ({
-                key: s.key,
-                label: s.key === "population" ? "总体真值" : s.label,
-            }));
-
-            return {
-                grid: buildExecutiveGrid({ left: 14, right: 20, top: 42, bottom: 14 }),
-                legend: buildExecutiveLegend({
-                    type: "scroll",
-                    data: distributionRows.map((r) => truncateChartLabel(r.label, 12)),
-                }, tokens),
-                tooltip: buildExecutiveTooltip({
-                    trigger: "axis",
-                    formatter: (params: unknown) => {
-                        const list = Array.isArray(params) ? params : [params];
-                        const first = list[0] as { dataIndex?: number } | undefined;
-                        const col = methodColumns[first?.dataIndex ?? 0];
-                        if (!col) return "";
-                        const lines = distributionRows.map((row, idx) => {
-                            const val = row.values[col.key] ?? 0;
-                            const color = tokens.palette[idx % tokens.palette.length]!;
-                            return (
-                                `<div style="display:flex;justify-content:space-between;gap:14px;">`
-                                + `<span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${color};margin-right:6px;"></span>${escapeHtml(row.label)}</span>`
-                                + `<b>${formatStatistic(val, 2)}%</b>`
-                                + `</div>`
-                            );
-                        });
-                        return [`<div style="font-weight:600;margin-bottom:4px;">${escapeHtml(col.label)} · 100% 构成</div>`, ...lines].join("");
-                    },
-                }, tokens),
-                xAxis: buildExecutiveCategoryAxis({
-                    data: methodColumns.map((c) => c.label),
-                }, tokens),
-                yAxis: buildExecutiveValueAxis({
-                    min: 0,
-                    max: 100,
-                    axisLabel: { formatter: "{value}%" },
-                }, tokens),
-                series: distributionRows.map((row, cIdx) => ({
-                    name: truncateChartLabel(row.label, 12),
-                    type: "bar",
-                    stack: "dist-100",
-                    barMaxWidth: 54,
-                    itemStyle: {
-                        color: tokens.palette[cIdx % tokens.palette.length],
-                        borderRadius: cIdx === distributionRows.length - 1 ? [5, 5, 0, 0] : [0, 0, 0, 0],
-                    },
-                    data: methodColumns.map((col) => Number((row.values[col.key] ?? 0).toFixed(3))),
-                })),
-            };
-        }
-
-        // Default Grouped View: X-axis = Categories, Series = Completed Methods + 总体基准
-        return {
-            grid: buildExecutiveGrid({ left: 14, right: 20, top: 42, bottom: 16 }),
-            legend: buildExecutiveLegend({
-                data: distributionSeries.map((s) => (s.key === "population" ? "总体真值" : s.label)),
-            }, tokens),
-            tooltip: buildExecutiveTooltip({
-                trigger: "axis",
-                formatter: (params: unknown) => {
-                    const list = Array.isArray(params) ? params : [params];
-                    const first = list[0] as { dataIndex?: number } | undefined;
-                    const row = distributionRows[first?.dataIndex ?? 0];
-                    if (!row) return "";
-                    const lines = distributionSeries.map((s) => {
-                        const color = resolveSeriesTokenColor(s.color, tokens);
-                        const label = s.key === "population" ? "总体真值" : s.label;
-                        const val = row.values[s.key] ?? 0;
-                        return (
-                            `<div style="display:flex;justify-content:space-between;gap:14px;">`
-                            + `<span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${color};margin-right:6px;"></span>${escapeHtml(label)}</span>`
-                            + `<b>${formatStatistic(val, 2)}%</b>`
-                            + `</div>`
-                        );
-                    });
-                    return [`<div style="font-weight:600;margin-bottom:4px;">类别：${escapeHtml(row.label)}</div>`, ...lines].join("");
-                },
-            }, tokens),
-            xAxis: buildExecutiveCategoryAxis({
-                data: distributionRows.map((r) => truncateChartLabel(r.label, 10)),
-                axisLabel: {
-                    rotate: distributionRows.length > 6 ? 22 : 0,
-                },
-            }, tokens),
-            yAxis: buildExecutiveValueAxis({
-                min: 0,
-                axisLabel: { formatter: "{value}%" },
-            }, tokens),
-            series: distributionSeries.map((s) => ({
-                name: s.key === "population" ? "总体真值" : s.label,
-                type: "bar",
-                barMaxWidth: 28,
-                itemStyle: {
-                    color: resolveSeriesTokenColor(s.color, tokens),
-                    borderRadius: [4, 4, 0, 0],
-                },
-                data: distributionRows.map((r) => Number((r.values[s.key] ?? 0).toFixed(3))),
-            })),
-        };
-    }, [distViewMode, distributionRows, distributionSeries]);
-
-    const errorOption = useMemo<EChartsCoreOption>(() => {
-        const tokens = getExecutiveChartTokens();
-        const fieldMetrics = selectedNumericField ? analysisMetrics?.numeric[selectedNumericField] : null;
-        if (!fieldMetrics) return {};
-
-        const srsSe = fieldMetrics.methods.simple?.standardError ?? null;
-        const unitStr = selectedNumericUnit ? ` ${selectedNumericUnit}` : "";
-
-        const ranked = completedAnalysisMethods
-            .map((method) => {
-                const se = fieldMetrics.methods[method].standardError;
-                if (se === null) return null;
-                let relCallout = "";
-                if (se === 0) {
-                    relCallout = "（精确无抽样误差）";
-                } else if (method !== "simple" && srsSe !== null && srsSe > 0) {
-                    const deltaPct = ((se - srsSe) / srsSe) * 100;
-                    if (Math.abs(deltaPct) < 0.5) {
-                        relCallout = `（较简单随机 ${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(1)}%）`;
-                    } else {
-                        relCallout = `（较简单随机 ${deltaPct <= 0 ? `${deltaPct.toFixed(0)}%` : `+${deltaPct.toFixed(0)}%`}）`;
-                    }
-                }
-                return {
-                    method,
-                    label: METHOD_META[method].label,
-                    se,
-                    relCallout,
-                    color: resolveMethodColor(method, tokens),
-                };
-            })
-            .filter((x): x is NonNullable<typeof x> => x !== null)
-            .sort((a, b) => a.se - b.se);
-
-        const maxSe = Math.max(...ranked.map((r) => r.se), 0);
-        const domain = computeValueAxisDomain([maxSe === 0 ? 1 : maxSe * 1.4], true);
-
-        return {
-            grid: buildExecutiveGrid({ left: 14, right: 28, top: 24, bottom: 26 }),
-            tooltip: buildExecutiveTooltip({
-                trigger: "axis",
-                formatter: (params: unknown) => {
-                    const list = Array.isArray(params) ? params : [params];
-                    const first = list[0] as { dataIndex?: number } | undefined;
-                    const item = ranked[first?.dataIndex ?? 0];
-                    if (!item) return "";
-                    return [
-                        `<div style="font-weight:600;margin-bottom:4px;">${escapeHtml(item.label)}（精度排名 #${(first?.dataIndex ?? 0) + 1}）</div>`,
-                        `<div>设计标准误 SE：<b>${formatStatistic(item.se, 4)}${escapeHtml(unitStr)}</b> ${escapeHtml(item.relCallout)}</div>`,
-                    ].join("");
-                },
-            }, tokens),
-            xAxis: buildExecutiveValueAxis({
-                min: 0,
-                max: domain.max,
-                interval: domain.interval,
-                name: selectedNumericUnit ? `设计标准误（${selectedNumericUnit}）` : "设计标准误",
-                nameLocation: "middle",
-                nameGap: 26,
-            }, tokens),
-            yAxis: buildExecutiveCategoryAxis({
-                inverse: true,
-                data: ranked.map((r) => r.label),
-            }, tokens),
-            series: [
-                {
-                    name: "精度棒线",
-                    type: "bar",
-                    barWidth: 8,
-                    data: ranked.map((r) => ({
-                        value: r.se,
-                        itemStyle: {
-                            color: r.color,
-                            borderRadius: [0, 4, 4, 0],
-                        },
-                    })),
-                },
-                {
-                    name: "设计标准误",
-                    type: "scatter",
-                    symbolSize: 15,
-                    z: 5,
-                    data: ranked.map((r) => ({
-                        value: r.se,
-                        itemStyle: {
-                            color: r.color,
-                            borderColor: tokens.card,
-                            borderWidth: 2.5,
-                        },
-                    })),
-                    label: {
-                        show: true,
-                        position: "right",
-                        distance: 8,
-                        formatter: (params: unknown) => {
-                            const p = params as { dataIndex?: number };
-                            const item = ranked[p.dataIndex ?? 0];
-                            if (!item) return "";
-                            return `${formatStatistic(item.se, 3)}${unitStr}${item.relCallout}`;
-                        },
-                        color: tokens.foreground,
-                        fontFamily: CHART_FONT_FAMILY,
-                        fontSize: 12,
-                        fontWeight: 500,
-                    },
-                },
-            ],
-        };
-    }, [analysisMetrics, completedAnalysisMethods, selectedNumericField, selectedNumericUnit]);
-
-    const buildDeviationBarOption = (rows: ChartRow[], series: ChartSeries[], unitLabel: string): EChartsCoreOption => {
-        const tokens = getExecutiveChartTokens();
-        if (rows.length === 0 || series.length === 0) return {};
-
-        return {
-            grid: buildExecutiveGrid({ left: 16, right: 24, top: 44, bottom: 16 }),
-            legend: buildExecutiveLegend({
-                data: series.map((s) => s.label),
-            }, tokens),
-            tooltip: buildExecutiveTooltip({
-                trigger: "axis",
-                formatter: (params: unknown) => {
-                    const list = Array.isArray(params) ? params : [params];
-                    const first = list[0] as { dataIndex?: number } | undefined;
-                    const row = rows[first?.dataIndex ?? 0];
-                    if (!row) return "";
-                    const lines = series.map((s) => {
-                        const color = resolveSeriesTokenColor(s.color, tokens);
-                        const val = row.values[s.key] ?? 0;
-                        return (
-                            `<div style="display:flex;justify-content:space-between;gap:14px;">`
-                            + `<span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${color};margin-right:6px;"></span>${escapeHtml(s.label)}</span>`
-                            + `<b>${formatStatistic(val, 2)}${escapeHtml(unitLabel)}</b>`
-                            + `</div>`
-                        );
-                    });
-                    return [`<div style="font-weight:600;margin-bottom:4px;">${escapeHtml(row.label)}</div>`, ...lines].join("");
-                },
-            }, tokens),
-            xAxis: buildExecutiveCategoryAxis({
-                data: rows.map((r) => truncateChartLabel(r.label.replace(/（(?:均值|分布)偏差）$/, ""), 11)),
-                axisLabel: {
-                    rotate: rows.length > 5 ? 20 : 0,
-                },
-            }, tokens),
-            yAxis: buildExecutiveValueAxis({
-                min: 0,
-                name: `偏差（${unitLabel}）`,
-                nameGap: 12,
-                nameTextStyle: {
-                    align: "left",
-                },
-            }, tokens),
-            series: series.map((s) => ({
-                name: s.label,
-                type: "bar",
-                barMaxWidth: 32,
-                itemStyle: {
-                    color: resolveSeriesTokenColor(s.color, tokens),
-                    borderRadius: [4, 4, 0, 0],
-                },
-                data: rows.map((r) => Number((r.values[s.key] ?? 0).toFixed(4))),
-            })),
-        };
-    };
+    const errorOption = useMemo<EChartsCoreOption>(
+        () => buildStandardErrorChartOption({
+            analysisMetrics,
+            completedAnalysisMethods,
+            selectedNumericField,
+            selectedNumericUnit,
+        }),
+        [analysisMetrics, completedAnalysisMethods, selectedNumericField, selectedNumericUnit],
+    );
 
     const representNumericOption = useMemo<EChartsCoreOption>(
         () => buildDeviationBarOption(representativenessRows.numeric, representSeries, "%"),
@@ -1441,88 +331,10 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
         [representativenessRows.categorical, representSeries],
     );
 
-    const representRadarOption = useMemo<EChartsCoreOption | null>(() => {
-        const combined = [
-            ...representativenessRows.numeric.map((row) => ({ ...row, unit: "%" })),
-            ...representativenessRows.categorical.map((row) => ({ ...row, unit: "百分点" })),
-        ];
-        if (combined.length < 3 || representSeries.length === 0) return null;
-
-        const tokens = getExecutiveChartTokens();
-        const radarMetrics = combined.slice(0, 8);
-        const indicators = radarMetrics.map((metric) => {
-            const maxObserved = Math.max(...representSeries.map((s) => metric.values[s.key] ?? 0), 0);
-            const spokeMax = Math.max(5, Number((maxObserved * 1.25).toPrecision(3)));
-            const cleanName = truncateChartLabel(metric.label.replace(/（(?:均值|分布)偏差）$/, ""), 9);
-            return {
-                name: `${cleanName} (${metric.unit})`,
-                max: spokeMax,
-            };
-        });
-
-        return {
-            legend: buildExecutiveLegend({
-                data: representSeries.map((s) => s.label),
-            }, tokens),
-            tooltip: buildExecutiveTooltip({
-                trigger: "item",
-                formatter: (params: unknown) => {
-                    const p = params as { name?: string; dataIndex?: number };
-                    const seriesItem = representSeries[p.dataIndex ?? 0];
-                    if (!seriesItem) return "";
-                    const lines = radarMetrics.map((m) => {
-                        const val = m.values[seriesItem.key] ?? 0;
-                        return (
-                            `<div style="display:flex;justify-content:space-between;gap:14px;">`
-                            + `<span>${escapeHtml(m.label)}</span>`
-                            + `<b>${formatStatistic(val, 2)}${escapeHtml(m.unit)}</b>`
-                            + `</div>`
-                        );
-                    });
-                    return [`<div style="font-weight:600;margin-bottom:4px;">${escapeHtml(seriesItem.label)} · 多变量偏差轮廓</div>`, ...lines].join("");
-                },
-            }, tokens),
-            radar: {
-                center: ["50%", "60%"],
-                radius: "50%",
-                splitNumber: 4,
-                indicator: indicators,
-                axisName: {
-                    color: tokens.mutedForeground,
-                    fontFamily: CHART_FONT_FAMILY,
-                    fontSize: 12,
-                },
-                splitLine: {
-                    lineStyle: { color: tokens.border },
-                },
-                splitArea: {
-                    areaStyle: { color: [tokens.card, tokens.background] },
-                },
-                axisLine: {
-                    lineStyle: { color: tokens.border },
-                },
-            },
-            series: [
-                {
-                    name: "多变量总体偏差轮廓",
-                    type: "radar",
-                    symbolSize: 6,
-                    data: representSeries.map((s) => {
-                        const color = resolveSeriesTokenColor(s.color, tokens);
-                        return {
-                            name: s.label,
-                            value: radarMetrics.map((m) => Number((m.values[s.key] ?? 0).toFixed(3))),
-                            lineStyle: { color, width: 2 },
-                            itemStyle: { color },
-                            areaStyle: { color, opacity: 0.12 },
-                        };
-                    }),
-                },
-            ],
-        };
-    }, [representativenessRows, representSeries]);
-
-    // ---- Chart config (shared by tabs, zoom dialog, and SVG download) ----
+    const representRadarOption = useMemo<EChartsCoreOption | null>(
+        () => buildRepresentativenessRadarOption(representativenessRows, representSeries),
+        [representativenessRows, representSeries],
+    );
 
     const chartConfig = useMemo<
         Record<
@@ -1647,8 +459,6 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
         </div>
     );
 
-    // ---- Handlers ----
-
     const handleSubmit = async () => {
         if (!isValidLength || staleAnalysisReferences.length > 0 || isSubmitting || refreshRequired) return;
         setIsSubmitting(true);
@@ -1707,7 +517,6 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
         });
     };
 
-    // ---- Render ----
     const switchWorkspace = (value: string) => setWorkspace(value as AnalysisWorkspace);
 
     return (
@@ -1843,175 +652,25 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
                 </TabsContent>
 
                 <TabsContent value="charts" className="min-w-0">
-                    <Card variant="elevated" className="min-w-0">
-                        <CardHeader>
-                            <CardTitle>
-                                <h2 className="text-section-title font-semibold">从不同角度比较样本</h2>
-                            </CardTitle>
-                            <CardDescription>选择变量和图表。图表只包含本次完成的方法。</CardDescription>
-                        </CardHeader>
-                        <CardContent className="min-w-0">
-                            <Tabs value={chartTab} onValueChange={setChartTab}>
-                                <TabsList
-                                    variant="segmented"
-                                    className="flex h-auto w-full gap-1"
-                                    data-testid="student-analysis-tabs"
-                                >
-                                    <TabsTrigger
-                                        value="mean"
-                                        data-testid="student-analysis-tab-mean"
-                                        className="flex-1 py-2"
-                                    >
-                                        均值对比
-                                    </TabsTrigger>
-                                    <TabsTrigger
-                                        value="dist"
-                                        data-testid="student-analysis-tab-dist"
-                                        className="flex-1 py-2"
-                                    >
-                                        分布对比
-                                    </TabsTrigger>
-                                    <TabsTrigger
-                                        value="error"
-                                        data-testid="student-analysis-tab-error"
-                                        className="flex-1 py-2"
-                                    >
-                                        设计标准误
-                                    </TabsTrigger>
-                                    <TabsTrigger
-                                        value="represent"
-                                        data-testid="student-analysis-tab-represent"
-                                        className="flex-1 py-2"
-                                    >
-                                        总体对照偏差
-                                    </TabsTrigger>
-                                </TabsList>
-
-                                <TabsContent value="mean" data-testid="student-analysis-mean-chart">
-                                    <ChartTabPanel
-                                        title="均值对比图"
-                                        description={`比较各抽样方法对同一数值变量的均值估计，并利用已知虚拟总体显示真值对照。${
-                                            hasPpsCompleted
-                                                ? isPpsCensus
-                                                    ? "PPS 本次覆盖完整总体，估计等于总体真值。"
-                                                    : "PPS 使用 Hájek 比估计（按一阶包含概率的倒数加权并归一化），不是 Horvitz–Thompson 均值；Hájek 通常更稳定，但并非严格设计无偏，小样本偏差可能不可忽略。"
-                                                : ""
-                                        }`}
-                                        rows={meanRows}
-                                        series={meanSeries}
-                                        option={meanOption}
-                                        chartRef={meanChartRef}
-                                        unit={selectedNumericUnit}
-                                        emptyMessage="暂无可用于均值分析的数值字段"
-                                        onZoom={() => setZoomChart("mean")}
-                                        onDownload={() => downloadChart("mean")}
-                                        fieldSelector={
-                                            <FieldSelect
-                                                value={selectedNumericField}
-                                                onChange={setSelectedNumericField}
-                                                fields={numericFields}
-                                                placeholder="选择数值变量"
-                                            />
-                                        }
-                                    />
-                                </TabsContent>
-
-                                <TabsContent value="dist" data-testid="student-analysis-distribution-chart">
-                                    <ChartTabPanel
-                                        title="分类分布对比图"
-                                        description="比较各抽样方法在分类变量上的分布占比，并利用已知虚拟总体显示真值对照。主图与单变量/交叉分析工作台采用统一的分类规范化口径（去除首尾空格并经 Unicode NFKC 规范化，数字 1 与文本“1”会合并，同时保留前导零“01”及布尔/数值区分）；主图将空值作为“（缺失值）”并计入全部行的分母，而单变量分析按变量字典从有效值分母排除声明的缺失编码，两处缺失占比口径可能因此不同。超过 20 类时，图中合并尾部类别，保留主分析目标类别；总体对照偏差始终按完整类别计算，合并后的柱形可能隐藏类别间差异。"
-                                        rows={distributionRows}
-                                        series={distributionSeries}
-                                        option={distOption}
-                                        chartRef={distChartRef}
-                                        unit="%"
-                                        emptyMessage="暂无可用于分布分析的分类字段"
-                                        onZoom={() => setZoomChart("dist")}
-                                        onDownload={() => downloadChart("dist")}
-                                        fieldSelector={
-                                            <FieldSelect
-                                                value={selectedCategoricalField}
-                                                onChange={setSelectedCategoricalField}
-                                                fields={categoricalFields}
-                                                placeholder="选择分类变量"
-                                            />
-                                        }
-                                        extraControls={distModeToggle}
-                                    />
-                                </TabsContent>
-
-                                <TabsContent value="error" data-testid="student-analysis-error-chart">
-                                    <ChartTabPanel
-                                        title="设计标准误精度对比图"
-                                        description={`利用完整虚拟总体比较已完成方法的设计标准误：简单随机和分层采用设计公式，系统抽样枚举随机起点。${
-                                            hasPpsCompleted ? ppsStandardErrorDescription : ""
-                                        }这些结果不是现实调查中仅凭当前样本直接得到的标准误。口径说明：均值规划的总体方差 σ² 按 N 计算；简单随机均值设计公式使用按 N−1 计算的总体方差 S² = Nσ²/(N−1)（N>1），分层公式使用各层的总体方差。这里使用已知总体信息，不以本次样本方差估计总体方差。设计标准误衡量估计量在重复抽样中的波动，与描述总体单位离散程度的总体方差不是同一指标。`}
-                                        rows={errorRows}
-                                        series={errorSeries}
-                                        option={errorOption}
-                                        chartRef={errorChartRef}
-                                        height={Math.max(230, 80 + errorRows.length * 46)}
-                                        unit={selectedNumericUnit}
-                                        emptyMessage="暂无可用于误差分析的数值字段"
-                                        onZoom={() => setZoomChart("error")}
-                                        onDownload={() => downloadChart("error")}
-                                        fieldSelector={
-                                            <FieldSelect
-                                                value={selectedNumericField}
-                                                onChange={setSelectedNumericField}
-                                                fields={numericFields}
-                                                placeholder="选择数值变量"
-                                            />
-                                        }
-                                    />
-                                </TabsContent>
-
-                                <TabsContent value="represent" data-testid="student-analysis-representativeness-chart">
-                                    {representRadarOption && (
-                                        <div
-                                            className="mt-5 rounded-surface border border-border bg-card p-4"
-                                            data-testid="student-analysis-represent-radar"
-                                        >
-                                            <div className="mb-2">
-                                                <h3 className="text-subheading font-semibold text-foreground">
-                                                    多变量总体偏差轮廓雷达图
-                                                </h3>
-                                                <p className="mt-0.5 text-meta text-muted-foreground">
-                                                    各辐射轴按所属变量的独立最大尺度归一化显示，越靠近圆心表示该变量样本与总体越贴近；具体数值与单位以悬停提示及下方分表为准。
-                                                </p>
-                                            </div>
-                                            <EChartBox
-                                                option={representRadarOption}
-                                                height={320}
-                                                fallbackWidth={720}
-                                                ariaLabel="多抽样方法多变量总体偏差轮廓雷达图"
-                                            />
-                                        </div>
-                                    )}
-                                    {(["representNumeric", "representCategorical"] as const).map((type) => {
-                                        const cfg = chartConfig[type];
-                                        return (
-                                            <section key={type} aria-label={cfg.title} className="mt-5">
-                                                <h3 className="text-subheading font-semibold">{cfg.title}</h3>
-                                                <ChartTabPanel
-                                                    title={cfg.title}
-                                                    description={cfg.notes!.join(" ")}
-                                                    rows={cfg.rows}
-                                                    series={cfg.series}
-                                                    option={cfg.option}
-                                                    chartRef={cfg.chartRef}
-                                                    unit={cfg.unit}
-                                                    emptyMessage={cfg.emptyMessage}
-                                                    onZoom={() => setZoomChart(type)}
-                                                    onDownload={() => downloadChart(type)}
-                                                />
-                                            </section>
-                                        );
-                                    })}
-                                </TabsContent>
-                            </Tabs>
-                        </CardContent>
-                    </Card>
+                    <MultiDimChartsWorkspace
+                        chartTab={chartTab}
+                        setChartTab={setChartTab}
+                        hasPpsCompleted={hasPpsCompleted}
+                        isPpsCensus={isPpsCensus}
+                        ppsStandardErrorDescription={ppsStandardErrorDescription}
+                        numericFields={numericFields}
+                        categoricalFields={categoricalFields}
+                        selectedNumericField={selectedNumericField}
+                        setSelectedNumericField={setSelectedNumericField}
+                        selectedCategoricalField={selectedCategoricalField}
+                        setSelectedCategoricalField={setSelectedCategoricalField}
+                        selectedNumericUnit={selectedNumericUnit}
+                        distModeToggle={distModeToggle}
+                        representRadarOption={representRadarOption}
+                        chartConfig={chartConfig}
+                        onZoom={setZoomChart}
+                        onDownload={downloadChart}
+                    />
                 </TabsContent>
 
                 <TabsContent value="univariate" forceMount className="min-w-0 data-[state=inactive]:hidden">
@@ -2032,117 +691,20 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
                 </TabsContent>
 
                 <TabsContent value="report" forceMount className="min-w-0 data-[state=inactive]:hidden">
-                    <div className="flex flex-wrap items-start gap-5">
-                        <Card variant="elevated" className="min-w-0 flex-[3_1_36rem] gap-0 py-0" data-testid="student-report-editor-card">
-                            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 p-5">
-                                <div>
-                                    <CardTitle>
-                                        <h2 className="text-section-title font-semibold">撰写商业统计分析与管理决策报告</h2>
-                                    </CardTitle>
-                                    <CardDescription className="mt-1">
-                                        报告需 {minLength}–{maxLength} 字。请结合试投质检复盘、抽样误差比较与细分客群洞察给出可执行商业建议。
-                                    </CardDescription>
-                                </div>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={insertBusinessReportOutline}
-                                    data-testid="student-report-insert-outline"
-                                    className="shrink-0"
-                                >
-                                    <FileText className="h-3.5 w-3.5" />
-                                    插入商业决策提纲框架
-                                </Button>
-                            </CardHeader>
-                            <CardContent className="px-3 pb-3 pt-1">
-                                <Label htmlFor="report" className="sr-only">
-                                    报告正文
-                                </Label>
-                                <RichTextEditor
-                                    dataTestId="student-analysis-report"
-                                    editorTestId="student-analysis-report-editor"
-                                    id="report"
-                                    ariaLabel="报告正文"
-                                    showWordCount={false}
-                                    placeholder="这次调查要回答什么问题？各方法得到了什么结果？请引用具体数值，并说明结论的适用范围。"
-                                    value={reportContent}
-                                    onChange={setReportContent}
-                                    editorClassName="min-h-[10rem] h-[clamp(10rem,calc(100dvh-30rem),26rem)] overflow-y-auto"
-                                />
-                            </CardContent>
-                        </Card>
-                        <aside
-                            className="min-w-0 flex-[1_1_18rem] space-y-6 rounded-surface bg-surface-container p-5"
-                            aria-label="报告写作参考"
-                            data-testid="student-report-reference-rail"
-                        >
-                            {target && (
-                                <section className="space-y-3">
-                                    <h3 className="text-subheading font-semibold">结果速查</h3>
-                                    <p className="text-meta text-muted-foreground">{target.contract.contract.researchQuestion}</p>
-                                    {completedAnalysisMethods.map((method) => (
-                                        <div key={method} className="border-t border-outline-variant pt-3 text-label">
-                                            <p className="font-medium text-foreground">{METHOD_META[method].label}</p>
-                                            <p className="mt-1 font-semibold tabular-nums text-primary">
-                                                估计 {formatTargetEstimate(target.methods[method].estimate, target.contract.contract.target.kind, target.unit)}
-                                            </p>
-                                            <p className="mt-1 text-meta text-muted-foreground">
-                                                教学半宽 {formatTargetMargin(target.methods[method].marginOfError, target.contract.contract.target.kind, target.unit)}
-                                            </p>
-                                        </div>
-                                    ))}
-                                    <Button type="button" variant="outline" size="sm" className="bg-surface-container-lowest" onClick={() => setWorkspace("overview")}>
-                                        查看完整结果与条件
-                                    </Button>
-                                </section>
-                            )}
-                            <section className="space-y-3 border-t border-outline-variant pt-5">
-                                <h3 className="text-subheading font-semibold">规划与抽样档案速查</h3>
-                                <details className="rounded-control border border-outline-variant bg-surface-container-lowest p-3">
-                                    <summary className="cursor-pointer text-label font-medium text-foreground" data-testid="student-analysis-section-tab-plan">
-                                        样本量规划参数
-                                    </summary>
-                                    <div className="mt-3 min-w-0">
-                                        <SamplePlanDecisionPanel samplePlan={experiment?.samplePlan ?? null} populationSize={populationSize} />
-                                    </div>
-                                </details>
-                                <details className="rounded-control border border-outline-variant bg-surface-container-lowest p-3">
-                                    <summary className="cursor-pointer text-label font-medium text-foreground" data-testid="student-analysis-section-tab-sampling">
-                                        抽样执行记录
-                                    </summary>
-                                    <div className="mt-3 min-w-0">
-                                        <SamplingMethodParamsPanel
-                                            samplingResults={experiment?.samplingResults ?? null}
-                                            targetSampleSize={experiment?.samplePlan?.finalSampleSize ?? null}
-                                            populationSize={populationSize}
-                                            samplingPolicy={samplingPolicy}
-                                        />
-                                    </div>
-                                </details>
-                            </section>
-                            <section className="space-y-3 border-t border-outline-variant pt-5">
-                                <h3 className="text-subheading font-semibold">写作提纲</h3>
-                                <ol className="list-decimal space-y-3 pl-5 text-label leading-relaxed text-muted-foreground">
-                                    <li>
-                                        <strong className="font-medium text-foreground">研究问题与方法。</strong>估计哪个指标？为什么选择这些方法？
-                                    </li>
-                                    <li>
-                                        <strong className="font-medium text-foreground">结果与比较。</strong>引用估计值和误差，说明方法之间的差异。
-                                    </li>
-                                    <li>
-                                        <strong className="font-medium text-foreground">结论与限制。</strong>精度是否满足要求？哪些假设会影响解释？
-                                    </li>
-                                    <li>
-                                        <strong className="font-medium text-foreground">改进方向。</strong>如果再做一次，会调整样本量、抽样设计还是问卷？
-                                    </li>
-                                </ol>
-                            </section>
-                            <p className="text-meta leading-relaxed text-muted-foreground">
-                                保存后先预览；在预览页确认提交，教师才会收到报告。
-                            </p>
-                        </aside>
-                    </div>
+                    <DecisionReportWorkspace
+                        minLength={minLength}
+                        maxLength={maxLength}
+                        reportContent={reportContent}
+                        setReportContent={setReportContent}
+                        onInsertOutline={insertBusinessReportOutline}
+                        target={target}
+                        completedAnalysisMethods={completedAnalysisMethods}
+                        samplePlan={experiment?.samplePlan ?? null}
+                        samplingResults={experiment?.samplingResults ?? null}
+                        populationSize={populationSize}
+                        samplingPolicy={samplingPolicy}
+                        onJumpOverview={() => setWorkspace("overview")}
+                    />
                 </TabsContent>
             </Tabs>
 
@@ -2212,124 +774,25 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
                 )}
             </StageActions>
 
-            <Dialog open={exportOpen} onOpenChange={setExportOpen}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>导出抽样数据</DialogTitle>
-                        <DialogDescription>
-                            下载本次已完成方法的入样记录，供你复核和分析。导出数据不会提交实验报告。
-                        </DialogDescription>
-                    </DialogHeader>
-                    <Label>导出范围</Label>
-                    <Select
-                        value={exportType}
-                        onValueChange={(value) => setExportType(value as MethodKey | "all")}
-                        disabled={isExporting}
-                    >
-                        <SelectTrigger aria-label="选择导出范围">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">全部抽样数据</SelectItem>
-                            {completedAnalysisMethods.map((method) => (
-                                <SelectItem key={method} value={method}>
-                                    {METHOD_META[method].label}结果
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                    {exportError && (
-                        <p role="alert" className="text-label text-destructive">
-                            {exportError}
-                        </p>
-                    )}
-                    <div className="flex justify-end gap-2 pt-2">
-                        <Button type="button" variant="ghost" size="sm" onClick={() => setExportOpen(false)} disabled={isExporting}>
-                            取消
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => handleExport(exportType)}
-                            disabled={isExporting || completedAnalysisMethods.length === 0}
-                            className="px-4"
-                        >
-                            {isExporting ? (
-                                <>
-                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                    正在导出…
-                                </>
-                            ) : (
-                                <>
-                                    <Download className="h-4 w-4" />
-                                    导出 CSV
-                                </>
-                            )}
-                        </Button>
-                    </div>
-                </DialogContent>
-            </Dialog>
+            <ExportSamplingDataDialog
+                open={exportOpen}
+                onOpenChange={setExportOpen}
+                exportType={exportType}
+                setExportType={setExportType}
+                isExporting={isExporting}
+                exportError={exportError}
+                completedAnalysisMethods={completedAnalysisMethods}
+                onExport={handleExport}
+            />
 
-            <Dialog
-                open={zoomChart !== null}
-                onOpenChange={(open) => {
-                    if (!open) setZoomChart(null);
-                }}
-            >
-                <DialogContent
-                    className="w-[calc(100vw-3rem)] max-w-6xl max-h-[90vh] overflow-y-auto bg-card"
-                    data-testid="student-analysis-zoom-dialog"
-                >
-                    <DialogHeader>
-                        <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
-                            <DialogTitle>{activeZoom?.title}（放大）</DialogTitle>
-                            {zoomChart && (
-                                <div className="flex items-center gap-2">
-                                    {zoomChart === "dist" && distModeToggle}
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        disabled={!activeZoom || activeZoom.rows.length === 0}
-                                        onClick={() => downloadChart(zoomChart)}
-                                    >
-                                        <Download className="mr-1.5 h-4 w-4" />
-                                        下载 SVG
-                                    </Button>
-                                </div>
-                            )}
-                        </div>
-                        <DialogDescription>
-                            {activeZoom?.notes?.join(" ") ?? "放大查看当前图表，支持悬停查看完整指标明细，关闭后返回原来的位置。"}
-                        </DialogDescription>
-                    </DialogHeader>
-                    {activeZoom && (
-                        activeZoom.rows.length === 0 ? (
-                            <div className="flex h-96 items-center justify-center rounded-surface border border-dashed border-border bg-muted text-label text-muted-foreground">
-                                {activeZoom.emptyMessage}
-                            </div>
-                        ) : (
-                            <div className="rounded-surface border border-border bg-card p-4">
-                                <EChartBox
-                                    option={activeZoom.option}
-                                    height={440}
-                                    fallbackWidth={920}
-                                    ariaLabel={`${activeZoom.title}（放大视图）`}
-                                    chartRef={zoomChartRef}
-                                    srSummary={
-                                        <ChartRowsSrSummary
-                                            rows={activeZoom.rows}
-                                            series={activeZoom.series}
-                                            unit={activeZoom.unit}
-                                        />
-                                    }
-                                />
-                            </div>
-                        )
-                    )}
-                </DialogContent>
-            </Dialog>
+            <ZoomChartDialog
+                zoomChart={zoomChart}
+                onClose={() => setZoomChart(null)}
+                activeZoom={activeZoom}
+                distModeToggle={distModeToggle}
+                zoomChartRef={zoomChartRef}
+                onDownload={downloadChart}
+            />
         </div>
     );
 }

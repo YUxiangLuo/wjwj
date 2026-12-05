@@ -17,9 +17,8 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { Plus, GripVertical, Trash2, Edit2, CheckCircle, AlertCircle, Copy, ArrowUp, ArrowDown, BookOpen, HelpCircle, MessageSquare, List, Play, RotateCcw, Loader2, ArrowRight, ChevronDown, Link2, Clock } from "lucide-react";
+import { CheckCircle, BookOpen, HelpCircle, MessageSquare, Loader2, ArrowRight, Link2, Clock } from "lucide-react";
 import { getRichTextPlainLength } from "@/utils/rich-text";
 import { useExperiment } from "../ExperimentLayout";
 import { QuestionEditor } from "@/components/questionnaire/QuestionEditor";
@@ -34,31 +33,17 @@ import {
 import { RichTextEditor } from "@/components/RichTextEditor";
 import { ImmersiveQuestionnairePreview } from "../../components/ImmersiveQuestionnairePreview";
 import { tasksApi } from "../../api-client";
-import type { Question, QuestionType, QuestionnaireData } from "@/lib/questionnaire-types";
+import type { Question, QuestionnaireData } from "@/lib/questionnaire-types";
 import { calculateQuestionnaireScoreSummary, getInvalidOptionQuestionIndexes } from "./questionnaire-scoring";
 import {
     readExperimentDraft,
     useExperimentDraft,
 } from "../../experiment/experiment-draft";
-import { QUESTIONNAIRE_TEMPLATES, QUESTION_SECTION_LABELS, type QuestionnaireTemplate } from "@/lib/questionnaire-templates";
+import { QUESTIONNAIRE_TEMPLATES, type QuestionnaireTemplate } from "@/lib/questionnaire-templates";
+import { QuestionnaireStep2ListAndRef } from "./questionnaire-design/QuestionnaireStep2ListAndRef";
+import { QuestionnaireStep4DryRunAndCheck } from "./questionnaire-design/QuestionnaireStep4DryRunAndCheck";
 
 const questionnaireApi = createApiClient("student");
-
-const questionTypeLabels: Record<QuestionType, string> = {
-    boolean: "是/否题",
-    single: "单选题",
-    multiple: "多选题",
-    scale: "评分题",
-    numeric: "数值题",
-};
-
-const questionTypeColors: Record<QuestionType, string> = {
-    boolean: "border-border bg-muted text-muted-foreground",
-    single: "border-border bg-muted text-muted-foreground",
-    multiple: "border-border bg-muted text-muted-foreground",
-    scale: "border-border bg-muted text-muted-foreground",
-    numeric: "border-border bg-muted text-muted-foreground",
-};
 
 interface QuestionnaireStepValidation {
     title: boolean;
@@ -115,7 +100,6 @@ export function QuestionnaireDesign() {
     }), [experiment?.id, experiment?.version]);
 
     const serverData = experiment?.questionnaire as QuestionnaireData | null;
-    // Prefer the version-matched browser draft, then fall back to server data.
     const initialData = restoredDraft?.questionnaire ?? serverData;
 
     const [step, setStep] = useState<1 | 2 | 3 | 4>(restoredDraft?.step ?? 1);
@@ -124,7 +108,6 @@ export function QuestionnaireDesign() {
     const [endingText, setEndingText] = useState(initialData?.endingText ?? "");
     const [questions, setQuestions] = useState<Question[]>(initialData?.questions ?? []);
 
-    // Editor state
     const [editorOpen, setEditorOpen] = useState(false);
     const [editingQuestion, setEditingQuestion] = useState<Question | undefined>();
     const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -154,7 +137,6 @@ export function QuestionnaireDesign() {
         }
     }, [step]);
 
-    // Immersive preview state
     const [previewOpen, setPreviewOpen] = useState(false);
     const [previewCompleted, setPreviewCompleted] = useState(restoredDraft?.previewCompleted ?? false);
     const [previewContentHash, setPreviewContentHash] = useState(restoredDraft?.previewContentHash ?? "");
@@ -192,7 +174,6 @@ export function QuestionnaireDesign() {
         questions,
     }), [title, welcomeText, endingText, questions]);
 
-    // Content fingerprint for detecting changes after preview completion
     const contentFingerprint = useMemo(
         () => `${title}|${welcomeText}|${endingText}|${questions.map(q =>
             q.id + q.type + (q.section ?? "main") + q.content
@@ -243,7 +224,6 @@ export function QuestionnaireDesign() {
         { num: 4, title: "检查与试填" },
     ];
 
-    // Question management
     const handleAddQuestion = () => {
         setEditingQuestion(undefined);
         setEditorOpen(true);
@@ -257,10 +237,8 @@ export function QuestionnaireDesign() {
     const handleSaveQuestion = (question: Question) => {
         if (editingQuestion) {
             if (editingQuestion.variableBinding && !question.variableBinding) toast.info("题意或作答规则已修改，原变量关联已清除，请重新确认");
-            // Update existing
             setQuestions(questions.map((q) => (q.id === question.id ? question : q)));
         } else {
-            // Add new
             setQuestions([...questions, question]);
         }
     };
@@ -307,7 +285,6 @@ export function QuestionnaireDesign() {
         setDragOverId(null);
         event.dataTransfer.effectAllowed = "move";
         event.dataTransfer.setData("text/plain", id);
-        // Create drag ghost image if needed, or let browser handle it
     };
 
     const handleDragOver = (id: string) => (event: React.DragEvent<HTMLDivElement>) => {
@@ -461,7 +438,6 @@ export function QuestionnaireDesign() {
     const requiresTargetBinding = Boolean(dictionary && primaryTargetField);
     const targetBindingPassed = !requiresTargetBinding || burdenProfile.primaryTargetBound;
 
-    // Validation
     const validation = {
         title: title.trim().length >= 1 && title.length <= 100,
         welcomeText: welcomeTextLength >= 20 && welcomeTextLength <= 1000,
@@ -597,276 +573,34 @@ export function QuestionnaireDesign() {
 
             case 2:
                 return (
-                    <div className="flex flex-wrap items-start gap-5">
-                        <div className="min-w-0 flex-[3_1_36rem] space-y-4">
-                            <Card variant="elevated">
-                                <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 border-b border-outline-variant pb-4">
-                                    <div>
-                                        <CardTitle className="text-foreground flex items-center gap-2">
-                                            <List className="w-5 h-5 text-primary" />
-                                            题目列表
-                                        </CardTitle>
-                                        <CardDescription className="text-muted-foreground mt-1">
-                                            已添加 {questions.length} 道题目（本实验要求：5-50题）
-                                        </CardDescription>
-                                    </div>
-                                    <Button
-                                        ref={addQuestionBtnRef}
-                                        type="button"
-                                        variant={questions.length > 0 ? "secondary" : "default"}
-                                        onClick={handleAddQuestion}
-                                        disabled={questions.length >= 50}
-                                        data-testid="student-questionnaire-add-question"
-                                        className="px-5"
-                                    >
-                                        <Plus className="w-4 h-4" />
-                                        添加题目
-                                    </Button>
-                                </CardHeader>
-                                <CardContent className="space-y-4 pt-6" data-testid="student-questionnaire-list">
-                                    {questions.length === 0 ? (
-                                        <div className="text-center py-16 text-muted-foreground bg-surface-container-low rounded-surface border border-dashed border-outline-variant">
-                                            <p>暂无题目，请先添加题目</p>
-                                        </div>
-                                    ) : (
-                                        <div className="divide-y divide-outline-variant">
-                                            {questions.map((q, index) => {
-                                                const boundFields = q.variableBinding ? resolveQuestionBoundFields(q) : [];
-                                                const isPrimaryTarget = Boolean(primaryTargetField && boundFields.includes(primaryTargetField));
-                                                return (
-                                                <div
-                                                    key={q.id}
-                                                    data-testid={`student-questionnaire-item-${q.id}`}
-                                                    data-primary-target={isPrimaryTarget ? "true" : undefined}
-                                                    className={`flex flex-wrap items-start gap-3 px-3 py-5 transition-colors duration-100 group ${
-                                                        dragOverId === q.id && draggingId !== q.id
-                                                            ? "ring-1 ring-ring bg-primary-muted"
-                                                            : isPrimaryTarget
-                                                                ? "border-l-[3px] border-l-primary bg-primary-muted"
-                                                                : "bg-surface-container-lowest hover:bg-surface-container-low"
-                                                    } ${draggingId === q.id ? "opacity-50" : ""}`}
-                                                    draggable
-                                                    onDragStart={handleDragStart(q.id)}
-                                                    onDragOver={handleDragOver(q.id)}
-                                                    onDragLeave={handleDragLeave(q.id)}
-                                                    onDrop={handleDrop(q.id)}
-                                                    onDragEnd={handleDragEnd}
-                                                >
-                                                    <GripVertical className="mt-1 h-4 w-4 shrink-0 cursor-grab text-muted-foreground" aria-label="拖动可调整题目顺序"/>
-                                                    <span className={`mt-0.5 w-8 shrink-0 text-label font-semibold ${isPrimaryTarget ? "text-primary" : "text-muted-foreground"}`}>Q{index + 1}</span>
-                                                    <div className="min-w-0 flex-[1_1_24rem] space-y-2">
-                                                        <button type="button" onClick={() => handleEditQuestion(q)} className="w-full break-words text-left text-body font-semibold text-foreground hover:text-primary">{q.content}</button>
-                                                        <div className="flex flex-wrap gap-2">
-                                                            <Badge variant="outline" className={`${questionTypeColors[q.type]} px-2 py-0.5 text-meta whitespace-nowrap`}>
-                                                                {questionTypeLabels[q.type]}
-                                                            </Badge>
-                                                            {q.variableBinding && (
-                                                                <Badge
-                                                                    variant="outline"
-                                                                    className={
-                                                                        isPrimaryTarget
-                                                                            ? "border-primary-border bg-primary-container text-primary-container-foreground font-medium"
-                                                                            : "border-success-border bg-success-muted text-success"
-                                                                    }
-                                                                >
-                                                                    已关联变量{boundFields.length > 0 ? `：${boundFields.join("、")}` : ""}{isPrimaryTarget ? "（主指标）" : ""}
-                                                                </Badge>
-                                                            )}
-                                                            <Badge variant="outline" className="whitespace-nowrap border-outline-variant bg-surface-container-lowest px-2 py-0.5 text-meta text-muted-foreground">
-                                                                {QUESTION_SECTION_LABELS[q.section ?? "main"]}
-                                                            </Badge>
-                                                        </div>
-                                                        {q.options && q.options.length > 0 && (
-                                                            <p className="text-meta leading-relaxed text-muted-foreground">
-                                                                {q.options.length > 12
-                                                                    ? `选项（共 ${q.options.length} 项）：${q.options.slice(0, 10).join("；")} …`
-                                                                    : `选项：${q.options.join("；")}`}
-                                                            </p>
-                                                        )}
-                                                        {q.type === "scale" && (
-                                                            <p className="text-meta leading-relaxed text-muted-foreground">
-                                                                量表：{q.scaleMin ?? 1}–{q.scaleMax ?? 5} 分（{q.scaleMinLabel || "最低"} — {q.scaleMaxLabel || "最高"}）
-                                                            </p>
-                                                        )}
-                                                        {q.type === "numeric" && (
-                                                            <p className="text-meta leading-relaxed text-muted-foreground">
-                                                                数值规则：{q.unit ? `单位「${q.unit}」 · ` : ""}范围 {q.numericMin ?? "不限"} ~ {q.numericMax ?? "不限"} · {q.decimalPlaces ?? 0} 位小数
-                                                            </p>
-                                                        )}
-                                                    </div>
-                                                    <div className="ml-auto flex shrink-0 flex-wrap gap-1">
-                                                        {dictionary && (
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                data-testid={`student-questionnaire-bind-${q.id}`}
-                                                                onClick={() => {
-                                                                    setLastBindingQuestion(q);
-                                                                    setBindingQuestion(q);
-                                                                }}
-                                                            >
-                                                                {q.variableBinding ? "修改关联" : "关联变量"}
-                                                            </Button>
-                                                        )}
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            aria-label={`上移第 ${index + 1} 题`}
-                                                            data-testid={`student-questionnaire-move-up-${q.id}`}
-                                                            className="h-9 w-9 text-muted-foreground hover:text-foreground hover:bg-muted"
-                                                            onClick={() => moveQuestion(index, "up")}
-                                                            disabled={index === 0}
-                                                        >
-                                                            <ArrowUp className="w-4 h-4" />
-                                                        </Button>
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            aria-label={`下移第 ${index + 1} 题`}
-                                                            data-testid={`student-questionnaire-move-down-${q.id}`}
-                                                            className="h-9 w-9 text-muted-foreground hover:text-foreground hover:bg-muted"
-                                                            onClick={() => moveQuestion(index, "down")}
-                                                            disabled={index === questions.length - 1}
-                                                        >
-                                                            <ArrowDown className="w-4 h-4" />
-                                                        </Button>
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            aria-label={`复制第 ${index + 1} 题`}
-                                                            data-testid={`student-questionnaire-duplicate-${q.id}`}
-                                                            className="h-9 w-9 text-muted-foreground hover:text-foreground hover:bg-muted"
-                                                            onClick={() => handleDuplicateQuestion(q)}
-                                                            disabled={questions.length >= 50}
-                                                        >
-                                                            <Copy className="w-4 h-4" />
-                                                        </Button>
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            aria-label={`编辑第 ${index + 1} 题`}
-                                                            data-testid={`student-questionnaire-edit-${q.id}`}
-                                                            className="h-9 w-9 text-muted-foreground hover:text-foreground hover:bg-muted"
-                                                            onClick={() => handleEditQuestion(q)}
-                                                        >
-                                                            <Edit2 className="w-4 h-4" />
-                                                        </Button>
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            aria-label={`删除第 ${index + 1} 题`}
-                                                            data-testid={`student-questionnaire-delete-${q.id}`}
-                                                            className="h-9 w-9 text-destructive hover:text-destructive hover:bg-destructive-muted"
-                                                            onClick={() => handleDeleteQuestion(q.id)}
-                                                        >
-                                                            <Trash2 className="w-4 h-4" />
-                                                        </Button>
-                                                    </div>
-                                                </div>
-                                                );
-                                            })}
-                                        </div>
-                                    )}
-                                </CardContent>
-                            </Card>
-
-                            {questions.length < 5 && (
-                                <div className="p-3 bg-warning-muted text-warning border border-warning-border rounded-surface text-label flex items-center gap-2">
-                                    <AlertCircle className="w-4 h-4" />
-                                    按本实验要求，还需添加 {5 - questions.length} 道题目才能继续
-                                </div>
-                            )}
-                        </div>
-                        <div className="min-w-0 flex-[1_1_18rem] space-y-5" data-testid="student-questionnaire-reference">
-                            <Card variant="filled">
-                                <CardHeader
-                                    role="button"
-                                    tabIndex={0}
-                                    aria-expanded={!recommendCollapsed}
-                                    aria-controls="student-recommended-question-list"
-                                    className="cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                    onClick={() => setRecommendCollapsed(!recommendCollapsed)}
-                                    onKeyDown={(event) => {
-                                        if (event.key === "Enter" || event.key === " ") {
-                                            event.preventDefault();
-                                            setRecommendCollapsed(!recommendCollapsed);
-                                        }
-                                    }}
-                                >
-                                    <div className="flex items-center justify-between">
-                                        <CardTitle className="text-body text-foreground">推荐题目</CardTitle>
-                                        <ChevronDown className={`h-4 w-4 text-muted-foreground ${recommendCollapsed ? "" : "rotate-180"}`}/>
-                                    </div>
-                                    <CardDescription className="text-muted-foreground">可直接引用教师提供的推荐题目</CardDescription>
-                                </CardHeader>
-                                {!recommendCollapsed && (
-                                    <CardContent
-                                        id="student-recommended-question-list"
-                                        role="region"
-                                        tabIndex={0}
-                                        aria-label="教师推荐题目列表"
-                                        className="divide-y divide-border max-h-[400px] overflow-y-auto custom-scrollbar"
-                                    >
-                                        {recommendQuestions.length > 0 && (
-                                            <div className="flex justify-start pb-3">
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="outline"
-                                                    onClick={handleUseAllRecommend}
-                                                    disabled={questions.length >= 50 || allRecommendedImported}
-                                                    data-testid="student-questionnaire-use-all-recommend"
-                                                    className="bg-card px-3.5"
-                                                >
-                                                    <Plus className="h-3.5 w-3.5" />
-                                                    {allRecommendedImported ? "全部推荐题已在问卷中" : "一键导入全部推荐题并绑定"}
-                                                </Button>
-                                            </div>
-                                        )}
-                                        {recommendQuestions.length === 0 && (
-                                            <div className="rounded-surface border border-dashed border-input bg-card p-4 text-label text-muted-foreground text-center">
-                                                暂无推荐题目
-                                            </div>
-                                        )}
-                                        {recommendQuestions.map((rq) => {
-                                            const recommendAlreadyInQuestionnaire = questions.some((q) => q.recommendSourceId === rq.id);
-                                            return (
-                                            <div key={rq.id} className="flex items-start justify-between gap-3 py-3.5 first:pt-0 last:pb-0">
-                                                <div className="min-w-0 flex-1 space-y-1">
-                                                    <div className="text-label font-medium text-foreground line-clamp-2">{rq.content}</div>
-                                                    <div className="text-meta text-muted-foreground">
-                                                        类型：{questionTypeLabels[rq.type]}
-                                                    </div>
-                                                </div>
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="outline"
-                                                    disabled={recommendAlreadyInQuestionnaire || questions.length >= 50}
-                                                    className="shrink-0 bg-card px-3"
-                                                    onClick={() => handleUseRecommend(rq)}
-                                                >
-                                                    {recommendAlreadyInQuestionnaire ? "已在问卷中" : "使用此题"}
-                                                </Button>
-                                            </div>
-                                            );
-                                        })}
-                                    </CardContent>
-                                )}
-                            </Card>
-                            <Card variant="filled">
-                                <CardHeader>
-                                    <CardTitle className="text-body text-foreground">设计建议</CardTitle>
-                                </CardHeader>
-                                <CardContent className="text-label text-muted-foreground space-y-2">
-                                    <p>• 每题只询问一个明确概念，并说明必要的时间范围。</p>
-                                    <p>• 使用目标人群能理解的简短、中性措辞，避免诱导。</p>
-                                    <p>• 封闭题选项应尽量互斥、穷尽并按逻辑排序。</p>
-                                    <p>• 题型和题量应由测量目标决定；提交前请完成一次受访者视角试填。预试答案不进入抽样或分析。</p>
-                                </CardContent>
-                            </Card>
-                        </div>
-                    </div>
+                    <QuestionnaireStep2ListAndRef
+                        questions={questions}
+                        recommendQuestions={recommendQuestions}
+                        recommendCollapsed={recommendCollapsed}
+                        setRecommendCollapsed={setRecommendCollapsed}
+                        allRecommendedImported={allRecommendedImported}
+                        dictionary={dictionary}
+                        primaryTargetField={primaryTargetField}
+                        draggingId={draggingId}
+                        dragOverId={dragOverId}
+                        addQuestionBtnRef={addQuestionBtnRef}
+                        onAddQuestion={handleAddQuestion}
+                        onEditQuestion={handleEditQuestion}
+                        onDeleteQuestion={handleDeleteQuestion}
+                        onDuplicateQuestion={handleDuplicateQuestion}
+                        onMoveQuestion={moveQuestion}
+                        onOpenBindQuestion={(q) => {
+                            setLastBindingQuestion(q);
+                            setBindingQuestion(q);
+                        }}
+                        onUseRecommend={handleUseRecommend}
+                        onUseAllRecommend={handleUseAllRecommend}
+                        onDragStart={handleDragStart}
+                        onDragOver={handleDragOver}
+                        onDragLeave={handleDragLeave}
+                        onDrop={handleDrop}
+                        onDragEnd={handleDragEnd}
+                    />
                 );
 
             case 3:
@@ -913,272 +647,29 @@ export function QuestionnaireDesign() {
 
             case 4:
                 return (
-                    <div className="space-y-6">
-                        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-4">
-                        <Card
-                            variant="elevated"
-                            data-testid="student-questionnaire-dryrun-card"
-                            className={`h-fit overflow-hidden ${
-                                isPreviewValid
-                                    ? "border-success-border bg-success-muted"
-                                    : "border-primary-border bg-primary-muted"
-                            }`}
-                        >
-                            {isPreviewValid ? (
-                                <CardContent className="py-5">
-                                    <div className="flex flex-wrap items-center justify-between gap-4">
-                                        <div className="flex items-center gap-3">
-                                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-surface bg-surface-container-lowest">
-                                                <CheckCircle className="h-5 w-5 text-success" />
-                                            </div>
-                                            <div>
-                                                <h3 className="text-body font-semibold text-foreground">受访者视角试填已完成</h3>
-                                                <p className="text-label text-muted-foreground">已完成交互自检；这不代表已验证题意、信度或效度。正式认知预试还需邀请目标人群代表，记录理解偏差与修订依据。</p>
-                                            </div>
-                                        </div>
-                                        <Button
-                                            ref={previewTriggerRef}
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() => setPreviewOpen(true)}
-                                            data-testid="student-questionnaire-redo-preview"
-                                            className="shrink-0 bg-surface-container-lowest px-4"
-                                        >
-                                            <RotateCcw className="w-4 h-4" />
-                                            重新预试
-                                        </Button>
-                                    </div>
-                                </CardContent>
-                            ) : (
-                                <div>
-                                    <div className="border-b border-primary-border px-6 py-4">
-                                        <div className="flex items-center gap-3">
-                                            <div className="flex h-10 w-10 items-center justify-center rounded-surface bg-surface-container-lowest">
-                                                <Play className="h-5 w-5 text-primary" />
-                                            </div>
-                                            <div>
-                                                <h3 className="text-subheading font-semibold text-foreground">受访者视角试填</h3>
-                                                <p className="mt-0.5 text-meta text-muted-foreground">以受访者身份完整填写一次问卷</p>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <CardContent className="py-5">
-                                        <div className="flex flex-col items-start gap-4">
-                                            <p className="text-label text-muted-foreground leading-relaxed">
-                                                完整试填当前问卷，检查题意和作答方式。试填答案不进入抽样或分析。
-                                            </p>
-                                            <Button
-                                                ref={previewTriggerRef}
-                                                type="button"
-                                                onClick={() => setPreviewOpen(true)}
-                                                disabled={!basicValidationPassed}
-                                                data-testid="student-questionnaire-start-preview"
-                                                className="px-6"
-                                            >
-                                                <Play className="w-4 h-4" />
-                                                开始受访者视角试填
-                                            </Button>
-                                            {!basicValidationPassed && (
-                                                <p className="text-meta text-warning">请先点击右侧校验清单中的快捷跳转补齐未完成项，即可解锁试填。</p>
-                                            )}
-                                            {basicValidationPassed && previewCompleted && !isPreviewValid && (
-                                                <p role="status" className="rounded-control border border-warning-border bg-warning-muted px-3 py-2 text-meta text-warning">
-                                                    问卷内容在上次试填后已发生修改，请重新完成一次受访者视角试填以核验最新版本。
-                                                </p>
-                                            )}
-                                        </div>
-                                    </CardContent>
-                                </div>
-                            )}
-                        </Card>
-
-                        <Card variant="outlined" className="h-fit">
-                            <CardHeader className="pb-2">
-                                <CardTitle className="text-label text-foreground">校验清单</CardTitle>
-                                <CardDescription className="text-muted-foreground">完成以下项目后可进入下一阶段</CardDescription>
-                            </CardHeader>
-                            <CardContent className="space-y-3">
-                                <div className="divide-y divide-outline-variant rounded-surface bg-surface-container-low px-3.5">
-                                    <div className="flex items-center justify-between gap-2.5 py-2.5">
-                                        <div className="flex items-center gap-2.5">
-                                            {validation.title ? (
-                                                <CheckCircle className="w-4 h-4 text-success shrink-0" />
-                                            ) : (
-                                                <AlertCircle className="w-4 h-4 text-destructive shrink-0" />
-                                            )}
-                                            <span className={`text-label ${validation.title ? "text-foreground" : "text-destructive"}`}>
-                                                问卷标题：{title ? "已填写" : "未填写"}
-                                            </span>
-                                        </div>
-                                        {!validation.title && (
-                                            <Button type="button" size="sm" variant="outline" onClick={() => setStep(1)} className="h-7 shrink-0 bg-card px-2 text-meta">
-                                                去填写
-                                            </Button>
-                                        )}
-                                    </div>
-                                    <div className="flex items-center justify-between gap-2.5 py-2.5">
-                                        <div className="flex items-center gap-2.5">
-                                            {validation.welcomeText ? (
-                                                <CheckCircle className="w-4 h-4 text-success shrink-0" />
-                                            ) : (
-                                                <AlertCircle className="w-4 h-4 text-destructive shrink-0" />
-                                            )}
-                                            <span className={`text-label ${validation.welcomeText ? "text-foreground" : "text-destructive"}`}>
-                                                欢迎语：{welcomeTextLength} 字 {validation.welcomeText ? "" : "(20-1000字)"}
-                                            </span>
-                                        </div>
-                                        {!validation.welcomeText && (
-                                            <Button type="button" size="sm" variant="outline" onClick={() => setStep(1)} className="h-7 shrink-0 bg-card px-2 text-meta">
-                                                去填写
-                                            </Button>
-                                        )}
-                                    </div>
-                                    <div className="flex items-center justify-between gap-2.5 py-2.5">
-                                        <div className="flex items-center gap-2.5">
-                                            {validation.questionCount ? (
-                                                <CheckCircle className="w-4 h-4 text-success shrink-0" />
-                                            ) : (
-                                                <AlertCircle className="w-4 h-4 text-destructive shrink-0" />
-                                            )}
-                                            <span className={`text-label ${validation.questionCount ? "text-foreground" : "text-destructive"}`}>
-                                                题目数量：{questions.length} 道 {validation.questionCount ? "" : "(本实验要求5-50道)"}
-                                            </span>
-                                        </div>
-                                        {!validation.questionCount && (
-                                            <Button type="button" size="sm" variant="outline" onClick={() => setStep(2)} className="h-7 shrink-0 bg-card px-2 text-meta">
-                                                去补齐
-                                            </Button>
-                                        )}
-                                    </div>
-                                    <div className="flex items-center justify-between gap-2.5 py-2.5">
-                                        <div className="flex items-center gap-2.5">
-                                            {validation.optionCount ? (
-                                                <CheckCircle className="w-4 h-4 text-success shrink-0" />
-                                            ) : (
-                                                <AlertCircle className="w-4 h-4 text-destructive shrink-0" />
-                                            )}
-                                            <span className={`text-label ${validation.optionCount ? "text-foreground" : "text-destructive"}`}>
-                                                作答配置：{validation.optionCount ? "配置有效" : `Q${invalidOptionQuestions.slice(0, 5).join("、")} 需检查`}
-                                            </span>
-                                        </div>
-                                        {!validation.optionCount && (
-                                            <Button type="button" size="sm" variant="outline" onClick={() => setStep(2)} className="h-7 shrink-0 bg-card px-2 text-meta">
-                                                去修正
-                                            </Button>
-                                        )}
-                                    </div>
-                                    <div className="flex items-center justify-between gap-2.5 py-2.5">
-                                        <div className="flex items-center gap-2.5">
-                                            {validation.endingText ? (
-                                                <CheckCircle className="w-4 h-4 text-success shrink-0" />
-                                            ) : (
-                                                <AlertCircle className="w-4 h-4 text-destructive shrink-0" />
-                                            )}
-                                            <span className={`text-label ${validation.endingText ? "text-foreground" : "text-destructive"}`}>
-                                                结束语：{endingTextLength} 字 {validation.endingText ? "" : "(20-1000字)"}
-                                            </span>
-                                        </div>
-                                        {!validation.endingText && (
-                                            <Button type="button" size="sm" variant="outline" onClick={() => setStep(3)} className="h-7 shrink-0 bg-card px-2 text-meta">
-                                                去填写
-                                            </Button>
-                                        )}
-                                    </div>
-                                    {requiresTargetBinding && (
-                                        <div className="flex items-center justify-between gap-2.5 py-2.5">
-                                            <div className="flex items-center gap-2.5">
-                                                {targetBindingPassed ? (
-                                                    <CheckCircle className="w-4 h-4 text-success shrink-0" />
-                                                ) : (
-                                                    <AlertCircle className="w-4 h-4 text-destructive shrink-0" />
-                                                )}
-                                                <span className={`text-label ${targetBindingPassed ? "text-foreground" : "text-destructive"}`}>
-                                                    核心指标绑定（{primaryTargetField}）：{targetBindingPassed ? `已关联 Q${(burdenProfile.primaryTargetQuestionIndex ?? 0) + 1}` : "尚未绑定对应测量题"}
-                                                </span>
-                                            </div>
-                                            {!targetBindingPassed && (
-                                                <div className="flex shrink-0 items-center gap-1.5">
-                                                    <Button type="button" size="sm" variant="outline" onClick={handleAutoBindVariables} className="h-7 bg-card px-2 text-meta">
-                                                        智能绑定
-                                                    </Button>
-                                                    <Button type="button" size="sm" variant="ghost" onClick={() => setStep(2)} className="h-7 px-2 text-meta">
-                                                        去题目列表
-                                                    </Button>
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-                                    <div className="flex items-center gap-2.5 py-2.5">
-                                        {validation.previewCompleted ? (
-                                            <CheckCircle className="w-4 h-4 text-success shrink-0" />
-                                        ) : (
-                                            <AlertCircle className="w-4 h-4 text-destructive shrink-0" />
-                                        )}
-                                        <span className={`text-label ${validation.previewCompleted ? "text-foreground" : "text-destructive"}`}>
-                                            受访者视角试填：{validation.previewCompleted ? "已完成" : "未完成（必须以受访者身份完整填写一次；答案不进入估计）"}
-                                        </span>
-                                    </div>
-                                </div>
-                                {requiredMissingCount === 0 ? (
-                                    <div className="rounded-surface border border-success-border bg-success-muted px-3 py-2 text-label text-success">
-                                        问卷结构完整，可进入下一阶段。
-                                        {warningCount > 0 ? ` 另有 ${warningCount} 项建议优化。` : ""}
-                                    </div>
-                                ) : (
-                                    <div className="rounded-surface border border-destructive-border bg-destructive-muted px-3 py-2 text-label text-destructive" data-testid="student-questionnaire-blocking-summary">
-                                        仍有 {requiredMissingCount} 项必填检测未通过，需修复后才能继续。
-                                    </div>
-                                )}
-                            </CardContent>
-                        </Card>
-                        </div>
-
-                        <Card variant="filled" className="h-fit" data-testid="student-questionnaire-structure">
-                            <CardHeader className="pb-2">
-                                <CardTitle className="text-label text-foreground">结构完整度检查</CardTitle>
-                                <CardDescription className="text-muted-foreground">仅检查可机械验证的格式，满分100分</CardDescription>
-                            </CardHeader>
-                            <CardContent className="space-y-3">
-                                <div className="flex flex-wrap items-center justify-between gap-3">
-                                    <div className="flex items-baseline gap-2">
-                                        <span className="text-label text-muted-foreground">结构完整度</span>
-                                        <span className="text-subheading font-semibold text-foreground">{structureScore} / 100</span>
-                                    </div>
-                                    <div className="text-meta text-muted-foreground">
-                                        {structureScore === 100
-                                            ? "自动格式检查通过"
-                                            : structureScore >= 70
-                                                ? "仍有格式项待完善"
-                                                : "请先完善基础结构"}
-                                    </div>
-                                </div>
-                                <p className="text-meta leading-relaxed text-muted-foreground">
-                                    100分不代表问卷具有良好效度、信度或无偏措辞。单一概念、题序、选项互斥与穷尽等仍需人工复核和预测试。
-                                </p>
-                                <div className="divide-y divide-border border-t border-border">
-                                    {scoreItems.map((item) => (
-                                        <div key={item.label} className="flex items-baseline justify-between gap-3 py-3">
-                                            <div className="min-w-0">
-                                                <span className="text-label text-foreground">{item.label}</span>
-                                                <span
-                                                    className={`text-meta ml-2 ${item.status === "pass"
-                                                        ? "text-success"
-                                                        : item.status === "warning"
-                                                            ? "text-warning"
-                                                            : "text-destructive"
-                                                        }`}
-                                                >
-                                                    {item.message}
-                                                </span>
-                                            </div>
-                                            <span className="text-meta font-mono text-muted-foreground shrink-0 ml-2">{item.points} 分</span>
-                                        </div>
-                                    ))}
-                                </div>
-                            </CardContent>
-                        </Card>
-                    </div>
+                    <QuestionnaireStep4DryRunAndCheck
+                        title={title}
+                        welcomeTextLength={welcomeTextLength}
+                        endingTextLength={endingTextLength}
+                        questionCount={questions.length}
+                        invalidOptionQuestions={invalidOptionQuestions}
+                        validation={validation}
+                        basicValidationPassed={basicValidationPassed}
+                        previewCompleted={previewCompleted}
+                        isPreviewValid={isPreviewValid}
+                        requiresTargetBinding={requiresTargetBinding}
+                        targetBindingPassed={targetBindingPassed}
+                        primaryTargetField={primaryTargetField}
+                        primaryTargetQuestionIndex={burdenProfile.primaryTargetQuestionIndex ?? null}
+                        requiredMissingCount={requiredMissingCount}
+                        warningCount={warningCount}
+                        structureScore={structureScore}
+                        scoreItems={scoreItems}
+                        previewTriggerRef={previewTriggerRef}
+                        onOpenPreview={() => setPreviewOpen(true)}
+                        onJumpStep={setStep}
+                        onAutoBindVariables={handleAutoBindVariables}
+                    />
                 );
         }
     };
@@ -1201,14 +692,13 @@ export function QuestionnaireDesign() {
                                         ? "border-success-border bg-success-muted font-medium text-success hover:border-success"
                                         : "border-outline-variant bg-surface-container-lowest font-medium text-muted-foreground hover:bg-surface-container hover:text-foreground"
                             }`}>
-                            {isCompleted ? <CheckCircle className="h-4 w-4 text-success"/> : <span className="tabular-nums">{s.num}</span>}{s.title}
+                            {isCompleted ? <CheckCircle className="h-4 w-4 text-success" /> : <span className="tabular-nums">{s.num}</span>}{s.title}
                         </button>;
                     })}
                 </nav>
-                <Button ref={templatePickerBtnRef} type="button" variant="outline" size="sm" onClick={() => setTemplatePickerOpen(true)}><BookOpen className="h-4 w-4"/>使用问卷模板</Button>
+                <Button ref={templatePickerBtnRef} type="button" variant="outline" size="sm" onClick={() => setTemplatePickerOpen(true)}><BookOpen className="h-4 w-4" />使用问卷模板</Button>
             </PageHeader>
 
-            {/* 商业测量覆盖度与受访负担实时诊断条 */}
             <div
                 className="flex flex-wrap items-center justify-between gap-3 rounded-surface border border-border bg-card px-4 py-3"
                 data-testid="student-questionnaire-burden-bar"
@@ -1264,9 +754,9 @@ export function QuestionnaireDesign() {
                 </div>
                 <div className="flex items-center gap-3">
                     {step > 1 && <Button type="button" variant="outline" onClick={() => setStep((step - 1) as 1 | 2 | 3 | 4)} disabled={isCompleting} data-testid="student-questionnaire-prev">上一步</Button>}
-                    {step < 4 ? <Button type="button" variant={step === 2 && questions.length === 0 ? "outline" : "default"} onClick={() => setStep((step + 1) as 1 | 2 | 3 | 4)} disabled={!canAdvanceToNextStep} data-testid="student-questionnaire-next">继续：{steps[step]?.title}<ArrowRight className="h-4 w-4"/></Button>
+                    {step < 4 ? <Button type="button" variant={step === 2 && questions.length === 0 ? "outline" : "default"} onClick={() => setStep((step + 1) as 1 | 2 | 3 | 4)} disabled={!canAdvanceToNextStep} data-testid="student-questionnaire-next">继续：{steps[step]?.title}<ArrowRight className="h-4 w-4" /></Button>
                         : <Button type="button" variant={canProceed ? "default" : "outline"} onClick={() => void handleConfirmComplete()} disabled={!canProceed || isCompleting || refreshRequired} data-testid="student-questionnaire-complete">
-                            {isCompleting ? <Loader2 className="h-4 w-4 animate-spin"/> : <CheckCircle className="h-4 w-4"/>}保存并开启首轮试投
+                            {isCompleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}保存并开启首轮试投
                         </Button>}
                 </div>
             </StageActions>
@@ -1289,7 +779,6 @@ export function QuestionnaireDesign() {
                 </DialogContent>
             </Dialog>
 
-            {/* Question Editor Dialog */}
             <QuestionEditor
                 open={editorOpen}
                 onOpenChange={setEditorOpen}
@@ -1319,7 +808,6 @@ export function QuestionnaireDesign() {
                 );
             })()}
 
-            {/* Delete Confirmation Dialog */}
             <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen} fallbackFocusRef={addQuestionBtnRef}>
                 <AlertDialogContent className="bg-card border-border text-foreground" data-testid="student-questionnaire-delete-dialog">
                     <AlertDialogHeader>
@@ -1345,7 +833,6 @@ export function QuestionnaireDesign() {
                 </AlertDialogContent>
             </AlertDialog>
 
-            {/* Immersive Questionnaire Preview Overlay */}
             {previewOpen && (
                 <ImmersiveQuestionnairePreview
                     questionnaire={questionnaireData}

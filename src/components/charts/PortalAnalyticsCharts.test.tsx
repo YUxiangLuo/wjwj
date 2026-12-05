@@ -403,7 +403,7 @@ describe("PortalAnalyticsCharts ECharts SVG rendering, interactions, edge cases 
         expect(xInterval).toBe(10);
 
         // Verify roleBreakdownOption explicitly declares animation: false (not relying solely on HappyDOM defaults)
-        const source = await Bun.file("src/components/charts/PortalAnalyticsCharts.tsx").text();
+        const source = await Bun.file("src/components/charts/portal/AdminOverviewCharts.tsx").text();
         const roleBlock = source.slice(source.indexOf("const roleBreakdownOption = useMemo"), source.indexOf("return (\n        <div className=\"grid", source.indexOf("const roleBreakdownOption = useMemo")));
         expect(roleBlock).toContain("animation: false");
     });

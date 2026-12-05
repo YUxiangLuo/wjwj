@@ -2,49 +2,30 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
     AlertCircle, ArrowRight, Calculator, CheckCircle2, ChevronLeft,
-    Coins, Loader2, Play, RefreshCw, Send, Users
+    Coins, Loader2, RefreshCw, Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StatusBadge } from "@/components/StatusBadge";
-import { FieldworkFunnelChart } from "@/components/charts/FieldworkFunnelChart";
 import { StageActions } from "../../components/StageActions";
-import { SamplePreviewTable } from "../../components/SamplePreviewTable";
-import { StratifiedSamplingTab } from "../../components/StratifiedSamplingTab";
+import { WaveSamplingWorkbench } from "../../components/WaveSamplingWorkbench";
 import { useExperiment } from "../ExperimentLayout";
 import { experimentApi } from "../../api-client";
 import type { MethodKey, SamplePlanData, SamplingResultsData } from "@/domain/experiment/types";
 import { resolveFieldworkConfig } from "@/domain/fieldwork";
-import { calculateSampleSizeStepDetails, finitePopulationS2ToSigma2 } from "../../experiment/sample-plan";
-import { getFinalSampleSizeBounds } from "../../experiment/final-sample-bounds";
-import { getSamplingResultCount } from "../../experiment/sampling-results";
+import { finitePopulationS2ToSigma2 } from "../../experiment/sample-plan";
 import { pickDefaultPpsSizeField } from "../../experiment/pps-size-field";
-import { formatSystematicInterval, getSystematicInterval } from "../../experiment/systematic-sampling";
+import {
+    parseOptionalSeed,
+    parseStrictNumber,
+    useWaveSamplePlanForm,
+} from "../../experiment/useWaveSamplePlanForm";
 import { isCompletedSamplingResult, resolveSamplingPolicy, SAMPLING_METHODS } from "@/lib/sampling-policy";
 import { formatStatistic } from "@/utils/statistic-format";
-
-const METHOD_LABELS: Record<MethodKey, string> = {
-    simple: "简单随机抽样",
-    stratified: "分层抽样",
-    pps: "PPS抽样",
-    systematic: "系统抽样",
-};
-
-function parseStrictNumber(raw: string): number {
-    const trimmed = raw.trim();
-    if (!trimmed) return Number.NaN;
-    return Number(trimmed);
-}
-
-function parseStrictInteger(raw: string): number {
-    const trimmed = raw.trim();
-    if (!trimmed || !/^-?\d+$/.test(trimmed)) return Number.NaN;
-    return Number.parseInt(trimmed, 10);
-}
+import { PilotDispatchCard, PilotReadinessSidebar } from "./pilot/PilotDispatchAndChecklist";
 
 export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
     const {
@@ -70,7 +51,6 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
     const savedPlan = wave1?.samplePlan ?? experiment?.samplePlan ?? null;
     const waveSampling = (wave1?.samplingResults ?? experiment?.samplingResults ?? null) as SamplingResultsData | null;
 
-    // Stats state
     const [statsLoading, setStatsLoading] = useState(true);
     const [statsError, setStatsError] = useState("");
     const [statsReloadKey, setStatsReloadKey] = useState(0);
@@ -80,7 +60,6 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
     const [ppsEligibleFields, setPpsEligibleFields] = useState<string[]>([]);
     const [stratumNumericStats, setStratumNumericStats] = useState<Record<string, Record<string, Record<string, { mean: number; stdDev: number }>>>>({});
 
-    // Pilot Plan Form State (string-backed to preserve raw user input & catch 0 / negative / NaN / empty)
     const [confidenceLevel, setConfidenceLevel] = useState<string>(savedPlan?.confidenceLevel ?? "95");
     const [marginOfErrorInput, setMarginOfErrorInput] = useState<string>(
         String(savedPlan?.marginOfError ?? (estimationType === "mean" ? 3 : 8)),
@@ -105,12 +84,8 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
     );
     const [savingPlan, setSavingPlan] = useState(false);
 
-    const marginOfError = parseStrictNumber(marginOfErrorInput);
     const priorStdDev = parseStrictNumber(priorStdDevInput);
-    const designEffect = parseStrictNumber(designEffectInput);
-    const nonResponsePct = parseStrictNumber(nonResponsePctInput);
 
-    // Sampling & Dispatch State
     const enabledMethods = useMemo(
         () => SAMPLING_METHODS.filter((m) => samplingPolicy.methods[m] !== "disabled"),
         [samplingPolicy],
@@ -121,10 +96,7 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
             setActiveMethod(enabledMethods[0]!);
         }
     }, [enabledMethods, activeMethod]);
-    const [executingMethod, setExecutingMethod] = useState<MethodKey | null>(null);
-    const [executionTime, setExecutionTime] = useState<number | null>(null);
     const [ppsSizeField, setPpsSizeField] = useState<string>(waveSampling?.pps?.sizeField ?? "");
-    const [samplingSeed, setSamplingSeed] = useState<string>("");
     const [dispatchSeed, setDispatchSeed] = useState<string>("");
     const [dispatching, setDispatching] = useState(false);
     const [completing, setCompleting] = useState(false);
@@ -188,57 +160,41 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
         return Number.isFinite(squared) && squared > 0 ? squared : null;
     }, [estimationType, varianceSource, populationVariance, priorStdDev]);
 
-    const safeNrrFraction = Number.isFinite(nonResponsePct)
-        ? Math.min(0.5, Math.max(0, Number((nonResponsePct / 100).toFixed(4))))
-        : 0.1;
-
-    const stepDetails = useMemo(() => calculateSampleSizeStepDetails({
-        estimationType,
-        confidenceLevel,
-        marginOfError: Number.isFinite(marginOfError) && marginOfError > 0 ? marginOfError : 1,
-        populationSize: N,
-        populationVariance: activeVariance ?? 100,
-        designEffect: Number.isFinite(designEffect) && designEffect >= 0.5 && designEffect <= 5 ? designEffect : 1,
-        nonResponseRate: safeNrrFraction,
-    }), [estimationType, confidenceLevel, marginOfError, N, activeVariance, designEffect, safeNrrFraction]);
-
-    const bounds = useMemo(() => getFinalSampleSizeBounds(N, 1), [N]);
-    const recommendedSize = Math.max(bounds.min, Math.min(bounds.max, stepDetails.n3 || bounds.min));
-    const effectiveFinalSize = customFinalSizeInput === null
-        ? recommendedSize
-        : parseStrictInteger(customFinalSizeInput);
-    const isFinalSizeValid = Number.isSafeInteger(effectiveFinalSize)
-        && effectiveFinalSize >= bounds.min
-        && effectiveFinalSize <= bounds.max;
-
-    const planValidationError = useMemo<string | null>(() => {
-        if (!Number.isFinite(marginOfError) || marginOfError <= 0) {
-            return "请输入大于 0 的试投允许误差限";
+    const varianceValidationError = useMemo(() => {
+        if (estimationType !== "mean") return null;
+        if (varianceSource === "prior_estimate" && (activeVariance == null || activeVariance <= 0)) {
+            return "经验先验标准差 σ₀ 必须为大于 0 的有限数值";
         }
-        if (estimationType === "proportion" && (marginOfError < 1 || marginOfError > 10)) {
-            return "比例估计允许误差限 E 需在 1%–10% 之间";
-        }
-        if (!Number.isFinite(nonResponsePct) || nonResponsePct < 0 || nonResponsePct > 50) {
-            return "先验预估无回答率需在 0%–50% 之间";
-        }
-        if (estimationType === "mean") {
-            if (varianceSource === "prior_estimate" && (activeVariance == null || activeVariance <= 0)) {
-                return "经验先验标准差 σ₀ 必须为大于 0 的有限数值";
-            }
-            if (varianceSource === "population" && (activeVariance == null || activeVariance <= 0)) {
-                return statsLoading ? null : "当前抽样框总体方差不可用，请切换为经验先验标准差";
-            }
-        }
-        if (!Number.isFinite(designEffect) || designEffect < 0.5 || designEffect > 5) {
-            return "设计效应 deff 需在 0.5–5 之间";
-        }
-        if (!isFinalSizeValid) {
-            return `首轮试投发放量需为 ${bounds.min}–${bounds.max.toLocaleString()} 之间的整数`;
+        if (varianceSource === "population" && (activeVariance == null || activeVariance <= 0)) {
+            return statsLoading ? null : "当前抽样框总体方差不可用，请切换为经验先验标准差";
         }
         return null;
-    }, [marginOfError, estimationType, nonResponsePct, varianceSource, activeVariance, statsLoading, designEffect, isFinalSizeValid, bounds]);
+    }, [estimationType, varianceSource, activeVariance, statsLoading]);
 
-    // Reference Pilot Cost Calculation
+    const {
+        marginOfError,
+        designEffect,
+        nonResponsePct,
+        safeNrrFraction,
+        bounds,
+        stepDetails,
+        recommendedSize,
+        effectiveFinalSize,
+        isFinalSizeValid,
+        planValidationError,
+    } = useWaveSamplePlanForm({
+        mode: "pilot",
+        estimationType,
+        confidenceLevel,
+        marginOfErrorInput,
+        designEffectInput,
+        nonResponsePctInput,
+        customFinalSizeInput,
+        populationSize: N,
+        activeVariance,
+        varianceValidationError,
+    });
+
     const displaySizeForCost = isFinalSizeValid ? effectiveFinalSize : recommendedSize;
     const expectedCompletes = Math.round(displaySizeForCost * (1 - safeNrrFraction));
     const estimatedPilotCost =
@@ -297,45 +253,6 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
                 || (activeVariance != null && savedPlan.populationVariance != null && Math.abs(savedPlan.populationVariance - activeVariance) > 1e-3)
             ));
     }, [savedPlan, planValidationError, effectiveFinalSize, confidenceLevel, marginOfError, designEffect, safeNrrFraction, estimationType, varianceSource, activeVariance]);
-
-    const parseOptionalSeed = (raw: string): number | undefined | null => {
-        const trimmed = raw.trim();
-        if (!trimmed) return undefined;
-        if (!/^-?\d+$/.test(trimmed)) return null;
-        const parsed = Number.parseInt(trimmed, 10);
-        return Number.isSafeInteger(parsed) ? parsed : null;
-    };
-
-    const handleRunSampling = async (method: Exclude<MethodKey, "stratified">) => {
-        if (!taskId || !experiment || !hasSavedPlan || isPlanDirty || planValidationError !== null || executingMethod || refreshRequired) return;
-        const parsedSeed = parseOptionalSeed(samplingSeed);
-        if (parsedSeed === null) {
-            toast.error("随机种子需为整数");
-            return;
-        }
-        setExecutingMethod(method);
-        const start = performance.now();
-        try {
-            const params =
-                method === "simple"
-                    ? { sampleSize: planSavedSize, seed: parsedSeed }
-                    : method === "systematic"
-                        ? { seed: parsedSeed }
-                        : { sizeField: ppsSizeField, sampleSize: planSavedSize, seed: parsedSeed };
-            const res = await experimentApi.executeSampling(taskId, experiment.version, method, params);
-            if (res.success) {
-                setExecutionTime(Math.round(performance.now() - start));
-                await reloadExperiment();
-                toast.success(`首轮${METHOD_LABELS[method]}名单已抽取（${planSavedSize} 份）`);
-            } else if (res.error?.code === "VERSION_CONFLICT" || res.error?.code === "INVALID_STAGE_ORDER") {
-                requireRefresh();
-            } else {
-                toast.error(res.error?.message ?? "抽样执行失败");
-            }
-        } finally {
-            setExecutingMethod(null);
-        }
-    };
 
     const completedPilotMethods = useMemo(
         () => enabledMethods.filter((m) => isCompletedSamplingResult(waveSampling?.[m])),
@@ -398,7 +315,6 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
         }
     };
 
-    const systematicInterval = hasSavedPlan ? getSystematicInterval(N, planSavedSize) : null;
     const practicalPilotTarget = N > 50
         ? Math.min(bounds.max, 30, Math.floor(N * 0.4))
         : null;
@@ -433,7 +349,6 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
             )}
 
             <div className="grid grid-cols-[minmax(0,1fr)_19.5rem] items-start gap-5">
-                {/* Left Studio Canvas: 3 Sequential Pilot Steps */}
                 <div className="min-w-0 space-y-5">
                     {/* Step 1: Pilot Sample Size & Reference Cost */}
                     <Card variant="elevated" data-testid="student-pilot-plan-card">
@@ -755,357 +670,68 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
                                             步骤 1 样本量参数存在未修正错误（{planValidationError}），请先修正并保存后再执行抽样。
                                         </div>
                                     )}
-                                <Tabs value={activeMethod} onValueChange={(v) => setActiveMethod(v as MethodKey)} className="space-y-4">
-                                    <TabsList variant="segmented" className="h-auto flex-wrap gap-1">
-                                        {enabledMethods.map((method) => (
-                                            <TabsTrigger key={method} value={method} className="gap-1.5 px-3.5 py-2 text-label" data-testid={`student-pilot-tab-${method}`}>
-                                                <span>{METHOD_LABELS[method]}</span>
-                                                {isCompletedSamplingResult(waveSampling?.[method]) && (
-                                                    <CheckCircle2 className="h-3.5 w-3.5 text-success" />
-                                                )}
-                                            </TabsTrigger>
-                                        ))}
-                                    </TabsList>
-
-                                    {(["simple", "systematic", "pps"] as const)
-                                        .filter((m) => enabledMethods.includes(m))
-                                        .map((method) => {
-                                            const currentRes = waveSampling?.[method];
-                                            const completed = isCompletedSamplingResult(currentRes);
-                                            return (
-                                                <TabsContent key={method} value={method} className="space-y-4">
-                                                    <div className="flex flex-wrap items-end justify-between gap-4 rounded-surface bg-muted p-4">
-                                                        <div className="flex flex-wrap items-end gap-4">
-                                                            {method === "pps" && (
-                                                                <div className="space-y-1.5">
-                                                                    <Label className="text-meta">规模辅助变量</Label>
-                                                                    <Select value={ppsSizeField} onValueChange={setPpsSizeField}>
-                                                                        <SelectTrigger aria-label="选择PPS规模变量" className="w-48 bg-card">
-                                                                            <SelectValue placeholder="选择规模字段" />
-                                                                        </SelectTrigger>
-                                                                        <SelectContent>
-                                                                            {ppsEligibleFields.map((f) => (
-                                                                                <SelectItem key={f} value={f}>{f}</SelectItem>
-                                                                            ))}
-                                                                        </SelectContent>
-                                                                    </Select>
-                                                                </div>
-                                                            )}
-                                                            {method === "systematic" && (
-                                                                <div className="space-y-1.5">
-                                                                    <Label className="text-meta">抽样间距 K = N/n</Label>
-                                                                    <div className="flex h-9 items-center rounded-control border border-border bg-card px-3 font-mono text-label">
-                                                                        {formatSystematicInterval(systematicInterval)}
-                                                                    </div>
-                                                                </div>
-                                                            )}
-                                                            <div className="space-y-1.5">
-                                                                <Label htmlFor={`pilot-seed-${method}`} className="text-meta">
-                                                                    随机种子（可选，留空自动随机）
-                                                                </Label>
-                                                                <Input
-                                                                    id={`pilot-seed-${method}`}
-                                                                    type="number"
-                                                                    placeholder="可选整数种子"
-                                                                    value={samplingSeed}
-                                                                    onChange={(e) => setSamplingSeed(e.target.value)}
-                                                                    className="h-9 w-40 bg-card"
-                                                                />
-                                                            </div>
-                                                        </div>
-                                                        <Button
-                                                            type="button"
-                                                            variant={
-                                                                completed
-                                                                    ? "outline"
-                                                                    : needsStep2Sample
-                                                                        ? "default"
-                                                                        : canCompletePilot
-                                                                            ? "outline"
-                                                                            : "secondary"
-                                                            }
-                                                            onClick={() => void handleRunSampling(method)}
-                                                            disabled={
-                                                                isPlanDirty
-                                                                || planValidationError !== null
-                                                                || executingMethod !== null
-                                                                || refreshRequired
-                                                                || (method === "pps" && !ppsSizeField)
-                                                            }
-                                                            data-testid={`student-pilot-sample-${method}`}
-                                                            className="px-5"
-                                                        >
-                                                            {executingMethod === method ? (
-                                                                <Loader2 className="h-4 w-4 animate-spin" />
-                                                            ) : (
-                                                                <Play className="h-4 w-4" />
-                                                            )}
-                                                            {completed ? `重新抽取${METHOD_LABELS[method]}` : `执行${METHOD_LABELS[method]}`}
-                                                        </Button>
-                                                    </div>
-
-                                                    {completed && currentRes && (
-                                                        <div className="space-y-3">
-                                                            <p className="text-meta text-success font-medium">
-                                                                已成功抽取 {getSamplingResultCount(method, currentRes)} 名试投受访者
-                                                                {executionTime !== null ? `（耗时 ${executionTime} ms）` : ""}。
-                                                            </p>
-                                                            <div className="h-[260px] overflow-hidden rounded-control border border-border">
-                                                                <SamplePreviewTable
-                                                                    priorityField={analysisTarget?.field}
-                                                                    data={(currentRes.data ?? []) as Array<Record<string, unknown>>}
-                                                                    total={getSamplingResultCount(method, currentRes)}
-                                                                />
-                                                            </div>
-                                                        </div>
-                                                    )}
-                                                </TabsContent>
-                                            );
-                                        })}
-
-                                    {enabledMethods.includes("stratified") && (
-                                        <TabsContent value="stratified">
-                                            <StratifiedSamplingTab
-                                                n={planSavedSize}
-                                                N={N}
-                                                taskId={taskId}
-                                                observedVersion={experiment?.version}
-                                                populationStats={populationStats}
-                                                numericFields={numericFields}
-                                                analysisTarget={analysisTarget}
-                                                stratumNumericStats={stratumNumericStats}
-                                                initialResult={waveSampling?.stratified ?? null}
-                                                executing={executingMethod}
-                                                setExecuting={setExecutingMethod}
-                                                onResult={() => { void reloadExperiment(); }}
-                                                onAnimate={() => undefined}
-                                                buildSavePayload={() => undefined}
-                                                executionTime={executionTime}
-                                                setExecutionTime={setExecutionTime}
-                                                refreshRequired={refreshRequired}
-                                                onRefreshRequired={requireRefresh}
-                                                disabled={isPlanDirty || planValidationError !== null}
-                                                runButtonVariant={needsStep2Sample ? "default" : canCompletePilot ? "outline" : "secondary"}
-                                            />
-                                        </TabsContent>
-                                    )}
-                                </Tabs>
+                                    <WaveSamplingWorkbench
+                                        mode="pilot"
+                                        waveNumber={1}
+                                        targetSampleSize={planSavedSize}
+                                        populationSize={N}
+                                        taskId={taskId}
+                                        observedVersion={experiment?.version}
+                                        enabledMethods={enabledMethods}
+                                        completedMethods={completedPilotMethods}
+                                        effectivePolicy={samplingPolicy}
+                                        activeMethod={activeMethod}
+                                        onActiveMethodChange={setActiveMethod}
+                                        waveSampling={waveSampling}
+                                        ppsSizeField={ppsSizeField}
+                                        onPpsSizeFieldChange={setPpsSizeField}
+                                        ppsEligibleFields={ppsEligibleFields}
+                                        populationStats={populationStats}
+                                        numericFields={numericFields}
+                                        stratumNumericStats={stratumNumericStats}
+                                        analysisTarget={analysisTarget}
+                                        disabled={isPlanDirty || planValidationError !== null}
+                                        primaryRunCallToAction={needsStep2Sample}
+                                        stageCompleted={canCompletePilot}
+                                        refreshRequired={refreshRequired}
+                                        onRefreshRequired={requireRefresh}
+                                        onSamplingCompleted={reloadExperiment}
+                                    />
                                 </>
                             )}
                         </CardContent>
                     </Card>
 
                     {/* Step 3: Virtual Questionnaire Dispatch */}
-                    <Card
-                        variant="elevated"
-                        data-testid="student-pilot-dispatch-card"
-                    >
-                        <CardHeader className="border-b border-border pb-4">
-                            <div className="flex flex-wrap items-start justify-between gap-3">
-                                <div>
-                                    <CardTitle className="flex items-center gap-2 text-section-title text-foreground">
-                                        <Send className="h-5 w-5 text-primary" />
-                                        步骤 3 · 向试投名单发放问卷并模拟市场回收
-                                    </CardTitle>
-                                    <CardDescription className="mt-1">
-                                        系统将按您设计的阶段一问卷题量、隐私说明、变量绑定和数值范围，模拟受访者的真实触达、拒访、弃答及敷衍作答行为。
-                                    </CardDescription>
-                                </div>
-                                {allPilotMethodsDispatched ? (
-                                    <StatusBadge intent="success">首轮问卷已回收</StatusBadge>
-                                ) : hasStalePilotSampling ? (
-                                    <StatusBadge intent="warning">名单已更新待重发</StatusBadge>
-                                ) : completedPilotMethods.length > 0 ? (
-                                    <StatusBadge intent="info">名单就绪待发放</StatusBadge>
-                                ) : (
-                                    <StatusBadge intent="neutral">待抽取名单后解锁</StatusBadge>
-                                )}
-                            </div>
-                        </CardHeader>
-                        <CardContent className="space-y-4 pt-5">
-                            <div className="flex flex-wrap items-end justify-between gap-4 rounded-surface bg-muted p-4">
-                                <div className="space-y-1.5">
-                                    <Label htmlFor="pilot-dispatch-seed" className="text-meta text-muted-foreground">
-                                        实地发放模拟种子（可选，留空自动生成随机回执流）
-                                    </Label>
-                                    <Input
-                                        id="pilot-dispatch-seed"
-                                        type="number"
-                                        placeholder="留空随机模拟"
-                                        value={dispatchSeed}
-                                        onChange={(e) => setDispatchSeed(e.target.value)}
-                                        className="h-9 w-48 bg-card"
-                                    />
-                                </div>
-                                <Button
-                                    type="button"
-                                    variant={needsStep3Dispatch ? "default" : "outline"}
-                                    onClick={() => void handleDispatchPilot()}
-                                    disabled={completedPilotMethods.length === 0 || isPlanDirty || planValidationError !== null || dispatching || refreshRequired}
-                                    data-testid="student-pilot-dispatch"
-                                    className="px-5"
-                                >
-                                    {dispatching ? (
-                                        <><Loader2 className="h-4 w-4 animate-spin" />正在发放并回收答卷…</>
-                                    ) : (
-                                        <><Send className="h-4 w-4" />{allPilotMethodsDispatched ? "重新模拟发放试投问卷" : "发放首轮试投问卷"}</>
-                                    )}
-                                </Button>
-                            </div>
-
-                            {completedPilotMethods.length === 0 && (
-                                <p role="status" data-testid="student-pilot-dispatch-locked-hint" className="rounded-control border border-dashed border-border bg-muted px-4 py-3 text-meta text-muted-foreground">
-                                    {!hasSavedPlan
-                                        ? "解锁说明：请先在上方完成「步骤 1 · 保存首轮样本量方案」并在「步骤 2 · 抽取受访者名单」，随后即可发放试投问卷。"
-                                        : "解锁说明：请先在上方「步骤 2」抽取至少一种试投受访者名单，随后即可点击「发放首轮试投问卷」。"}
-                                </p>
-                            )}
-
-                            {completedPilotMethods.length > 0 && isPlanDirty && (
-                                <p role="status" className="rounded-control border border-warning-border bg-warning-muted px-4 py-3 text-meta text-warning">
-                                    步骤 1 的样本量参数有未保存修改，请先在步骤 1 点击「更新首轮样本量方案」并重新核对抽样名单后再发放问卷。
-                                </p>
-                            )}
-
-                            {completedPilotMethods.length > 0 && !allPilotMethodsDispatched && !hasStalePilotSampling && !isPlanDirty && (
-                                <div role="status" className="flex items-center gap-2.5 rounded-control bg-muted px-4 py-3 text-meta text-foreground">
-                                    <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
-                                    <span>首轮受访者名单已就绪！请点击上方「发放首轮试投问卷」执行虚拟市场触达与回收模拟。</span>
-                                </div>
-                            )}
-
-                            {hasStalePilotSampling && (
-                                <div
-                                    role="status"
-                                    data-testid="student-pilot-stale-dispatch-warning"
-                                    className="flex items-start gap-2.5 rounded-control border border-warning-border bg-warning-muted px-4 py-3 text-meta text-warning"
-                                >
-                                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                                    <span>您已重新抽取或新增试投受访者名单，请点击上方「发放首轮试投问卷」同步最新名单的回收数据后再进入质检诊断阶段。</span>
-                                </div>
-                            )}
-
-                            {pilotDiag && !hasStalePilotSampling && (
-                                <div className="space-y-4" data-testid="student-pilot-dispatch-result">
-                                    <FieldworkFunnelChart
-                                        targetRequiredCount={savedPlan ? Math.round(savedPlan.finalSampleSize * (1 - savedPlan.nonResponseRate)) : undefined}
-                                        totalEstimatedCost={pilotDiag.totalEstimatedCost}
-                                        unitEffectiveCost={pilotDiag.unitEffectiveCost}
-                                        stages={[
-                                            {
-                                                key: "invited",
-                                                label: "1. 发出试投问卷",
-                                                count: pilotDiag.invitedCount,
-                                                description: `按${METHOD_LABELS[pilotDiag.method]}名单触达`,
-                                                tone: "primary",
-                                            },
-                                            {
-                                                key: "contacted",
-                                                label: "2. 成功触达受访者",
-                                                count: pilotDiag.contactedCount,
-                                                description: `渠道失联 ${pilotDiag.notContactedCount} 份`,
-                                                tone: "info",
-                                            },
-                                            {
-                                                key: "completed_raw",
-                                                label: "3. 原始回收完答卷",
-                                                count: pilotDiag.completedRawCount,
-                                                description: `拒访 ${pilotDiag.refusedCount} 份 · 中途弃答 ${pilotDiag.breakoffCount} 份`,
-                                                tone: "warning",
-                                            },
-                                            {
-                                                key: "cleaned_valid",
-                                                label: "4. 初步有效答卷",
-                                                count: pilotDiag.cleanedValidCount,
-                                                description: `检出可疑闪电卷 ${pilotDiag.speederCount} 份 · 直线卷 ${pilotDiag.straightlinerCount} 份`,
-                                                tone: "success",
-                                            },
-                                        ]}
-                                    />
-
-                                    <div className="flex items-start gap-2.5 rounded-surface border border-warning-border bg-warning-muted p-4 text-label text-warning">
-                                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                                        <div>
-                                            <p className="font-semibold">首轮试投已完成回收！请进入下一阶段深入质检与诊断：</p>
-                                            <p className="mt-1 text-meta leading-relaxed">
-                                                首轮实测综合无回答/损耗率达 <strong>{pilotDiag.empiricalNonResponseRatePct}%</strong>
-                                                {pilotDiag.speederCount + pilotDiag.straightlinerCount > 0
-                                                    ? `，且混入 ${pilotDiag.speederCount + pilotDiag.straightlinerCount} 份疑似敷衍废卷`
-                                                    : ""}
-                                                {pilotDiag.maxStratumBiasPp != null && pilotDiag.maxStratumBiasPp >= 4
-                                                    ? `，最大客群结构偏倚达 ${formatStatistic(pilotDiag.maxStratumBiasPp, 1)} 个百分点`
-                                                    : ""}
-                                                。下一步我们将执行废卷清洗并制定二轮抽样调优方案！
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
+                    <PilotDispatchCard
+                        hasSavedPlan={hasSavedPlan}
+                        isPlanDirty={isPlanDirty}
+                        planValidationError={planValidationError}
+                        completedPilotMethodsCount={completedPilotMethods.length}
+                        allPilotMethodsDispatched={allPilotMethodsDispatched}
+                        hasStalePilotSampling={hasStalePilotSampling}
+                        needsStep3Dispatch={needsStep3Dispatch}
+                        dispatchSeed={dispatchSeed}
+                        setDispatchSeed={setDispatchSeed}
+                        dispatching={dispatching}
+                        refreshRequired={refreshRequired}
+                        savedPlan={savedPlan}
+                        pilotDiag={pilotDiag}
+                        onDispatchPilot={() => void handleDispatchPilot()}
+                    />
                 </div>
 
                 {/* Right Sticky Inspector: Pilot Readiness Checklist */}
-                <aside className="sticky top-40 space-y-4">
-                    <Card variant="filled" data-testid="student-pilot-checklist-card">
-                        <CardHeader className="border-b border-outline-variant pb-3">
-                            <CardTitle className="text-subheading text-foreground">首轮试投通关清单</CardTitle>
-                            <CardDescription>完成三步闭环即可进入阶段三质检台</CardDescription>
-                        </CardHeader>
-                        <CardContent className="space-y-3 pt-4 text-label">
-                            {(() => {
-                                const step1Done = hasSavedPlan && !isPlanDirty && !planValidationError;
-                                const step2Done = completedPilotMethods.length > 0;
-                                const step3Done = allPilotMethodsDispatched;
-                                return (
-                                    <>
-                                        <div className={`flex items-center gap-2.5 rounded-control border p-3 ${step1Done ? "border-success-border bg-success-muted font-medium text-success" : isPlanDirty ? "border-warning-border bg-warning-muted font-medium text-warning" : "border-outline-variant bg-surface-container-lowest text-muted-foreground"}`}>
-                                            {step1Done ? (
-                                                <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
-                                            ) : isPlanDirty ? (
-                                                <AlertCircle className="h-4 w-4 shrink-0" />
-                                            ) : (
-                                                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-circle border border-outline-variant bg-surface-container-low font-mono text-meta">1</span>
-                                            )}
-                                            <span>{step1Done ? `1. 保存试投样本量规划（${planSavedSize} 份）` : isPlanDirty ? "1. 参数已改动，需更新方案" : "1. 保存试投样本量规划"}</span>
-                                        </div>
-                                        <div className={`flex items-center gap-2.5 rounded-control border p-3 ${step2Done ? "border-success-border bg-success-muted font-medium text-success" : "border-outline-variant bg-surface-container-lowest text-muted-foreground"}`}>
-                                            {step2Done ? (
-                                                <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
-                                            ) : (
-                                                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-circle border border-outline-variant bg-surface-container-low font-mono text-meta">2</span>
-                                            )}
-                                            <span>2. 抽取首轮受访者名单{step2Done ? "（已就绪）" : ""}</span>
-                                        </div>
-                                        <div className={`flex items-center gap-2.5 rounded-control border p-3 ${step3Done ? "border-success-border bg-success-muted font-medium text-success" : hasStalePilotSampling ? "border-warning-border bg-warning-muted font-medium text-warning" : "border-outline-variant bg-surface-container-lowest text-muted-foreground"}`}>
-                                            {step3Done ? (
-                                                <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
-                                            ) : hasStalePilotSampling ? (
-                                                <AlertCircle className="h-4 w-4 shrink-0" />
-                                            ) : (
-                                                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-circle border border-outline-variant bg-surface-container-low font-mono text-meta">3</span>
-                                            )}
-                                            <span>
-                                                3. {hasStalePilotSampling ? "名单已更新，需重新发放问卷" : `发放问卷并回收试投答卷${pilotDiag && step3Done ? `（有效 ${pilotDiag.cleanedValidCount} 份）` : ""}`}
-                                            </span>
-                                        </div>
-                                    </>
-                                );
-                            })()}
-                        </CardContent>
-                    </Card>
-
-                    <Card variant="filled" data-testid="student-pilot-tips-card">
-                        <CardHeader className="pb-2">
-                            <CardTitle className="text-label font-semibold text-foreground">为什么商业调研必须先试投？</CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-2 text-meta leading-relaxed text-muted-foreground">
-                            <p>1. 检验问卷长度与题序是否引发受访者中途弃答或闪电敷衍作答。</p>
-                            <p>2. 检验数值题上下限是否误截断真实极端值或零值客户。</p>
-                            <p>3. 获取实测有效回收率与样本标准差 s，避免正式大规模投放盲目拍脑袋。</p>
-                        </CardContent>
-                    </Card>
-                </aside>
+                <PilotReadinessSidebar
+                    hasSavedPlan={hasSavedPlan}
+                    isPlanDirty={isPlanDirty}
+                    planValidationError={planValidationError}
+                    planSavedSize={planSavedSize}
+                    completedPilotMethodsCount={completedPilotMethods.length}
+                    allPilotMethodsDispatched={allPilotMethodsDispatched}
+                    hasStalePilotSampling={hasStalePilotSampling}
+                    pilotDiag={pilotDiag}
+                />
             </div>
 
             <StageActions>
