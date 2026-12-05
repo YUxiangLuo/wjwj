@@ -225,7 +225,6 @@ test("creating a topic opens the wizard and refuses an empty name", async () => 
 
 test("a new topic draft survives closing and is cleared after creation", async () => {
     getTopics.mockResolvedValue({ success: true, data: [] });
-    window.confirm = mock(() => true);
     const view = renderPage();
     await waitFor(() => expect(view.getByTestId("teacher-topic-create-open")).toBeTruthy());
 
@@ -233,6 +232,8 @@ test("a new topic draft survives closing and is cleared after creation", async (
     fireEvent.change(view.getByLabelText("实验模板名称"), { target: { value: "本机模板草稿" } });
     expect(localStorage.getItem("wj:teacher-draft:9:topic:new")).toContain("本机模板草稿");
     fireEvent.click(view.getByRole("button", { name: "关闭" }));
+    fireEvent.click(await view.findByTestId("teacher-topic-discard-confirm"));
+    await waitFor(() => expect(view.queryByTestId("teacher-topic-discard-dialog")).toBeNull());
     fireEvent.click(view.getByTestId("teacher-topic-create-open"));
     expect((view.getByLabelText("实验模板名称") as HTMLInputElement).value).toBe("本机模板草稿");
 
@@ -442,6 +443,7 @@ test("an in-place mapping save establishes a clean navigation baseline", async (
     window.confirm = confirm;
     fireEvent.click(view.getByTestId("teacher-topic-prev"));
     expect(confirm).not.toHaveBeenCalled();
+    expect(view.queryByTestId("teacher-topic-discard-dialog")).toBeNull();
     expect(view.getByTestId("teacher-topic-step-2").getAttribute("aria-current")).toBe("step");
     fireEvent.click(view.getByTestId("teacher-topic-next"));
     await view.findByLabelText("score 标签");

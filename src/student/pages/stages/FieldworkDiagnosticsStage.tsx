@@ -120,6 +120,7 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
     const [updatingCleaning, setUpdatingCleaning] = useState(false);
     const [cleaningError, setCleaningError] = useState<string | null>(null);
     const [completing, setCompleting] = useState(false);
+    const [showAllQuestions, setShowAllQuestions] = useState(false);
     const [dictionary, setDictionary] = useState<VariableDictionary | null>(null);
 
     const isPct = experiment?.analysisTarget?.target.kind === "proportion";
@@ -490,16 +491,19 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
                         </div>
 
                         {diag.sampleAnomalies.length > 0 && (
-                            <div className="space-y-3 border-t border-border pt-4">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <p className="text-label font-medium text-foreground">异常与未完答样本抽检日志</p>
+                            <details
+                                data-testid="student-diagnostics-anomalies-disclosure"
+                                className="border-t border-border pt-4"
+                            >
+                                <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 rounded-control py-1 text-label font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                                    <span>查看异常与未完答样本抽检日志</span>
                                     <StatusBadge intent="neutral">前 {diag.sampleAnomalies.length} 条</StatusBadge>
-                                </div>
+                                </summary>
                                 <div
                                     role="region"
                                     aria-label="异常样本抽检日志"
                                     tabIndex={0}
-                                    className="max-h-56 overflow-auto rounded-surface border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    className="mt-3 max-h-56 overflow-auto rounded-surface border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 >
                                     <table className="w-full caption-bottom text-meta" aria-label="异常样本抽检日志表">
                                         <TableHeader>
@@ -525,7 +529,7 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
                                         </TableBody>
                                     </table>
                                 </div>
-                            </div>
+                            </details>
                         )}
                     </CardContent>
                 </Card>
@@ -561,13 +565,13 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
                 <StratumComparisonChart stratumField={diag.stratumField} rows={diag.strata} />
             )}
 
-            {/* Question-by-Question Diagnostics Table */}
-            <Card variant="outlined" className="scroll-mt-36">
-                <CardHeader className="border-b border-outline-variant pb-3">
-                    <CardTitle className="text-subheading text-foreground">逐题填答完答率、弃答点与量程截断诊断</CardTitle>
-                    <CardDescription>检查是否存在未绑定变量、中途弃答集中题或数值范围拦截真实客户值的问题</CardDescription>
-                </CardHeader>
-                <CardContent className="pt-4">
+            {/* Question-by-Question Diagnostics Table (Progressive Disclosure) */}
+            {(() => {
+                const anomalousQuestions = diag.questionDiagnostics.filter(
+                    (q) => q.warnings.length > 0 || q.breakoffHereCount > 0 || q.rangeBlockedCount > 0,
+                );
+                const normalCount = diag.questionDiagnostics.length - anomalousQuestions.length;
+                const renderQuestionTable = (questionsToShow: typeof diag.questionDiagnostics) => (
                     <div
                         role="region"
                         aria-label="逐题填答质量诊断区域"
@@ -587,7 +591,7 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {diag.questionDiagnostics.map((q) => (
+                                {questionsToShow.map((q) => (
                                     <TableRow key={q.questionId}>
                                         <TableCell className="font-mono font-semibold">Q{q.questionIndex + 1}</TableCell>
                                         <TableCell className="max-w-xs truncate text-label text-foreground" title={q.title}>{q.title}</TableCell>
@@ -624,8 +628,60 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
                             </TableBody>
                         </table>
                     </div>
-                </CardContent>
-            </Card>
+                );
+
+                if (anomalousQuestions.length === 0) {
+                    return (
+                        <details
+                            data-testid="student-diagnostics-questions-all-healthy"
+                            className="scroll-mt-36 rounded-surface border border-success-border bg-success-muted px-5 py-3.5"
+                        >
+                            <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-label font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                                <span className="flex items-center gap-2">
+                                    <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
+                                    全部 {diag.questionDiagnostics.length} 道题目填答完答率与量程正常（点击展开逐题明细）
+                                </span>
+                                <StatusBadge intent="success">零异常题目</StatusBadge>
+                            </summary>
+                            <div className="mt-4 rounded-surface bg-surface-container-lowest p-3">
+                                {renderQuestionTable(diag.questionDiagnostics)}
+                            </div>
+                        </details>
+                    );
+                }
+
+                const visibleQuestions = showAllQuestions ? diag.questionDiagnostics : anomalousQuestions;
+                return (
+                    <Card variant="outlined" className="scroll-mt-36">
+                        <CardHeader className="border-b border-outline-variant pb-3">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div>
+                                    <CardTitle className="text-subheading text-foreground">逐题填答完答率、弃答点与量程截断诊断</CardTitle>
+                                    <CardDescription>
+                                        共检出 {anomalousQuestions.length} 道需关注题目；重点检查未绑定变量、集中弃答或量程拦截真实值的问题
+                                    </CardDescription>
+                                </div>
+                                {normalCount > 0 && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        data-testid="student-diagnostics-toggle-all-questions"
+                                        onClick={() => setShowAllQuestions((prev) => !prev)}
+                                    >
+                                        {showAllQuestions
+                                            ? `仅看异常告警题（${anomalousQuestions.length}）`
+                                            : `展开全部 ${diag.questionDiagnostics.length} 题（含 ${normalCount} 道正常题）`}
+                                    </Button>
+                                )}
+                            </div>
+                        </CardHeader>
+                        <CardContent className="pt-4">
+                            {renderQuestionTable(visibleQuestions)}
+                        </CardContent>
+                    </Card>
+                );
+            })()}
 
             {/* Stage 3 Structured Adjustment Decision Form */}
             <Card variant="elevated" className="scroll-mt-36" data-testid="student-adjustment-plan-form">

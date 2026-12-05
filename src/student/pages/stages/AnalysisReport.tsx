@@ -15,7 +15,6 @@ import {
 } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Download, FileText, Send, Loader2, Maximize2, AlertCircle, ArrowRight, ChevronLeft } from "lucide-react";
-import { PageHeader } from "@/components/PageHeader";
 import { StageActions } from "../../components/StageActions";
 import { getRichTextPlainLength } from "@/utils/rich-text";
 import { useExperiment } from "../ExperimentLayout";
@@ -62,8 +61,16 @@ interface AnalysisReportProps {
 }
 
 type ZoomChartType = "mean" | "dist" | "error" | "representNumeric" | "representCategorical" | null;
-type AnalysisWorkspace = "overview" | "waves" | "charts" | "univariate" | "records" | "report";
+type AnalysisWorkspace = "overview" | "charts" | "univariate" | "report";
+type StoredAnalysisWorkspace = AnalysisWorkspace | "waves" | "records";
 type DistributionViewMode = "grouped" | "stacked";
+
+function normalizeAnalysisWorkspace(raw: StoredAnalysisWorkspace | undefined): AnalysisWorkspace {
+    if (raw === "waves") return "overview";
+    if (raw === "records" || raw === "report") return "report";
+    if (raw === "charts" || raw === "univariate") return raw;
+    return "overview";
+}
 
 const DEVIATION_DISCLAIMER = "数值相对偏差（%）与分类分布偏差（百分点）使用独立尺度，不可横比；分类分布偏差受类别总数 K 影响（增加零频类别会摊薄均值），仅作同一抽样框下不同抽样方法的横向对比参考；接近总体也不能单独证明样本无偏或具有整体代表性。";
 
@@ -489,6 +496,10 @@ function ChartTabPanel({
     fieldSelector?: ReactNode;
     extraControls?: ReactNode;
 }) {
+    const firstPeriodIdx = description.indexOf("。");
+    const leadDescription = firstPeriodIdx >= 0 ? description.slice(0, firstPeriodIdx + 1) : description;
+    const detailDescription = firstPeriodIdx >= 0 ? description.slice(firstPeriodIdx + 1).trim() : "";
+
     return (
         <div className="mt-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -537,7 +548,17 @@ function ChartTabPanel({
                     />
                 </div>
             )}
-            <p className="text-meta leading-relaxed text-muted-foreground">{description}</p>
+            <div className="space-y-2">
+                <p className="text-meta leading-relaxed text-muted-foreground">{leadDescription}</p>
+                {detailDescription.length > 0 && (
+                    <details className="rounded-control border border-outline-variant bg-surface-container-low px-3.5 py-2 text-meta text-muted-foreground">
+                        <summary className="cursor-pointer font-medium text-foreground">
+                            查看统计口径与偏差边界说明
+                        </summary>
+                        <p className="mt-1.5 leading-relaxed">{detailDescription}</p>
+                    </details>
+                )}
+            </div>
         </div>
     );
 }
@@ -583,7 +604,7 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
     const activeDraftStage = experiment?.currentStage === 4 ? 4 : 5;
     const restoredDraft = useMemo(
         () =>
-            readExperimentDraft<{ reportContent: string; analysisReferences?: number[]; workspace?: AnalysisWorkspace }>({
+            readExperimentDraft<{ reportContent: string; analysisReferences?: number[]; workspace?: StoredAnalysisWorkspace }>({
                 experimentId: experiment?.id,
                 experimentVersion: experiment?.version,
                 stage: activeDraftStage,
@@ -602,10 +623,7 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
         return appendices.filter((item) => item.stale && initialRefs.includes(item.id)).map((item) => item.id);
     });
     const [workspace, setWorkspace, workspaceNavigationRef] = useSectionNavigation<AnalysisWorkspace>(
-        restoredDraft?.workspace
-            && ["overview", "waves", "charts", "univariate", "records", "report"].includes(restoredDraft.workspace)
-            ? restoredDraft.workspace
-            : "overview",
+        normalizeAnalysisWorkspace(restoredDraft?.workspace),
         '[data-testid="student-experiment-navigation"]',
     );
     const reportDraft = useMemo(
@@ -1702,24 +1720,16 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
                         className="flex h-auto flex-wrap gap-1"
                         data-testid="student-analysis-workspace-tabs"
                     >
-                        <TabsTrigger value="overview" className="min-h-10 px-2.5 text-label" data-testid="student-analysis-workspace-overview">
+                        <TabsTrigger value="overview" className="min-h-10 px-3 text-label" data-testid="student-analysis-workspace-overview">
                             研究目标推断
                         </TabsTrigger>
-                        {(experiment?.waves?.length ?? 0) > 0 && (
-                            <TabsTrigger value="waves" className="min-h-10 px-2.5 text-label" data-testid="student-analysis-workspace-waves">
-                                多轮质检与校准演进
-                            </TabsTrigger>
-                        )}
-                        <TabsTrigger value="charts" className="min-h-10 px-2.5 text-label" data-testid="student-analysis-section-tab-charts">
+                        <TabsTrigger value="charts" className="min-h-10 px-3 text-label" data-testid="student-analysis-section-tab-charts">
                             多维图表对比
                         </TabsTrigger>
-                        <TabsTrigger value="univariate" className="min-h-10 px-2.5 text-label" data-testid="student-analysis-workspace-univariate">
+                        <TabsTrigger value="univariate" className="min-h-10 px-3 text-label" data-testid="student-analysis-workspace-univariate">
                             客群交叉与单变量分析
                         </TabsTrigger>
-                        <TabsTrigger value="records" className="min-h-10 px-2.5 text-label" data-testid="student-analysis-workspace-records">
-                            规划与抽样档案
-                        </TabsTrigger>
-                        <TabsTrigger value="report" className="min-h-10 gap-1.5 px-2.5 text-label" data-testid="student-analysis-workspace-report">
+                        <TabsTrigger value="report" className="min-h-10 gap-1.5 px-3 text-label" data-testid="student-analysis-workspace-report">
                             <FileText className="h-4 w-4" />
                             商业决策报告
                         </TabsTrigger>
@@ -1786,6 +1796,28 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
                         </CardContent>
                     </Card>
                     {target && <TargetEstimateComparisonCard target={target} methods={completedAnalysisMethods} />}
+                    {(experiment?.waves?.length ?? 0) > 0 && (
+                        <details
+                            data-testid="student-analysis-waves-section"
+                            className="rounded-surface border border-outline-variant bg-surface-container-low p-5"
+                        >
+                            <summary
+                                className="cursor-pointer text-label font-semibold text-foreground"
+                                data-testid="student-analysis-workspace-waves"
+                            >
+                                多轮质检与校准演进复盘（共 {experiment!.waves!.length} 轮）
+                            </summary>
+                            <div className="mt-4 min-w-0">
+                                <WaveLoopSnapshot
+                                    waves={experiment?.waves ?? []}
+                                    adjustmentPlan={experiment?.adjustmentPlan ?? null}
+                                    analysisTarget={experiment?.analysisTarget ?? null}
+                                    unitLabel={target?.unit ?? ""}
+                                    confidenceLevel={plannedConfidenceLevel}
+                                />
+                            </div>
+                        </details>
+                    )}
                     <details className="px-5 py-2">
                         <summary className="cursor-pointer text-label font-semibold">计算口径与解释限制</summary>
                         <div className="mt-3 space-y-3 text-meta leading-relaxed text-muted-foreground">
@@ -1808,16 +1840,6 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
                             <p>分布和总体对照偏差描述的是当前样本与已知虚拟总体的差异，不能单独证明无偏或整体代表性。</p>
                         </div>
                     </details>
-                </TabsContent>
-
-                <TabsContent value="waves" className="min-w-0 space-y-5">
-                    <WaveLoopSnapshot
-                        waves={experiment?.waves ?? []}
-                        adjustmentPlan={experiment?.adjustmentPlan ?? null}
-                        analysisTarget={experiment?.analysisTarget ?? null}
-                        unitLabel={target?.unit ?? ""}
-                        confidenceLevel={plannedConfidenceLevel}
-                    />
                 </TabsContent>
 
                 <TabsContent value="charts" className="min-w-0">
@@ -1992,36 +2014,6 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
                     </Card>
                 </TabsContent>
 
-                <TabsContent value="records" className="min-w-0 space-y-4">
-                    <PageHeader>
-                        <div className="space-y-2">
-                            <h2 className="text-section-title font-semibold">实验依据</h2>
-                            <p className="text-label text-muted-foreground">查看已保存的样本量参数和抽样记录。</p>
-                        </div>
-                    </PageHeader>
-                    <details open className="rounded-surface border border-outline-variant bg-surface-container-low p-5">
-                        <summary className="cursor-pointer text-label font-semibold" data-testid="student-analysis-section-tab-plan">
-                            样本量规划
-                        </summary>
-                        <div className="mt-4 min-w-0">
-                            <SamplePlanDecisionPanel samplePlan={experiment?.samplePlan ?? null} populationSize={populationSize} />
-                        </div>
-                    </details>
-                    <details className="rounded-surface border border-outline-variant bg-surface-container-low p-5">
-                        <summary className="cursor-pointer text-label font-semibold" data-testid="student-analysis-section-tab-sampling">
-                            抽样执行记录
-                        </summary>
-                        <div className="mt-4 min-w-0">
-                            <SamplingMethodParamsPanel
-                                samplingResults={experiment?.samplingResults ?? null}
-                                targetSampleSize={experiment?.samplePlan?.finalSampleSize ?? null}
-                                populationSize={populationSize}
-                                samplingPolicy={samplingPolicy}
-                            />
-                        </div>
-                    </details>
-                </TabsContent>
-
                 <TabsContent value="univariate" forceMount className="min-w-0 data-[state=inactive]:hidden">
                     {experiment?.taskId && (
                         <UnivariateWorkspace
@@ -2105,6 +2097,30 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
                                     </Button>
                                 </section>
                             )}
+                            <section className="space-y-3 border-t border-outline-variant pt-5">
+                                <h3 className="text-subheading font-semibold">规划与抽样档案速查</h3>
+                                <details className="rounded-control border border-outline-variant bg-surface-container-lowest p-3">
+                                    <summary className="cursor-pointer text-label font-medium text-foreground" data-testid="student-analysis-section-tab-plan">
+                                        样本量规划参数
+                                    </summary>
+                                    <div className="mt-3 min-w-0">
+                                        <SamplePlanDecisionPanel samplePlan={experiment?.samplePlan ?? null} populationSize={populationSize} />
+                                    </div>
+                                </details>
+                                <details className="rounded-control border border-outline-variant bg-surface-container-lowest p-3">
+                                    <summary className="cursor-pointer text-label font-medium text-foreground" data-testid="student-analysis-section-tab-sampling">
+                                        抽样执行记录
+                                    </summary>
+                                    <div className="mt-3 min-w-0">
+                                        <SamplingMethodParamsPanel
+                                            samplingResults={experiment?.samplingResults ?? null}
+                                            targetSampleSize={experiment?.samplePlan?.finalSampleSize ?? null}
+                                            populationSize={populationSize}
+                                            samplingPolicy={samplingPolicy}
+                                        />
+                                    </div>
+                                </details>
+                            </section>
                             <section className="space-y-3 border-t border-outline-variant pt-5">
                                 <h3 className="text-subheading font-semibold">写作提纲</h3>
                                 <ol className="list-decimal space-y-3 pl-5 text-label leading-relaxed text-muted-foreground">

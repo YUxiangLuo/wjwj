@@ -424,8 +424,10 @@ try {
     await browser(teacher, "fill", '[data-testid="teacher-topic-name"]', "不应保存的临时名称");
     for (const decision of ["dismiss", "accept"] as const) {
         await browser(teacher, "click", '[data-testid="teacher-topic-jump-6"]');
-        assert(JSON.stringify(await browser(teacher, "dialog", "status")).includes("本步未保存"), "Direct editing must confirm before discarding");
-        await browser(teacher, "dialog", decision);
+        await visible(teacher, '[data-testid="teacher-topic-discard-dialog"]');
+        assert(await evaluate(teacher, 'Boolean(document.querySelector("[data-testid=teacher-topic-discard-dialog]")?.textContent?.includes("本步未保存"))'), "Direct editing must confirm before discarding");
+        await activate(teacher, decision === "accept" ? '[data-testid="teacher-topic-discard-confirm"]' : '[data-testid="teacher-topic-discard-cancel"]');
+        await eventually(() => evaluate(teacher, '!document.querySelector("[data-testid=teacher-topic-discard-dialog]")'), "Discard confirmation dialog must close");
         if (decision === "dismiss") assert(await evaluate(teacher, 'document.querySelector("[data-testid=teacher-topic-name]").value==="不应保存的临时名称"'), "Cancelled navigation must retain edits");
     }
     await browser(teacher, "click", '[data-testid="teacher-topic-jump-1"]');
@@ -547,10 +549,13 @@ try {
     console.log("PASS mapping-before-dictionary persistence, explicit invalidation, source reload and repeated navigation");
     await browser(teacher, "set", "viewport", "1280", "800");
     const initialFwNrr = await evaluate<string>(teacher, 'document.querySelector("#fw-base-nrr").value');
+    await browser(teacher, "click", '[data-testid="teacher-topic-fw-advanced-toggle"]');
+    await eventually(() => evaluate(teacher, 'Boolean(document.querySelector("[data-testid=teacher-topic-fw-advanced]")?.open)'), "Advanced fieldwork disclosure must open");
     await browser(teacher, "fill", "#fw-base-nrr", "33");
     await browser(teacher, "click", '[data-testid="teacher-topic-prev"]');
-    assert(JSON.stringify(await browser(teacher, "dialog", "status")).includes("本步未保存"), "Unsaved fieldworkConfig edits must trigger discard confirmation");
-    await browser(teacher, "dialog", "accept");
+    await visible(teacher, '[data-testid="teacher-topic-discard-dialog"]');
+    assert(await evaluate(teacher, 'Boolean(document.querySelector("[data-testid=teacher-topic-discard-dialog]")?.textContent?.includes("本步未保存"))'), "Unsaved fieldworkConfig edits must trigger discard confirmation");
+    await activate(teacher, '[data-testid="teacher-topic-discard-confirm"]');
     await eventually(() => evaluate(teacher, 'document.querySelector("[data-testid=teacher-topic-step-3]").getAttribute("aria-current")==="step"'), "Accepting fieldworkConfig discard must return to step 3");
     await activate(teacher, '[data-testid="teacher-topic-next"]');
     await eventually(() => evaluate(teacher, `document.querySelector("[data-testid=teacher-topic-step-4]").getAttribute("aria-current")==="step" && document.querySelector("#fw-base-nrr").value===${JSON.stringify(initialFwNrr)}`), "Discarded fieldworkConfig edits must revert to baseline");
@@ -576,8 +581,9 @@ try {
     await activate(teacher, '[data-testid="student-question-save"]');
     await eventually(() => evaluate(teacher, '!document.querySelector("[data-testid=student-question-editor]") && document.body.textContent.includes("是否愿意参加后续调查？")'), "Question save must update the parent without discard confirmation");
     await browser(teacher, "click", '[data-testid="teacher-topic-prev"]');
-    assert(JSON.stringify(await browser(teacher, "dialog", "status")).includes("本步未保存"), "Saving a question must keep the outer template dirty");
-    await browser(teacher, "dialog", "accept");
+    await visible(teacher, '[data-testid="teacher-topic-discard-dialog"]');
+    assert(await evaluate(teacher, 'Boolean(document.querySelector("[data-testid=teacher-topic-discard-dialog]")?.textContent?.includes("本步未保存"))'), "Saving a question must keep the outer template dirty");
+    await activate(teacher, '[data-testid="teacher-topic-discard-confirm"]');
     await eventually(() => evaluate(teacher, 'document.querySelector("[data-testid=teacher-topic-step-5]").getAttribute("aria-current")==="step"'), "Discard must return to the prior template step");
     console.log("PASS nested teacher question cancel, Escape, local save and outer draft protection");
     await page(teacher, "/teacher/topic", `[data-testid="teacher-topic-publish-${copied.id}"]`);
@@ -908,6 +914,7 @@ try {
     await activate(student, '[data-testid="student-analysis-workspace-waves"]');
     await visible(student, '[data-testid="wave-loop-snapshot"]');
     await browser(student, "screenshot", join(artifacts, "stage5-waves-evolution.png"));
+    await activate(student, '[data-testid="student-analysis-workspace-waves"]');
     await activate(student, '[data-testid="student-analysis-workspace-overview"]');
     for (const [width, height] of [[1024, 768], [1440, 900], [1920, 1080]]) {
         await browser(student, "set", "viewport", String(width), String(height));

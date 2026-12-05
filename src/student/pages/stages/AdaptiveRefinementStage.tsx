@@ -821,20 +821,6 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                                 })}
                             </div>
                         )}
-                        {(experiment?.waves?.length ?? 0) < 4 && canCompleteStage4 && (
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => void handleCreateExtraWave()}
-                                disabled={creatingNewWave || refreshRequired}
-                                data-testid="student-refinement-new-wave"
-                                className="bg-card"
-                            >
-                                {creatingNewWave ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Plus className="mr-1.5 h-3.5 w-3.5" />}
-                                追加第 {(experiment?.waves?.length ?? 2) + 1} 轮进阶微调
-                            </Button>
-                        )}
                     </div>
                 </div>
                 {adjustmentBriefExpanded && hasAdjustmentBrief && (
@@ -1733,6 +1719,35 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                     )}
                 </TabsContent>
             </Tabs>
+            )}
+
+            {(experiment?.waves?.length ?? 0) < 4 && canCompleteStage4 && (
+                <details
+                    data-testid="student-refinement-extra-wave-disclosure"
+                    className="rounded-surface border border-outline-variant bg-surface-container-low px-4 py-3"
+                >
+                    <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-label font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <span>进阶探索（选做）：已完成标准正式轮，如需对比更优样本量或问卷可追加微调波次</span>
+                        <StatusBadge intent="auxiliary">当前第 {experiment?.waves?.length ?? 2} / 4 轮</StatusBadge>
+                    </summary>
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant pt-3">
+                        <p className="text-meta text-muted-foreground">
+                            追加新波次会将当前第 {activeWave?.waveNumber ?? activeWaveNum} 轮归档为只读历史记录，并基于当前基线开启新一轮参数实验。
+                        </p>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => void handleCreateExtraWave()}
+                            disabled={creatingNewWave || refreshRequired}
+                            data-testid="student-refinement-new-wave"
+                            className="shrink-0 bg-card"
+                        >
+                            {creatingNewWave ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Plus className="mr-1.5 h-3.5 w-3.5" />}
+                            追加第 {(experiment?.waves?.length ?? 2) + 1} 轮进阶微调
+                        </Button>
+                    </div>
+                </details>
             )}
 
             <StageActions>

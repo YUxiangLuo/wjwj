@@ -302,42 +302,46 @@ test("uploading blocks step changes until population processing finishes", () =>
     expect(view.getByText(/正在上传…/)).toBeTruthy();
 });
 
-test("changed weights require confirmation on back and restore the saved values only when accepted", () => {
+test("changed weights require confirmation on back and restore the saved values only when accepted", async () => {
     const back = mock(() => {});
     const restore = mock(() => {});
     const props = makeProps({ currentStep: 7, setCurrentStep: back, setWeightConfig: restore });
     const view = render(<TopicWizardDialog {...props} />);
-    const confirm = mock(() => false);
-    window.confirm = confirm;
     view.rerender(<TopicWizardDialog {...props} weightConfig={{ questionnaire: 20, process: 35, report: 45 }} />);
     fireEvent.click(view.getByTestId("teacher-topic-prev"));
-    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(await view.findByTestId("teacher-topic-discard-dialog")).toBeTruthy();
     expect(back).not.toHaveBeenCalled();
     expect(restore).not.toHaveBeenCalled();
-    confirm.mockReturnValue(true);
+    fireEvent.click(view.getByTestId("teacher-topic-discard-cancel"));
+    await waitFor(() => expect(view.queryByTestId("teacher-topic-discard-dialog")).toBeNull());
+    expect(back).not.toHaveBeenCalled();
+
     fireEvent.click(view.getByTestId("teacher-topic-prev"));
+    expect(await view.findByTestId("teacher-topic-discard-dialog")).toBeTruthy();
+    fireEvent.click(view.getByTestId("teacher-topic-discard-confirm"));
     expect(restore).toHaveBeenCalledWith({ questionnaire: 30, process: 30, report: 40 });
     expect(back).toHaveBeenCalledTimes(1);
 });
 
-test("close and unload protect changed input but not edits reverted to the loaded value", () => {
+test("close and unload protect changed input but not edits reverted to the loaded value", async () => {
     const close = mock(() => {});
     const props = makeProps({ editingTopicId: 7, onOpenChange: close });
     const view = render(<TopicWizardDialog {...props} />);
-    const confirm = mock(() => false);
-    window.confirm = confirm;
     view.rerender(<TopicWizardDialog {...props} newTopicName="修改后的名称" />);
     const unloading = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(unloading);
     expect(unloading.defaultPrevented).toBe(true);
     fireEvent.click(view.getByRole("button", { name: "关闭" }));
+    expect(await view.findByTestId("teacher-topic-discard-dialog")).toBeTruthy();
     expect(close).not.toHaveBeenCalled();
+    fireEvent.click(view.getByTestId("teacher-topic-discard-cancel"));
+    await waitFor(() => expect(view.queryByTestId("teacher-topic-discard-dialog")).toBeNull());
     view.rerender(<TopicWizardDialog {...props} />);
     const cleanUnload = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(cleanUnload);
     expect(cleanUnload.defaultPrevented).toBe(false);
     fireEvent.click(view.getByRole("button", { name: "关闭" }));
-    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(view.queryByTestId("teacher-topic-discard-dialog")).toBeNull();
     expect(close).toHaveBeenCalledWith(false);
 });
 
@@ -400,16 +404,17 @@ test("changing mapping with a dictionary draft requires consent and failed saves
     fireEvent.change(label, { target: { value: "尚未保存的标签" } });
     const changed = { ...completeMapping, others: ["group"] };
     view.rerender(<TopicWizardDialog {...props} fieldMapping={changed} fieldMappingNeedsSave />);
-    const confirm = mock((_message?: string) => false);
-    window.confirm = confirm;
     fireEvent.click(view.getByTestId("teacher-topic-next"));
-    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
-    expect(confirm.mock.calls[0]?.[0]).toContain("未保存的字典修改将被丢弃");
+    const dialog = await view.findByTestId("teacher-topic-discard-dialog");
+    expect(dialog.textContent).toContain("未保存的字典修改将被丢弃");
     expect(save).not.toHaveBeenCalled();
     expect(label.value).toBe("尚未保存的标签");
+    fireEvent.click(view.getByTestId("teacher-topic-discard-cancel"));
+    await waitFor(() => expect(view.queryByTestId("teacher-topic-discard-dialog")).toBeNull());
 
-    confirm.mockReturnValue(true);
     fireEvent.click(view.getByTestId("teacher-topic-save-mapping"));
+    await view.findByTestId("teacher-topic-discard-dialog");
+    fireEvent.click(view.getByTestId("teacher-topic-discard-confirm"));
     await view.findByTestId("teacher-topic-save-error");
     expect(save).toHaveBeenCalledWith(false);
     expect(label.value).toBe("尚未保存的标签");
@@ -451,17 +456,17 @@ test("server hydration is clean, but a failed save does not clear unsaved change
     const view = render(<TopicWizardDialog {...props} loadingDetail />);
     const loaded = { questionnaire: 20, process: 35, report: 45 };
     view.rerender(<TopicWizardDialog {...props} weightConfig={loaded} />);
-    const confirm = mock(() => false);
-    window.confirm = confirm;
     fireEvent.click(view.getByTestId("teacher-topic-prev"));
     expect(back).toHaveBeenCalledTimes(1);
-    expect(confirm).not.toHaveBeenCalled();
+    expect(view.queryByTestId("teacher-topic-discard-dialog")).toBeNull();
     view.rerender(<TopicWizardDialog {...props} weightConfig={{ questionnaire: 25, process: 35, report: 40 }} />);
     fireEvent.click(view.getByTestId("teacher-topic-finish"));
     await view.findByTestId("teacher-topic-save-error");
     fireEvent.click(view.getByTestId("teacher-topic-prev"));
-    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(await view.findByTestId("teacher-topic-discard-dialog")).toBeTruthy();
     expect(back).toHaveBeenCalledTimes(1);
+    fireEvent.click(view.getByTestId("teacher-topic-discard-cancel"));
+    await waitFor(() => expect(view.queryByTestId("teacher-topic-discard-dialog")).toBeNull());
 });
 
 test("editing jumps directly without saving or implying earlier sections are complete", () => {
@@ -479,20 +484,23 @@ test("editing jumps directly without saving or implying earlier sections are com
     expect(view.queryByTestId("teacher-topic-jump-7")).toBeNull();
 });
 
-test("jumping from basic information confirms discard and restores both fields", () => {
+test("jumping from basic information confirms discard and restores both fields", async () => {
     const jump = mock(() => {});
     const name = mock(() => {});
     const description = mock(() => {});
     const props = makeProps({ mode: "edit", editingTopicId: 7, setCurrentStep: jump, setNewTopicName: name, setNewTopicDesc: description });
     const view = render(<TopicWizardDialog {...props} />);
-    const confirm = mock(() => false);
-    window.confirm = confirm;
     view.rerender(<TopicWizardDialog {...props} newTopicName="尚未保存" newTopicDesc="新的背景" />);
     fireEvent.click(view.getByTestId("teacher-topic-jump-6"));
+    expect(await view.findByTestId("teacher-topic-discard-dialog")).toBeTruthy();
     expect(jump).not.toHaveBeenCalled();
     expect(name).not.toHaveBeenCalled();
-    confirm.mockReturnValue(true);
+    fireEvent.click(view.getByTestId("teacher-topic-discard-cancel"));
+    await waitFor(() => expect(view.queryByTestId("teacher-topic-discard-dialog")).toBeNull());
+
     fireEvent.click(view.getByTestId("teacher-topic-jump-6"));
+    await view.findByTestId("teacher-topic-discard-dialog");
+    fireEvent.click(view.getByTestId("teacher-topic-discard-confirm"));
     expect(name).toHaveBeenCalledWith("咖啡馆调查");
     expect(description).toHaveBeenCalledWith("");
     expect(jump).toHaveBeenCalledWith(6);
@@ -590,15 +598,15 @@ test("step 4 fieldworkConfig edits trigger dirty protection, clamp bounds, guard
     fireEvent.change(view.getByTestId("teacher-topic-fw-incentive-cost"), { target: { value: "-20" } });
     expect(fwState.incentiveCostPerComplete).toBe(0);
 
+    expect((view.getByTestId("teacher-topic-fw-advanced") as HTMLDetailsElement).open).toBe(false);
     view.rerender(<TopicWizardDialog {...props} fieldworkConfig={fwState} />);
-    const confirm = mock(() => false);
-    window.confirm = confirm;
     fireEvent.click(view.getByTestId("teacher-topic-prev"));
-    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(view.getByTestId("teacher-topic-discard-dialog")).toBeTruthy();
     expect(back).not.toHaveBeenCalled();
+    fireEvent.click(view.getByTestId("teacher-topic-discard-cancel"));
 
-    confirm.mockReturnValue(true);
     fireEvent.click(view.getByTestId("teacher-topic-prev"));
+    fireEvent.click(view.getByTestId("teacher-topic-discard-confirm"));
     expect(restorePolicy).toHaveBeenCalledWith(policy);
     expect(fwState).toEqual(initialFw);
     expect(back).toHaveBeenCalledWith(3);

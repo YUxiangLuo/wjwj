@@ -281,5 +281,67 @@ describe("Stage 3 FieldworkDiagnosticsStage unit formatting & blocker feedback",
         const okIntents = [...okView.getByTestId("student-diagnostics-kpis").querySelectorAll('[data-slot="kpi-stat-card"]')]
             .map((el) => el.getAttribute("data-intent"));
         expect(okIntents).toEqual(["success", "success", "primary", "auxiliary"]);
+        okView.unmount();
+    });
+
+    test("Phase S2: progressive disclosure collapses anomaly log by default and filters question diagnostics to warnings until expanded", () => {
+        const baseWave = makeSaasWave1();
+        const diag = baseWave.diagnostics!.simple!;
+        const waveWithMixedQuestions: ExperimentWaveView = {
+            ...baseWave,
+            diagnostics: {
+                simple: {
+                    ...diag,
+                    sampleAnomalies: [
+                        { populationIndex: 1, unitId: "C001", disposition: "careless_speeder", durationSec: 9, reason: "作答仅耗时 9 秒" },
+                    ],
+                    questionDiagnostics: [
+                        { questionId: "q1", questionIndex: 0, title: "正常甄别题", type: "boolean", boundFields: [], answeredCount: 20, answerRatePct: 100, breakoffHereCount: 0, rangeBlockedCount: 0, warnings: [] },
+                        { questionId: "q2", questionIndex: 1, title: "增购预算量程受阻题", type: "numeric", boundFields: ["年度增购预算"], answeredCount: 17, answerRatePct: 85, breakoffHereCount: 0, rangeBlockedCount: 3, warnings: ["3 名受访者 0 万元预算被下限拦截"] },
+                    ],
+                },
+            },
+        };
+        mockContextValue = {
+            experiment: {
+                id: 303,
+                taskId: 3,
+                version: 3,
+                currentStage: 3,
+                activeWaveNumber: 1,
+                status: "in_progress",
+                questionnaire: waveWithMixedQuestions.questionnaire,
+                samplePlan: waveWithMixedQuestions.samplePlan,
+                samplingResults: waveWithMixedQuestions.samplingResults,
+                waves: [waveWithMixedQuestions],
+                adjustmentPlan: null,
+                reportContent: null,
+                stage1CompletedAt: "2026-11-23T00:00:00Z",
+                stage2CompletedAt: "2026-11-23T00:05:00Z",
+                stage3CompletedAt: null,
+                stage4CompletedAt: null,
+                populationSize: 32,
+                analysisTarget: { inferred: false, target: { kind: "mean", field: "年度增购预算" } },
+            },
+            populationSize: 32,
+            isSaving: false,
+            refreshRequired: false,
+            requireRefresh: () => undefined,
+            updateExperiment: () => undefined,
+            reloadExperiment: async () => undefined,
+            completeStage: async () => true,
+        };
+
+        const view = render(<FieldworkDiagnosticsStage onPrev={() => undefined} />);
+        expect((view.getByTestId("student-diagnostics-anomalies-disclosure") as HTMLDetailsElement).open).toBe(false);
+
+        const qTable = view.getByRole("table", { name: "逐题填答质量诊断表" });
+        expect(qTable.querySelectorAll("tbody tr")).toHaveLength(1);
+        expect(qTable.textContent).toContain("增购预算量程受阻题");
+        expect(qTable.textContent).not.toContain("正常甄别题");
+
+        fireEvent.click(view.getByTestId("student-diagnostics-toggle-all-questions"));
+        expect(qTable.querySelectorAll("tbody tr")).toHaveLength(2);
+        expect(qTable.textContent).toContain("正常甄别题");
     });
 });

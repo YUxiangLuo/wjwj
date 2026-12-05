@@ -6,6 +6,16 @@ import { assignFieldRole } from "../topic/field-roles";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, CheckCircle2, Download, FileText, HelpCircle, Loader2, Pencil, Play, School, Sparkles, Trash2, Upload, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -491,6 +501,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
 
     // Recommend question editor state
     const [csvReviewFile, setCsvReviewFile] = useState<File | null>(null);
+    const [discardPrompt, setDiscardPrompt] = useState<{ description: string; onConfirm: () => void } | null>(null);
     const [pending, setPending] = useState(false);
     const pendingRef = useRef(false);
     const [actionError, setActionError] = useState<string | null>(null);
@@ -538,8 +549,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
         setActionError("变量字典有未保存的修改，请先点击“明确确认并保存”。");
         return false;
     }
-    async function saveMappingForDictionary() {
-        if (dictionaryState.dirty && !window.confirm("保存字段配置会重新载入变量字典，未保存的字典修改将被丢弃。继续吗？")) return;
+    async function performSaveMappingForDictionary() {
         if (await onSaveFieldMapping(false)) {
             // A fast response can batch loading states without unmounting the
             // editor. Explicitly discard the old source only after persistence.
@@ -549,6 +559,17 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
             setDictionaryLoadVersion(version => version + 1);
             setMappingSavedNotice(true);
         }
+    }
+    function requestSaveMappingForDictionary() {
+        if (busy || pendingRef.current || loadingDetail) return;
+        if (dictionaryState.dirty) {
+            setDiscardPrompt({
+                description: "保存字段配置会重新载入变量字典，未保存的字典修改将被丢弃。继续吗？",
+                onConfirm: () => void runAction(performSaveMappingForDictionary),
+            });
+            return;
+        }
+        void runAction(performSaveMappingForDictionary);
     }
     useEffect(() => {
         if (mappingSavedNotice && !loadingDetail && dictionaryDetailsRef.current) {
@@ -594,9 +615,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
     const confirmedDictionary = step6FetchedDictionary !== undefined
         ? step6FetchedDictionary
         : (propVariableDictionary ?? null);
-    function goToStep(step: number) {
-        if (busy || pendingRef.current || loadingDetail || detailError || step === currentStep) return;
-        if ((formDirty || dictionaryState.dirty) && !window.confirm("切换步骤会丢弃本步未保存的修改。继续吗？")) return;
+    function applyStepChange(step: number) {
         if (formDirty && baseline.current) {
             const saved = JSON.parse(baseline.current.value);
             if (currentStep === 1) { setNewTopicName(saved[0]); setNewTopicDesc(saved[1]); }
@@ -609,6 +628,17 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
             if (currentStep === 7) setWeightConfig(saved);
         }
         setCurrentStep(step);
+    }
+    function goToStep(step: number) {
+        if (busy || pendingRef.current || loadingDetail || detailError || step === currentStep) return;
+        if (formDirty || dictionaryState.dirty) {
+            setDiscardPrompt({
+                description: "切换步骤会丢弃本步未保存的修改。继续吗？",
+                onConfirm: () => applyStepChange(step),
+            });
+            return;
+        }
+        applyStepChange(step);
     }
     const displayedError = actionError ?? saveError;
     useLayoutEffect(() => {
@@ -782,9 +812,15 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
     return (
         <Dialog open={open} onOpenChange={(value) => {
             if (busy) return;
-            if (!value && (formDirty || dictionaryState.dirty) && !window.confirm(editingTopicId
-                ? "关闭会丢弃未保存的修改。已保存的内容不受影响。确定关闭吗？"
-                : "尚未创建模板。名称和说明会暂存于本机，确定关闭吗？")) return;
+            if (!value && (formDirty || dictionaryState.dirty)) {
+                setDiscardPrompt({
+                    description: editingTopicId
+                        ? "关闭会丢弃未保存的修改。已保存的内容不受影响。确定关闭吗？"
+                        : "尚未创建模板。名称和说明会暂存于本机，确定关闭吗？",
+                    onConfirm: () => onOpenChange(false),
+                });
+                return;
+            }
             onOpenChange(value);
         }}>
             <DialogContent
@@ -1258,7 +1294,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                 />
                                 {mappingNeedsSave && <div role="status" className="space-y-2.5 rounded-surface border border-warning-border bg-warning-muted p-3.5 text-label text-warning">
                                     <p>字段配置尚未保存，请先保存，再核对变量字典。更改字段角色或对照变量会使已保存的字典失效，需要重新确认。</p>
-                                    <Button data-testid="teacher-topic-save-mapping" variant="secondary" disabled={busy || !canProceedMapping} onClick={() => void runAction(saveMappingForDictionary)}>保存字段配置并载入字典</Button>
+                                    <Button data-testid="teacher-topic-save-mapping" variant="secondary" disabled={busy || !canProceedMapping} onClick={requestSaveMappingForDictionary}>保存字段配置并载入字典</Button>
                                 </div>}
                                 {mappingSavedNotice && !mappingNeedsSave && <p role="status" className="rounded-surface border border-success-border bg-success-muted px-4 py-2 text-label text-success">字段配置已保存，请核对并保存下方变量字典。不需要题目变量绑定与自主分析时，可直接继续。</p>}
                                 {editingTopicId && (
@@ -1395,8 +1431,8 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                                     当前研究未映射分层变量，「细分客群差异化拒访」预设不可选；如需模拟不同客群的拒访率差异，请返回第 3 步勾选分层变量。
                                                 </p>
                                             )}
-                                            <div className="grid grid-cols-4 gap-4">
-                                                <div className="min-w-0 space-y-1.5">
+                                            <div className="flex flex-wrap items-end justify-between gap-4">
+                                                <div className="min-w-0 flex-1 basis-56 space-y-1.5">
                                                     <Label className="text-meta text-foreground">市场响应预设场景</Label>
                                                     <Select
                                                         value={fieldworkConfig.preset}
@@ -1416,117 +1452,143 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                                         </SelectContent>
                                                     </Select>
                                                 </div>
-                                                <div className="space-y-1.5">
-                                                    <Label htmlFor="fw-base-nrr" className="text-meta text-foreground">基准单元无回答率 (%)</Label>
-                                                    <Input
-                                                        id="fw-base-nrr"
-                                                        data-testid="teacher-topic-fw-nrr"
-                                                        type="number"
-                                                        min={0}
-                                                        max={75}
-                                                        step={1}
-                                                        disabled={isPublishedTopic}
-                                                        value={Math.round(fieldworkConfig.baseUnitNonResponseRate * 100)}
-                                                        onChange={(e) => setFieldworkConfig((prev) => sanitizeFieldworkStrata({
-                                                            ...prev,
-                                                            baseUnitNonResponseRate: parseBoundedInput(e.target, 0, 75, Math.round(prev.baseUnitNonResponseRate * 100), 0) / 100,
-                                                        }, fieldMapping.stratified))}
-                                                        className="bg-card tabular-nums"
-                                                    />
-                                                </div>
-                                                <div className="space-y-1.5">
-                                                    <Label htmlFor="fw-careless-rate" className="text-meta text-foreground">闪电卷基准比例 (%)</Label>
-                                                    <Input
-                                                        id="fw-careless-rate"
-                                                        data-testid="teacher-topic-fw-speeder"
-                                                        type="number"
-                                                        min={0}
-                                                        max={35}
-                                                        step={1}
-                                                        disabled={isPublishedTopic}
-                                                        value={Math.round(fieldworkConfig.baseSpeederRate * 100)}
-                                                        onChange={(e) => setFieldworkConfig((prev) => sanitizeFieldworkStrata({
-                                                            ...prev,
-                                                            baseSpeederRate: parseBoundedInput(e.target, 0, 35, Math.round(prev.baseSpeederRate * 100), 0) / 100,
-                                                        }, fieldMapping.stratified))}
-                                                        className="bg-card tabular-nums"
-                                                    />
-                                                </div>
-                                                <div className="space-y-1.5">
-                                                    <Label htmlFor="fw-straight-rate" className="text-meta text-foreground">直线作答卷基准比例 (%)</Label>
-                                                    <Input
-                                                        id="fw-straight-rate"
-                                                        data-testid="teacher-topic-fw-straightliner"
-                                                        type="number"
-                                                        min={0}
-                                                        max={35}
-                                                        step={1}
-                                                        disabled={isPublishedTopic}
-                                                        value={Math.round(fieldworkConfig.baseStraightlinerRate * 100)}
-                                                        onChange={(e) => setFieldworkConfig((prev) => sanitizeFieldworkStrata({
-                                                            ...prev,
-                                                            baseStraightlinerRate: parseBoundedInput(e.target, 0, 35, Math.round(prev.baseStraightlinerRate * 100), 0) / 100,
-                                                        }, fieldMapping.stratified))}
-                                                        className="bg-card tabular-nums"
-                                                    />
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    <StatusBadge intent="neutral">
+                                                        基准无回答 {Math.round(fieldworkConfig.baseUnitNonResponseRate * 100)}%
+                                                    </StatusBadge>
+                                                    <StatusBadge intent="neutral">
+                                                        闪电卷 {Math.round(fieldworkConfig.baseSpeederRate * 100)}% · 直线卷 {Math.round(fieldworkConfig.baseStraightlinerRate * 100)}%
+                                                    </StatusBadge>
+                                                    <StatusBadge intent="neutral">
+                                                        触达 ¥{fieldworkConfig.contactCostPerUnit} / 完答 ¥{fieldworkConfig.incentiveCostPerComplete}
+                                                    </StatusBadge>
                                                 </div>
                                             </div>
-                                            <div className="grid grid-cols-3 gap-4">
-                                                <div className="space-y-1.5">
-                                                    <Label htmlFor="fw-item-skip-rate" className="text-meta text-foreground">普通题项随机漏答率 (%)</Label>
-                                                    <Input
-                                                        id="fw-item-skip-rate"
-                                                        data-testid="teacher-topic-fw-skip-rate"
-                                                        type="number"
-                                                        min={0}
-                                                        max={25}
-                                                        step={1}
-                                                        disabled={isPublishedTopic}
-                                                        value={Math.round(fieldworkConfig.baseItemSkipRate * 100)}
-                                                        onChange={(e) => setFieldworkConfig((prev) => sanitizeFieldworkStrata({
-                                                            ...prev,
-                                                            baseItemSkipRate: parseBoundedInput(e.target, 0, 25, Math.round(prev.baseItemSkipRate * 100), 0) / 100,
-                                                        }, fieldMapping.stratified))}
-                                                        className="bg-card tabular-nums"
-                                                    />
+                                            <details
+                                                data-testid="teacher-topic-fw-advanced"
+                                                className="rounded-surface border border-outline-variant bg-surface-container-low p-3.5"
+                                            >
+                                                <summary
+                                                    data-testid="teacher-topic-fw-advanced-toggle"
+                                                    className="cursor-pointer text-label font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                                                >
+                                                    自定义底层无回答率、废卷率与参考成本明细（按需展开）
+                                                </summary>
+                                                <div className="mt-3 space-y-4">
+                                                    <div className="grid grid-cols-3 gap-4">
+                                                        <div className="space-y-1.5">
+                                                            <Label htmlFor="fw-base-nrr" className="text-meta text-foreground">基准单元无回答率 (%)</Label>
+                                                            <Input
+                                                                id="fw-base-nrr"
+                                                                data-testid="teacher-topic-fw-nrr"
+                                                                type="number"
+                                                                min={0}
+                                                                max={75}
+                                                                step={1}
+                                                                disabled={isPublishedTopic}
+                                                                value={Math.round(fieldworkConfig.baseUnitNonResponseRate * 100)}
+                                                                onChange={(e) => setFieldworkConfig((prev) => sanitizeFieldworkStrata({
+                                                                    ...prev,
+                                                                    baseUnitNonResponseRate: parseBoundedInput(e.target, 0, 75, Math.round(prev.baseUnitNonResponseRate * 100), 0) / 100,
+                                                                }, fieldMapping.stratified))}
+                                                                className="bg-card tabular-nums"
+                                                            />
+                                                        </div>
+                                                        <div className="space-y-1.5">
+                                                            <Label htmlFor="fw-careless-rate" className="text-meta text-foreground">闪电卷基准比例 (%)</Label>
+                                                            <Input
+                                                                id="fw-careless-rate"
+                                                                data-testid="teacher-topic-fw-speeder"
+                                                                type="number"
+                                                                min={0}
+                                                                max={35}
+                                                                step={1}
+                                                                disabled={isPublishedTopic}
+                                                                value={Math.round(fieldworkConfig.baseSpeederRate * 100)}
+                                                                onChange={(e) => setFieldworkConfig((prev) => sanitizeFieldworkStrata({
+                                                                    ...prev,
+                                                                    baseSpeederRate: parseBoundedInput(e.target, 0, 35, Math.round(prev.baseSpeederRate * 100), 0) / 100,
+                                                                }, fieldMapping.stratified))}
+                                                                className="bg-card tabular-nums"
+                                                            />
+                                                        </div>
+                                                        <div className="space-y-1.5">
+                                                            <Label htmlFor="fw-straight-rate" className="text-meta text-foreground">直线作答卷基准比例 (%)</Label>
+                                                            <Input
+                                                                id="fw-straight-rate"
+                                                                data-testid="teacher-topic-fw-straightliner"
+                                                                type="number"
+                                                                min={0}
+                                                                max={35}
+                                                                step={1}
+                                                                disabled={isPublishedTopic}
+                                                                value={Math.round(fieldworkConfig.baseStraightlinerRate * 100)}
+                                                                onChange={(e) => setFieldworkConfig((prev) => sanitizeFieldworkStrata({
+                                                                    ...prev,
+                                                                    baseStraightlinerRate: parseBoundedInput(e.target, 0, 35, Math.round(prev.baseStraightlinerRate * 100), 0) / 100,
+                                                                }, fieldMapping.stratified))}
+                                                                className="bg-card tabular-nums"
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                    <div className="grid grid-cols-3 gap-4">
+                                                        <div className="space-y-1.5">
+                                                            <Label htmlFor="fw-item-skip-rate" className="text-meta text-foreground">普通题项随机漏答率 (%)</Label>
+                                                            <Input
+                                                                id="fw-item-skip-rate"
+                                                                data-testid="teacher-topic-fw-skip-rate"
+                                                                type="number"
+                                                                min={0}
+                                                                max={25}
+                                                                step={1}
+                                                                disabled={isPublishedTopic}
+                                                                value={Math.round(fieldworkConfig.baseItemSkipRate * 100)}
+                                                                onChange={(e) => setFieldworkConfig((prev) => sanitizeFieldworkStrata({
+                                                                    ...prev,
+                                                                    baseItemSkipRate: parseBoundedInput(e.target, 0, 25, Math.round(prev.baseItemSkipRate * 100), 0) / 100,
+                                                                }, fieldMapping.stratified))}
+                                                                className="bg-card tabular-nums"
+                                                            />
+                                                        </div>
+                                                        <div className="space-y-1.5">
+                                                            <Label htmlFor="fw-contact-cost" className="text-meta text-foreground">单份触达发放成本 (元)</Label>
+                                                            <Input
+                                                                id="fw-contact-cost"
+                                                                data-testid="teacher-topic-fw-contact-cost"
+                                                                type="number"
+                                                                min={0}
+                                                                max={10000}
+                                                                step="any"
+                                                                disabled={isPublishedTopic}
+                                                                value={fieldworkConfig.contactCostPerUnit}
+                                                                onChange={(e) => setFieldworkConfig((prev) => sanitizeFieldworkStrata({
+                                                                    ...prev,
+                                                                    contactCostPerUnit: parseBoundedInput(e.target, 0, 10_000, prev.contactCostPerUnit, 2),
+                                                                }, fieldMapping.stratified))}
+                                                                className="bg-card tabular-nums"
+                                                            />
+                                                        </div>
+                                                        <div className="space-y-1.5">
+                                                            <Label htmlFor="fw-incentive-cost" className="text-meta text-foreground">单份完答礼金成本 (元)</Label>
+                                                            <Input
+                                                                id="fw-incentive-cost"
+                                                                data-testid="teacher-topic-fw-incentive-cost"
+                                                                type="number"
+                                                                min={0}
+                                                                max={50000}
+                                                                step="any"
+                                                                disabled={isPublishedTopic}
+                                                                value={fieldworkConfig.incentiveCostPerComplete}
+                                                                onChange={(e) => setFieldworkConfig((prev) => sanitizeFieldworkStrata({
+                                                                    ...prev,
+                                                                    incentiveCostPerComplete: parseBoundedInput(e.target, 0, 50_000, prev.incentiveCostPerComplete, 2),
+                                                                }, fieldMapping.stratified))}
+                                                                className="bg-card tabular-nums"
+                                                            />
+                                                        </div>
+                                                    </div>
                                                 </div>
-                                                <div className="space-y-1.5">
-                                                    <Label htmlFor="fw-contact-cost" className="text-meta text-foreground">单份触达发放成本 (元)</Label>
-                                                    <Input
-                                                        id="fw-contact-cost"
-                                                        data-testid="teacher-topic-fw-contact-cost"
-                                                        type="number"
-                                                        min={0}
-                                                        max={10000}
-                                                        step="any"
-                                                        disabled={isPublishedTopic}
-                                                        value={fieldworkConfig.contactCostPerUnit}
-                                                        onChange={(e) => setFieldworkConfig((prev) => sanitizeFieldworkStrata({
-                                                            ...prev,
-                                                            contactCostPerUnit: parseBoundedInput(e.target, 0, 10_000, prev.contactCostPerUnit, 2),
-                                                        }, fieldMapping.stratified))}
-                                                        className="bg-card tabular-nums"
-                                                    />
-                                                </div>
-                                                <div className="space-y-1.5">
-                                                    <Label htmlFor="fw-incentive-cost" className="text-meta text-foreground">单份完答礼金成本 (元)</Label>
-                                                    <Input
-                                                        id="fw-incentive-cost"
-                                                        data-testid="teacher-topic-fw-incentive-cost"
-                                                        type="number"
-                                                        min={0}
-                                                        max={50000}
-                                                        step="any"
-                                                        disabled={isPublishedTopic}
-                                                        value={fieldworkConfig.incentiveCostPerComplete}
-                                                        onChange={(e) => setFieldworkConfig((prev) => sanitizeFieldworkStrata({
-                                                            ...prev,
-                                                            incentiveCostPerComplete: parseBoundedInput(e.target, 0, 50_000, prev.incentiveCostPerComplete, 2),
-                                                        }, fieldMapping.stratified))}
-                                                        className="bg-card tabular-nums"
-                                                    />
-                                                </div>
-                                            </div>
+                                            </details>
                                             {fieldworkConfig.preset === "stratum_differential" && fieldMapping.stratified.length > 0 && activeStratumField && (
                                                 <div
                                                     data-testid="teacher-topic-fw-strata-panel"
@@ -2104,7 +2166,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                     data-testid="teacher-topic-next"
                                     variant={!isPublishedTopic && !mappingNeedsSave && dictionaryState.dirty ? "outline" : "default"}
                                     onClick={() => {
-                                        if (mappingNeedsSave) void runAction(saveMappingForDictionary);
+                                        if (mappingNeedsSave) requestSaveMappingForDictionary();
                                         else if (canLeaveDictionary()) void runAction(() => onSaveFieldMapping());
                                     }}
                                     disabled={busy || (!isPublishedTopic && !canProceedMapping)}
@@ -2132,6 +2194,32 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                 setCsvReviewFile(null);
                 onExcelUpload(file);
             }} />}
+            <AlertDialog open={discardPrompt !== null} onOpenChange={(nextOpen) => { if (!nextOpen) setDiscardPrompt(null); }}>
+                <AlertDialogContent data-testid="teacher-topic-discard-dialog">
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>放弃未保存的修改？</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            {discardPrompt?.description ?? ""}
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel data-testid="teacher-topic-discard-cancel">
+                            继续编辑
+                        </AlertDialogCancel>
+                        <AlertDialogAction
+                            variant="destructive"
+                            data-testid="teacher-topic-discard-confirm"
+                            onClick={() => {
+                                const action = discardPrompt?.onConfirm;
+                                setDiscardPrompt(null);
+                                action?.();
+                            }}
+                        >
+                            放弃修改
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </Dialog>
     );
 }

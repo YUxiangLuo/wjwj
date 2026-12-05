@@ -164,6 +164,7 @@ export async function teacherTemplateDogfood(h: Harness) {
             await select(`[aria-label="${label}要求"]`, profile.requirements[i]!);
         }
         if (p === 0) {
+            await click(id("teacher-topic-fw-advanced-toggle"));
             await fill(id("teacher-topic-fw-nrr"), "22");
             await fill(id("teacher-topic-fw-contact-cost"), "6");
         }
