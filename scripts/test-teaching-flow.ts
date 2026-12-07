@@ -63,20 +63,10 @@ async function rawBrowser(session: string, ...args: string[]) {
     if (args[0] === "set" && args[1] === "viewport") await Bun.sleep(150);
     return reply.data;
 }
-const CONFIRM_TRIGGER_SELECTORS = new Set([
-    '[data-testid="teacher-topic-jump-6"]',
-    '[data-testid="teacher-topic-prev"]',
-    '[data-testid="teacher-dictionary-reload"]',
-]);
 async function browser(session: string, ...args: string[]) {
     if (args[0] === "click" && args.length === 2) {
         const selector = args[1]!;
         await visible(session, selector);
-        if (CONFIRM_TRIGGER_SELECTORS.has(selector)) {
-            await rawBrowser(session, "eval", `setTimeout(() => document.querySelector(${JSON.stringify(selector)})?.click(), 400); true`);
-            await Bun.sleep(650);
-            return {};
-        }
         for (let attempt = 0; attempt < 4; attempt += 1) {
             await rawBrowser(session, "focus", selector).catch(() => undefined);
             const metaJson = (await rawBrowser(session, "eval", `(() => {
@@ -179,6 +169,18 @@ async function activate(session: string, selector: string) {
 async function namedButton(session: string, name: string) {
     const activated = await evaluate(session, `(() => {const button = [...document.querySelectorAll("button")].find(b => b.textContent.trim() === ${JSON.stringify(name)}); if (!button || button.disabled) return false; button.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 })); button.click(); return true;})()`);
     assert(activated, `Button unavailable: ${name}`);
+}
+async function confirmTopicDiscard(session: string, expectedText: string, decision: "accept" | "dismiss", message: string) {
+    await visible(session, '[data-testid="teacher-topic-discard-dialog"]');
+    assert(
+        await evaluate(session, `Boolean(document.querySelector('[data-testid="teacher-topic-discard-dialog"]')?.textContent?.includes(${JSON.stringify(expectedText)}))`),
+        message,
+    );
+    await activate(session, decision === "accept" ? '[data-testid="teacher-topic-discard-confirm"]' : '[data-testid="teacher-topic-discard-cancel"]');
+    await eventually(
+        () => evaluate(session, '!document.querySelector("[data-testid=teacher-topic-discard-dialog]")'),
+        "Topic discard dialog did not close",
+    );
 }
 async function questionEscape(session: string, decision: "accept" | "dismiss") {
     await eventually(
@@ -424,8 +426,7 @@ try {
     await browser(teacher, "fill", '[data-testid="teacher-topic-name"]', "不应保存的临时名称");
     for (const decision of ["dismiss", "accept"] as const) {
         await browser(teacher, "click", '[data-testid="teacher-topic-jump-6"]');
-        assert(JSON.stringify(await browser(teacher, "dialog", "status")).includes("本步未保存"), "Direct editing must confirm before discarding");
-        await browser(teacher, "dialog", decision);
+        await confirmTopicDiscard(teacher, "本步未保存", decision, "Direct editing must confirm before discarding");
         if (decision === "dismiss") assert(await evaluate(teacher, 'document.querySelector("[data-testid=teacher-topic-name]").value==="不应保存的临时名称"'), "Cancelled navigation must retain edits");
     }
     await browser(teacher, "click", '[data-testid="teacher-topic-jump-1"]');
@@ -549,8 +550,7 @@ try {
     const initialFwNrr = await evaluate<string>(teacher, 'document.querySelector("#fw-base-nrr").value');
     await browser(teacher, "fill", "#fw-base-nrr", "33");
     await browser(teacher, "click", '[data-testid="teacher-topic-prev"]');
-    assert(JSON.stringify(await browser(teacher, "dialog", "status")).includes("本步未保存"), "Unsaved fieldworkConfig edits must trigger discard confirmation");
-    await browser(teacher, "dialog", "accept");
+    await confirmTopicDiscard(teacher, "本步未保存", "accept", "Unsaved fieldworkConfig edits must trigger discard confirmation");
     await eventually(() => evaluate(teacher, 'document.querySelector("[data-testid=teacher-topic-step-3]").getAttribute("aria-current")==="step"'), "Accepting fieldworkConfig discard must return to step 3");
     await activate(teacher, '[data-testid="teacher-topic-next"]');
     await eventually(() => evaluate(teacher, `document.querySelector("[data-testid=teacher-topic-step-4]").getAttribute("aria-current")==="step" && document.querySelector("#fw-base-nrr").value===${JSON.stringify(initialFwNrr)}`), "Discarded fieldworkConfig edits must revert to baseline");
@@ -576,8 +576,7 @@ try {
     await activate(teacher, '[data-testid="student-question-save"]');
     await eventually(() => evaluate(teacher, '!document.querySelector("[data-testid=student-question-editor]") && document.body.textContent.includes("是否愿意参加后续调查？")'), "Question save must update the parent without discard confirmation");
     await browser(teacher, "click", '[data-testid="teacher-topic-prev"]');
-    assert(JSON.stringify(await browser(teacher, "dialog", "status")).includes("本步未保存"), "Saving a question must keep the outer template dirty");
-    await browser(teacher, "dialog", "accept");
+    await confirmTopicDiscard(teacher, "本步未保存", "accept", "Saving a question must keep the outer template dirty");
     await eventually(() => evaluate(teacher, 'document.querySelector("[data-testid=teacher-topic-step-5]").getAttribute("aria-current")==="step"'), "Discard must return to the prior template step");
     console.log("PASS nested teacher question cancel, Escape, local save and outer draft protection");
     await page(teacher, "/teacher/topic", `[data-testid="teacher-topic-publish-${copied.id}"]`);
@@ -1336,9 +1335,16 @@ try {
         await evaluate(teacher2, 'document.querySelector("[data-testid=teacher-dictionary-reload]").scrollIntoView({block:"center"})');
         await browser(teacher2, "screenshot", join(artifacts, `dictionary-reload-${decision}.png`));
         await browser(teacher2, "click", '[data-testid="teacher-dictionary-reload"]');
-        const dialog = await browser(teacher2, "dialog", "status");
-        assert(JSON.stringify(dialog).includes("重新载入会丢弃"), `Dictionary reload must ask before discarding edits: ${JSON.stringify(dialog)}`);
-        await browser(teacher2, "dialog", decision);
+        await visible(teacher2, '[data-testid="teacher-dictionary-reload-dialog"]');
+        assert(
+            await evaluate(teacher2, 'Boolean(document.querySelector("[data-testid=teacher-dictionary-reload-dialog]")?.textContent?.includes("重新载入会丢弃"))'),
+            "Dictionary reload must ask before discarding edits",
+        );
+        await activate(teacher2, decision === "accept" ? '[data-testid="teacher-dictionary-reload-confirm"]' : '[data-testid="teacher-dictionary-reload-cancel"]');
+        await eventually(
+            () => evaluate(teacher2, '!document.querySelector("[data-testid=teacher-dictionary-reload-dialog]")'),
+            "Dictionary reload confirmation dialog did not close",
+        );
         if (decision === "dismiss") assert(await evaluate(teacher2, 'document.querySelector(\'input[aria-label="score 标签"]\').value === "窗口B标签"'), "Cancelling reload lost dictionary input");
     }
     await eventually(() => evaluate(teacher2, 'document.querySelector(\'input[aria-label="score 标签"]\').value === "窗口A标签"'), "Window B reload did not show the server version");

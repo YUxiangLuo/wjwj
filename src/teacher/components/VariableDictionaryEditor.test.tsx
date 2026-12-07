@@ -157,6 +157,8 @@ test("unpersisted field configuration disables writes without discarding a dicti
 
 test("dirty state follows raw input, reverts and successful reload; cancelling reload preserves invalid input", async () => {
     const state = mock((_state: { dirty: boolean; busy: boolean }) => {});
+    const nativeConfirm = mock(() => true);
+    window.confirm = nativeConfirm;
     const view = render(<VariableDictionaryEditor topicId={7} onStateChange={state} />);
     const missing = await waitFor(() => view.getByLabelText("缺失值编码（高级）", { selector: "input#missing-0" }) as HTMLInputElement);
     expect(state.mock.calls.at(-1)?.[0]).toEqual({ dirty: false, busy: false });
@@ -167,30 +169,105 @@ test("dirty state follows raw input, reverts and successful reload; cancelling r
     fireEvent.change(missing, { target: { value: "[broken" } });
     fireEvent.click(view.getByText("明确确认并保存"));
     await waitFor(() => expect(view.getByRole("alert")).toBeTruthy());
-    const confirm = mock(() => false);
-    window.confirm = confirm;
-    fireEvent.click(view.getByText("重新载入"));
+
+    const reloadBtn = view.getByTestId("teacher-dictionary-reload");
+    reloadBtn.focus();
+    fireEvent.click(reloadBtn);
+    expect(nativeConfirm).not.toHaveBeenCalled();
+    const reloadDialog = await view.findByTestId("teacher-dictionary-reload-dialog");
+    expect(reloadDialog.textContent).toContain("重新载入会丢弃变量字典中未保存的修改");
+    expect(view.getByTestId("teacher-dictionary-reload-cancel").getAttribute("data-variant")).toBe("outline");
+    expect(view.getByTestId("teacher-dictionary-reload-confirm").getAttribute("data-variant")).toBe("destructive");
+    expect(reloadDialog.querySelectorAll('button:not([data-variant="outline"]):not([data-variant="ghost"])')).toHaveLength(1);
+
+    fireEvent.click(view.getByTestId("teacher-dictionary-reload-cancel"));
+    await waitFor(() => expect(view.queryByTestId("teacher-dictionary-reload-dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(reloadBtn));
     expect(getVariableDictionary).toHaveBeenCalledTimes(1);
     expect(missing.value).toBe("[broken");
-    confirm.mockReturnValue(true);
-    fireEvent.click(view.getByText("重新载入"));
+
+    fireEvent.click(reloadBtn);
+    await view.findByTestId("teacher-dictionary-reload-dialog");
+    fireEvent.click(view.getByTestId("teacher-dictionary-reload-confirm"));
     await waitFor(() => expect(state.mock.calls.at(-1)?.[0]).toEqual({ dirty: false, busy: false }));
+    expect(nativeConfirm).not.toHaveBeenCalled();
     expect(getVariableDictionary).toHaveBeenCalledTimes(2);
 });
 
 test("failed reload keeps the draft dirty and releases busy state", async () => {
     const state = mock((_state: { dirty: boolean; busy: boolean }) => {});
+    const nativeConfirm = mock(() => false);
+    window.confirm = nativeConfirm;
     const view = render(<VariableDictionaryEditor topicId={7} onStateChange={state} />);
     const missing = await waitFor(() => view.getByLabelText("缺失值编码（高级）", { selector: "input#missing-0" }) as HTMLInputElement);
     fireEvent.change(missing, { target: { value: "[broken" } });
     fireEvent.click(view.getByText("明确确认并保存"));
     await waitFor(() => expect(view.getByRole("alert")).toBeTruthy());
-    window.confirm = mock(() => true);
     getVariableDictionary.mockRejectedValueOnce(new Error("offline"));
-    fireEvent.click(view.getByText("重新载入"));
+    fireEvent.click(view.getByTestId("teacher-dictionary-reload"));
+    await view.findByTestId("teacher-dictionary-reload-dialog");
+    fireEvent.click(view.getByTestId("teacher-dictionary-reload-confirm"));
     await waitFor(() => expect(view.getByRole("alert").textContent).toContain("已有输入已保留"));
+    expect(nativeConfirm).not.toHaveBeenCalled();
     expect(state.mock.calls.at(-1)?.[0]).toEqual({ dirty: true, busy: false });
     expect((view.getByLabelText("缺失值编码（高级）", { selector: "input#missing-0" }) as HTMLInputElement).value).toBe("[broken");
+});
+
+test("switching topicId or unmounting while getVariableDictionary is in flight ignores stale responses", async () => {
+    type DictResult = Awaited<ReturnType<typeof getVariableDictionary>>;
+    let resolveTopic7!: (value: DictResult) => void;
+    let resolveTopic8!: (value: DictResult) => void;
+    getVariableDictionary
+        .mockImplementationOnce(() => new Promise<DictResult>((resolve) => { resolveTopic7 = resolve; }))
+        .mockImplementationOnce(() => new Promise<DictResult>((resolve) => { resolveTopic8 = resolve; }));
+
+    const state = mock((_state: { dirty: boolean; busy: boolean }) => {});
+    const view = render(<VariableDictionaryEditor topicId={7} onStateChange={state} />);
+    expect(view.getByRole("status").textContent).toContain("正在读取变量字典");
+
+    view.rerender(<VariableDictionaryEditor topicId={8} onStateChange={state} />);
+
+    // Stale topic 7 resolves first; loading must stay active for topic 8 and never apply topic 7's label.
+    const staleDict: VariableDictionary = {
+        source: "topic-7",
+        revision: 1,
+        variables: [{ field: "value", label: "过期课题7标签", unit: "", kind: "continuous", categories: [], missing: [] }],
+    };
+    resolveTopic7({
+        success: true,
+        data: { dictionary: staleDict, suggestion: staleDict, source: "topic-7", revision: 1, locked: false },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(view.queryByDisplayValue("过期课题7标签")).toBeNull();
+    expect(view.getByRole("status").textContent).toContain("正在读取变量字典");
+    expect(state.mock.calls.at(-1)?.[0].busy).toBe(true);
+
+    // Current topic 8 resolves and hydrates cleanly.
+    const freshDict: VariableDictionary = {
+        source: "topic-8",
+        revision: 2,
+        variables: [{ field: "value", label: "最新课题8标签", unit: "", kind: "continuous", categories: [], missing: [] }],
+    };
+    resolveTopic8({
+        success: true,
+        data: { dictionary: freshDict, suggestion: freshDict, source: "topic-8", revision: 2, locked: false },
+    });
+    const labelInput = await view.findByLabelText("value 标签") as HTMLInputElement;
+    expect(labelInput.value).toBe("最新课题8标签");
+    expect(state.mock.calls.at(-1)?.[0]).toEqual({ dirty: false, busy: false });
+
+    // Unmounting while a reload is in flight safely ignores late resolution.
+    let resolveAfterUnmount!: (value: DictResult) => void;
+    getVariableDictionary.mockImplementationOnce(() => new Promise<DictResult>((resolve) => { resolveAfterUnmount = resolve; }));
+    fireEvent.change(labelInput, { target: { value: "[broken" } });
+    view.rerender(<VariableDictionaryEditor topicId={9} onStateChange={state} />);
+    view.unmount();
+    resolveAfterUnmount({
+        success: true,
+        data: { dictionary: staleDict, suggestion: staleDict, source: "topic-9", revision: 1, locked: false },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(state.mock.calls.at(-1)?.[0]).toEqual({ dirty: false, busy: false });
 });
 
 test("distinguishes unconfirmed suggestion from confirmed active dictionary", async () => {

@@ -1,7 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RawValue, VariableDictionary } from "@/domain/variables/types";
 import { valueKey } from "@/domain/variables/dictionary";
 import { teacherApi, type VariableDictionaryResponse } from "../api-client";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -42,7 +52,19 @@ export function VariableDictionaryEditor({ topicId, readOnly = false, disabled =
     const [error, setError] = useState<string | null>(null);
     const [missingInputs, setMissingInputs] = useState<Record<string, string>>({});
     const [baseline, setBaseline] = useState<string | null>(null);
+    const [reloadConfirmOpen, setReloadConfirmOpen] = useState(false);
+    const reloadButtonRef = useRef<HTMLButtonElement>(null);
+    const mountedRef = useRef(true);
+    const loadSeqRef = useRef(0);
+    const prevTopicIdRef = useRef(topicId);
     const dirty = baseline !== null && baseline !== JSON.stringify([draft, missingInputs]);
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+            loadSeqRef.current += 1;
+        };
+    }, []);
     useEffect(() => { onStateChange?.({ dirty, busy: loading || saving }); }, [dirty, loading, saving, onStateChange]);
     useEffect(() => () => onStateChange?.({ dirty: false, busy: false }), [onStateChange]);
     useEffect(() => {
@@ -55,14 +77,21 @@ export function VariableDictionaryEditor({ topicId, readOnly = false, disabled =
         return () => window.removeEventListener("beforeunload", warn);
     }, [dirty, saving]);
     function reload() {
-        if (disabled || saving || (dirty && !window.confirm("重新载入会丢弃变量字典中未保存的修改。继续吗？"))) return;
+        if (disabled || saving) return;
+        if (dirty) {
+            setReloadConfirmOpen(true);
+            return;
+        }
         void load();
     }
 
-    async function load() {
+    async function load(targetTopicId = topicId) {
+        const seq = ++loadSeqRef.current;
+        const isCurrent = () => mountedRef.current && loadSeqRef.current === seq;
         setLoading(true); setError(null);
         try {
-            const result = await teacherApi.getVariableDictionary(topicId);
+            const result = await teacherApi.getVariableDictionary(targetTopicId);
+            if (!isCurrent()) return;
             if (result.success && result.data) {
                 setSnapshot(result.data);
                 const loaded = structuredClone(result.data.dictionary ?? result.data.suggestion);
@@ -71,15 +100,34 @@ export function VariableDictionaryEditor({ topicId, readOnly = false, disabled =
                 setMissingInputs(inputs);
                 setBaseline(JSON.stringify([loaded, inputs]));
             } else setError(result.error?.message ?? "无法载入变量字典");
-        } catch { setError("无法载入变量字典；已有输入已保留"); }
-        finally { setLoading(false); }
+        } catch {
+            if (!isCurrent()) return;
+            setError("无法载入变量字典；已有输入已保留");
+        }
+        finally {
+            if (isCurrent()) setLoading(false);
+        }
     }
-    useEffect(() => { void load(); }, [topicId]);
+    useEffect(() => {
+        if (prevTopicIdRef.current !== topicId) {
+            prevTopicIdRef.current = topicId;
+            setSnapshot(null);
+            setDraft(null);
+            setMissingInputs({});
+            setBaseline(null);
+            setSaving(false);
+            setReloadConfirmOpen(false);
+        }
+        void load(topicId);
+    }, [topicId]);
     function update(index: number, patch: Partial<VariableDictionary["variables"][number]>) {
         setDraft((current) => current ? { ...current, variables: current.variables.map((item, i) => i === index ? { ...item, ...patch } : item) } : current);
     }
     async function save() {
         if (!snapshot || !draft || readOnly || disabled || snapshot.locked || loading || saving) return;
+        const saveTopicId = topicId;
+        const saveSeq = loadSeqRef.current;
+        const isStillActive = () => mountedRef.current && prevTopicIdRef.current === saveTopicId && loadSeqRef.current === saveSeq;
         setSaving(true); setError(null);
         try {
             const variables = draft.variables.map(variable => {
@@ -90,15 +138,19 @@ export function VariableDictionaryEditor({ topicId, readOnly = false, disabled =
                         .map(value => ({ value, label: String(value) })) : [];
                 return { ...variable, missing, categories: [...variable.categories, ...restored].filter(category => !keys.has(valueKey(category.value))) };
             });
-            const result = await teacherApi.updateVariableDictionary(topicId, { source: snapshot.source, observedRevision: snapshot.revision, dictionary: { ...draft, variables } });
-            if (result.success) await load();
+            const result = await teacherApi.updateVariableDictionary(saveTopicId, { source: snapshot.source, observedRevision: snapshot.revision, dictionary: { ...draft, variables } });
+            if (!isStillActive()) return;
+            if (result.success) await load(saveTopicId);
             else setError(result.error?.message ?? "保存失败；输入已保留");
         } catch (cause) {
+            if (!isStillActive()) return;
             setError(cause instanceof SyntaxError
                 ? '缺失编码格式无效，请填写 JSON 数组，例如 [null, "NA"]；文本编码需用双引号包围。输入已保留。'
                 : cause instanceof Error ? cause.message : "缺失编码格式无效；输入已保留");
         }
-        finally { setSaving(false); }
+        finally {
+            if (mountedRef.current && prevTopicIdRef.current === saveTopicId) setSaving(false);
+        }
     }
     if (loading) return <div role="status" className="text-label text-muted-foreground">正在读取变量字典…</div>;
     if (!draft) return <div className="space-y-3"><p className="text-label text-destructive">{error}</p><Button variant="outline" disabled={disabled} onClick={reload}>重新载入</Button></div>;
@@ -137,7 +189,7 @@ export function VariableDictionaryEditor({ topicId, readOnly = false, disabled =
             </p>
         )}
         <p className="text-label text-muted-foreground">标记为缺失的值不作为该变量的有效数据。以下是处理规则，不代表数据中一定存在缺失。</p>
-        {error && <div role="alert" className="rounded-surface border border-destructive-border bg-destructive-muted p-3 text-label text-destructive">{error} <Button data-testid="teacher-dictionary-reload" variant="outline" className="ml-2 bg-card" disabled={saving || disabled} onClick={reload}>重新载入</Button></div>}
+        {error && <div role="alert" className="rounded-surface border border-destructive-border bg-destructive-muted p-3 text-label text-destructive">{error} <Button ref={reloadButtonRef} data-testid="teacher-dictionary-reload" variant="outline" className="ml-2 bg-card" disabled={saving || disabled} onClick={reload}>重新载入</Button></div>}
         {draft.variables.map((variable, index) => <section key={variable.field} className="space-y-2.5 rounded-surface border border-outline-variant bg-surface-container-lowest p-3">
             <div className="text-subheading font-semibold text-foreground">{variable.field}</div>
             <div className="grid grid-cols-3 gap-2.5">
@@ -164,5 +216,34 @@ export function VariableDictionaryEditor({ topicId, readOnly = false, disabled =
                 </details>}
             </div>
         </section>)}
+        <AlertDialog
+            open={reloadConfirmOpen}
+            fallbackFocusRef={reloadButtonRef}
+            onOpenChange={setReloadConfirmOpen}
+        >
+            <AlertDialogContent data-testid="teacher-dictionary-reload-dialog">
+                <AlertDialogHeader>
+                    <AlertDialogTitle>放弃未保存的字典修改？</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        重新载入会丢弃变量字典中未保存的修改。继续吗？
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel variant="outline" data-testid="teacher-dictionary-reload-cancel">
+                        继续编辑
+                    </AlertDialogCancel>
+                    <AlertDialogAction
+                        variant="destructive"
+                        data-testid="teacher-dictionary-reload-confirm"
+                        onClick={() => {
+                            setReloadConfirmOpen(false);
+                            void load();
+                        }}
+                    >
+                        放弃并重新载入
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
     </div>;
 }

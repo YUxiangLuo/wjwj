@@ -74,22 +74,27 @@ export function TopicViewDialog({ open, onOpenChange, topic }: TopicViewDialogPr
     const topicId = topic?.id ?? null;
 
     useEffect(() => {
-        if (open && topicId !== null) {
-            setActiveTab("basic");
-            void loadDetail(topicId);
-        } else {
+        if (!open || topicId === null) {
             setDetail(null);
+            setLoading(false);
+            return;
         }
-    }, [open, topicId]);
-
-    async function loadDetail(id: number) {
+        let cancelled = false;
+        setActiveTab("basic");
         setLoading(true);
-        const res = await teacherApi.getTopicDetail(id);
-        if (res.success && res.data) {
-            setDetail(res.data);
-        }
-        setLoading(false);
-    }
+        teacherApi.getTopicDetail(topicId)
+            .then((res) => {
+                if (cancelled) return;
+                if (res.success && res.data) {
+                    setDetail(res.data);
+                }
+            })
+            .catch(() => undefined)
+            .finally(() => {
+                if (!cancelled) setLoading(false);
+            });
+        return () => { cancelled = true; };
+    }, [open, topicId]);
 
     const parsedFieldMapping = safeParseJson(detail?.topic?.fieldMapping);
     const fieldMapping = {
@@ -279,7 +284,7 @@ export function TopicViewDialog({ open, onOpenChange, topic }: TopicViewDialogPr
                             )}
 
                             {activeTab === "variables" && (
-                                <div className="py-4"><VariableDictionaryEditor topicId={topic.id} readOnly /></div>
+                                <div className="py-4"><VariableDictionaryEditor key={topic.id} topicId={topic.id} readOnly /></div>
                             )}
 
                             {/* Field Mapping Tab */}

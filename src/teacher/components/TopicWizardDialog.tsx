@@ -5,6 +5,16 @@ import { formatScoringWeightTotal, isScoringWeightTotalValid, isValidScoringWeig
 import { assignFieldRole } from "../topic/field-roles";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, CheckCircle2, Download, FileText, HelpCircle, Loader2, Pencil, Play, School, Sparkles, Trash2, Upload, Users, X } from "lucide-react";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -444,6 +454,11 @@ function sanitizeFieldworkStrata(
     return config;
 }
 
+type DiscardDialogState =
+    | { kind: "step"; targetStep: number }
+    | { kind: "close" }
+    | { kind: "reload-dictionary-on-mapping-save" };
+
 export function TopicWizardDialog(props: TopicWizardDialogProps) {
     const {
         open,
@@ -491,6 +506,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
 
     // Recommend question editor state
     const [csvReviewFile, setCsvReviewFile] = useState<File | null>(null);
+    const [discardDialog, setDiscardDialog] = useState<DiscardDialogState | null>(null);
     const [pending, setPending] = useState(false);
     const pendingRef = useRef(false);
     const [actionError, setActionError] = useState<string | null>(null);
@@ -538,8 +554,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
         setActionError("变量字典有未保存的修改，请先点击“明确确认并保存”。");
         return false;
     }
-    async function saveMappingForDictionary() {
-        if (dictionaryState.dirty && !window.confirm("保存字段配置会重新载入变量字典，未保存的字典修改将被丢弃。继续吗？")) return;
+    async function persistMappingForDictionary() {
         if (await onSaveFieldMapping(false)) {
             // A fast response can batch loading states without unmounting the
             // editor. Explicitly discard the old source only after persistence.
@@ -549,6 +564,14 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
             setDictionaryLoadVersion(version => version + 1);
             setMappingSavedNotice(true);
         }
+    }
+    function requestSaveMappingForDictionary() {
+        if (pendingRef.current || busy || loadingDetail) return;
+        if (dictionaryState.dirty) {
+            setDiscardDialog({ kind: "reload-dictionary-on-mapping-save" });
+            return;
+        }
+        void runAction(persistMappingForDictionary);
     }
     useEffect(() => {
         if (mappingSavedNotice && !loadingDetail && dictionaryDetailsRef.current) {
@@ -594,9 +617,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
     const confirmedDictionary = step6FetchedDictionary !== undefined
         ? step6FetchedDictionary
         : (propVariableDictionary ?? null);
-    function goToStep(step: number) {
-        if (busy || pendingRef.current || loadingDetail || detailError || step === currentStep) return;
-        if ((formDirty || dictionaryState.dirty) && !window.confirm("切换步骤会丢弃本步未保存的修改。继续吗？")) return;
+    function performGoToStep(step: number) {
         if (formDirty && baseline.current) {
             const saved = JSON.parse(baseline.current.value);
             if (currentStep === 1) { setNewTopicName(saved[0]); setNewTopicDesc(saved[1]); }
@@ -610,12 +631,20 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
         }
         setCurrentStep(step);
     }
+    function goToStep(step: number) {
+        if (busy || pendingRef.current || loadingDetail || detailError || step === currentStep) return;
+        if (formDirty || dictionaryState.dirty) {
+            setDiscardDialog({ kind: "step", targetStep: step });
+            return;
+        }
+        performGoToStep(step);
+    }
     const displayedError = actionError ?? saveError;
     useLayoutEffect(() => {
         if (open && displayedError && !busy) errorRef.current?.focus({ preventScroll: true });
     }, [open, displayedError, busy]);
     useLayoutEffect(() => {
-        if (!open) { setCsvReviewFile(null); return; }
+        if (!open) { setCsvReviewFile(null); setDiscardDialog(null); return; }
         if (contentRef.current) contentRef.current.scrollTop = 0;
         stepRef.current?.focus({ preventScroll: true });
         setActionError(null);
@@ -780,11 +809,14 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
     };
 
     return (
+        <>
         <Dialog open={open} onOpenChange={(value) => {
             if (busy) return;
-            if (!value && (formDirty || dictionaryState.dirty) && !window.confirm(editingTopicId
-                ? "关闭会丢弃未保存的修改。已保存的内容不受影响。确定关闭吗？"
-                : "尚未创建模板。名称和说明会暂存于本机，确定关闭吗？")) return;
+            if (!value && (formDirty || dictionaryState.dirty)) {
+                setDiscardDialog({ kind: "close" });
+                return;
+            }
+            setDiscardDialog(null);
             onOpenChange(value);
         }}>
             <DialogContent
@@ -1258,7 +1290,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                 />
                                 {mappingNeedsSave && <div role="status" className="space-y-2.5 rounded-surface border border-warning-border bg-warning-muted p-3.5 text-label text-warning">
                                     <p>字段配置尚未保存，请先保存，再核对变量字典。更改字段角色或对照变量会使已保存的字典失效，需要重新确认。</p>
-                                    <Button data-testid="teacher-topic-save-mapping" variant="secondary" disabled={busy || !canProceedMapping} onClick={() => void runAction(saveMappingForDictionary)}>保存字段配置并载入字典</Button>
+                                    <Button data-testid="teacher-topic-save-mapping" variant="secondary" disabled={busy || !canProceedMapping} onClick={requestSaveMappingForDictionary}>保存字段配置并载入字典</Button>
                                 </div>}
                                 {mappingSavedNotice && !mappingNeedsSave && <p role="status" className="rounded-surface border border-success-border bg-success-muted px-4 py-2 text-label text-success">字段配置已保存，请核对并保存下方变量字典。不需要题目变量绑定与自主分析时，可直接继续。</p>}
                                 {editingTopicId && (
@@ -2104,7 +2136,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                     data-testid="teacher-topic-next"
                                     variant={!isPublishedTopic && !mappingNeedsSave && dictionaryState.dirty ? "outline" : "default"}
                                     onClick={() => {
-                                        if (mappingNeedsSave) void runAction(saveMappingForDictionary);
+                                        if (mappingNeedsSave) requestSaveMappingForDictionary();
                                         else if (canLeaveDictionary()) void runAction(() => onSaveFieldMapping());
                                     }}
                                     disabled={busy || (!isPublishedTopic && !canProceedMapping)}
@@ -2133,5 +2165,64 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                 onExcelUpload(file);
             }} />}
         </Dialog>
+
+        <AlertDialog
+            open={discardDialog !== null}
+            fallbackFocusRef={stepRef}
+            onOpenChange={(nextOpen) => {
+                if (!nextOpen) setDiscardDialog(null);
+            }}
+        >
+            <AlertDialogContent data-testid="teacher-topic-discard-dialog">
+                <AlertDialogHeader>
+                    <AlertDialogTitle>
+                        {discardDialog?.kind === "reload-dictionary-on-mapping-save"
+                            ? "放弃未保存的字典修改？"
+                            : discardDialog?.kind === "close" && !editingTopicId
+                                ? "确定关闭创建向导？"
+                                : "放弃未保存的修改？"}
+                    </AlertDialogTitle>
+                    <AlertDialogDescription>
+                        {discardDialog?.kind === "step"
+                            ? "切换步骤会丢弃本步未保存的修改。继续吗？"
+                            : discardDialog?.kind === "reload-dictionary-on-mapping-save"
+                                ? "保存字段配置会重新载入变量字典，未保存的字典修改将被丢弃。继续吗？"
+                                : editingTopicId
+                                    ? "关闭会丢弃未保存的修改。已保存的内容不受影响。确定关闭吗？"
+                                    : "尚未创建模板。名称和说明会暂存于本机，确定关闭吗？"}
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel variant="outline" data-testid="teacher-topic-discard-cancel">
+                        继续编辑
+                    </AlertDialogCancel>
+                    <AlertDialogAction
+                        variant={discardDialog?.kind === "close" && !editingTopicId ? "default" : "destructive"}
+                        data-testid="teacher-topic-discard-confirm"
+                        onClick={() => {
+                            const current = discardDialog;
+                            setDiscardDialog(null);
+                            if (!current) return;
+                            if (current.kind === "step") {
+                                performGoToStep(current.targetStep);
+                            } else if (current.kind === "reload-dictionary-on-mapping-save") {
+                                void runAction(persistMappingForDictionary);
+                            } else {
+                                onOpenChange(false);
+                            }
+                        }}
+                    >
+                        {discardDialog?.kind === "step"
+                            ? "放弃并切换"
+                            : discardDialog?.kind === "reload-dictionary-on-mapping-save"
+                                ? "保存并丢弃字典修改"
+                                : editingTopicId
+                                    ? "放弃并关闭"
+                                    : "确定关闭"}
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+        </>
     );
 }

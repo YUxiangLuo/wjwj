@@ -44,7 +44,10 @@ export function QuestionnaireSnapshot({
                         <li key={question.id || index} className="rounded-surface border border-border bg-muted p-4">
                             <div className="flex flex-wrap items-start justify-between gap-2">
                                 <p className="text-label font-medium">{index + 1}. {question.content}</p>
-                                <span className="rounded-control bg-muted px-2 py-0.5 text-meta text-muted-foreground">
+                                <span
+                                    data-testid="questionnaire-snapshot-badge"
+                                    className="rounded-control border border-outline-variant bg-surface-container-lowest px-2.5 py-0.5 text-meta font-medium text-muted-foreground"
+                                >
                                     {QUESTION_SECTION_LABELS[question.section ?? "main"]} · {QUESTION_TYPE_LABELS[question.type] ?? question.type}
                                 </span>
                             </div>
