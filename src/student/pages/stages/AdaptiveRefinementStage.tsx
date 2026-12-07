@@ -34,8 +34,7 @@ import { SamplePreviewTable } from "../../components/SamplePreviewTable";
 import { StratifiedSamplingTab } from "../../components/StratifiedSamplingTab";
 import { PpsProbabilityExplanation } from "@/components/PpsProbabilityExplanation";
 import { useExperiment } from "../ExperimentLayout";
-import { experimentApi } from "../../api-client";
-import { createApiClient } from "@/lib/api-client";
+import { experimentApi, variablesApi } from "../../api-client";
 import type { MethodKey, SamplePlanData, SamplingResultsData } from "@/domain/experiment/types";
 import type { VariableDictionary } from "@/domain/variables/types";
 import type { Question, QuestionnaireData } from "@/lib/questionnaire-types";
@@ -61,8 +60,6 @@ import {
     SAMPLING_METHODS,
 } from "@/lib/sampling-policy";
 import { formatStatistic } from "@/utils/statistic-format";
-
-const studentClient = createApiClient("student");
 
 const METHOD_LABELS: Record<MethodKey, string> = {
     simple: "简单随机抽样",
@@ -186,7 +183,7 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
     useEffect(() => {
         if (!taskId) return;
         const controller = new AbortController();
-        studentClient.request<{ dictionary: VariableDictionary | null }>(`/api/student/tasks/${taskId}/variables`, { signal: controller.signal })
+        variablesApi.get(taskId, controller.signal)
             .then((res) => { if (res.success) setDictionary(res.data?.dictionary ?? null); })
             .catch(() => undefined);
         return () => controller.abort();

@@ -16,6 +16,7 @@ import { finitePopulationS2ToSigma2 } from "./sample-plan";
 import { validateMeanPlanVariance } from "./submit-validation";
 import {
     buildWaveDiagnosticsMap,
+    getFrameFieldsFromMapping,
     getVerifiedWave1EmpiricalVariance,
     getVerifiedWave1EmpiricalVariances,
     simulateWaveDispatchForCompletedMethods,
@@ -204,5 +205,67 @@ describe("fieldwork-wave-service empirical variance verification (QA-S2-03)", ()
             fieldworkConfig: teaPricingFieldworkConfig,
             dictionary,
         })).toEqual([]);
+    });
+
+    test("F-07 preserves untrimmed padded identifier key across object and JSON-string fieldMapping and resolves sampleAnomalies unitId", () => {
+        const objectMapping = {
+            identifier: " 编号 ",
+            stratified: [" 会员等级 "],
+            numeric: ["消费额"],
+            analysisTarget: { kind: "mean" as const, field: "消费额" },
+        };
+        const jsonMapping = JSON.stringify(objectMapping);
+
+        for (const mapping of [objectMapping, jsonMapping]) {
+            const extracted = getFrameFieldsFromMapping(mapping);
+            expect(extracted.identifierField).toBe(" 编号 ");
+            expect(extracted.frameFields).toEqual([" 编号 ", " 会员等级 "]);
+        }
+        expect(getFrameFieldsFromMapping(JSON.stringify({ identifier: "   ", stratified: ["   "] }))).toEqual({
+            frameFields: [],
+            identifierField: undefined,
+        });
+
+        const paddedPopulation = [
+            { " 编号 ": "VIP-0001", " 会员等级 ": "黑金", 消费额: 88 },
+            { " 编号 ": "VIP-0002", " 会员等级 ": "普通", 消费额: 36 },
+        ];
+        const waveWithAnomaly: StoredExperimentWave = {
+            waveNumber: 1,
+            kind: "pilot",
+            label: "第 1 轮 · 首轮试投",
+            questionnaire: { title: "问卷", welcomeText: "欢迎", endingText: "感谢", questions: [] },
+            samplePlan: { confidenceLevel: "95", finalSampleSize: 2 },
+            samplingResults: {
+                simple: { completed: true, serverGenerated: true, sampleCount: 2, indices: [0, 1] },
+            },
+            fieldwork: {
+                methods: {
+                    simple: {
+                        method: "simple",
+                        dispatchSeed: 42,
+                        dispatchedAt: "2026-12-01T00:00:00.000Z",
+                        invitedCount: 2,
+                        records: [
+                            { populationIndex: 0, disposition: "refused", durationSec: 0, answeredQuestionCount: 0 },
+                            { populationIndex: 1, disposition: "valid_complete", durationSec: 90, answeredQuestionCount: 5 },
+                        ],
+                    },
+                },
+            },
+            cleaningConfig: { ...DEFAULT_CLEANING_CONFIG },
+            completedAt: null,
+        };
+
+        for (const mapping of [objectMapping, jsonMapping]) {
+            const diagMap = buildWaveDiagnosticsMap({
+                wave: waveWithAnomaly,
+                population: paddedPopulation,
+                fieldMapping: mapping,
+                fieldworkConfig: teaPricingFieldworkConfig,
+            });
+            expect(diagMap.simple?.sampleAnomalies).toHaveLength(1);
+            expect(diagMap.simple?.sampleAnomalies[0]?.unitId).toBe("VIP-0001");
+        }
     });
 });

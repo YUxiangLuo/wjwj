@@ -338,3 +338,267 @@ test("worker returns INVALID_ANALYSIS_INPUT when weighted univariate or cross-ta
         await Bun.file(absolute).delete().catch(() => undefined);
     }
 });
+
+test("F-02 preserves untrimmed padded groupByField column keys (e.g. ' 会员等级 ') in cross-tab analysis", async () => {
+    const path = `/storage/test/univariate-padded-group-${crypto.randomUUID()}.csv`;
+    const absolute = `${process.cwd()}${path}`;
+    await Bun.write(absolute, "id,y, 会员等级 \n01,10,普通\n02,20,普通\n03,30,黑金\n04,40,黑金\n");
+    try {
+        const fieldMapping = { identifier: "id", numeric: ["y"], stratified: [" 会员等级 "] };
+        const source = await readVariableSource(path, fieldMapping);
+        const dictionary = suggestDictionary(source.rows, source.source, 1);
+        dictionary.variables = dictionary.variables.map((v) =>
+            v.field === "y" ? { ...v, kind: "continuous", categories: [] } : v,
+        );
+        const replay = await executeSamplingAction({
+            method: "simple",
+            population: source.designRows,
+            fieldMapping,
+            targetSampleSize: 4,
+            rawParams: { seed: 7, sampleSize: 4 },
+        });
+        expect(replay.ok).toBe(true);
+        if (!replay.ok) return;
+        const section = { ...replay.result, serverGenerated: true };
+
+        for (const weighted of [false, true]) {
+            const res = await runUnivariateJob({
+                populationPath: path,
+                fieldMapping,
+                dictionary,
+                samplingResult: section,
+                config: {
+                    method: "simple",
+                    field: "y",
+                    groupByField: " 会员等级 ",
+                    question: "不同会员等级客群的消费均值对比如何？",
+                    weighted,
+                },
+            });
+            expect(res.ok).toBe(true);
+            if (!res.ok || res.data.result.kind !== "crosstab") throw new Error("Expected crosstab result");
+            expect(res.data.result.groupField).toBe(" 会员等级 ");
+            expect(res.data.evidence.groupByField).toBe(" 会员等级 ");
+            expect(res.data.result.groups.map((g) => ({ value: g.groupValue, mean: g.mean }))).toEqual([
+                { value: "普通", mean: 15 },
+                { value: "黑金", mean: 35 },
+            ]);
+        }
+
+        const blankGroup = await runUnivariateJob({
+            populationPath: path,
+            fieldMapping,
+            dictionary,
+            samplingResult: section,
+            config: {
+                method: "simple",
+                field: "y",
+                groupByField: "   ",
+                question: "空白分组字段回退为整体单变量描述",
+                weighted: false,
+            },
+        });
+        expect(blankGroup.ok).toBe(true);
+        if (blankGroup.ok) {
+            expect(blankGroup.data.result.kind).toBe("numeric");
+            expect(blankGroup.data.evidence.groupByField).toBeNull();
+        }
+    } finally {
+        await Bun.file(absolute).delete().catch(() => undefined);
+    }
+});
+
+test("F-03 returns RESPONDENT_ITEM_MISSING when population is complete but cleaned_respondents has unbound, skipped, or range-blocked missingness under weighted=true", async () => {
+    const path = `/storage/test/univariate-resp-missing-${crypto.randomUUID()}.csv`;
+    const absolute = `${process.cwd()}${path}`;
+    await Bun.write(absolute, "id,y,aux,sub_cat\n01,10,100,高\n02,20,200,高\n03,30,300,低\n04,40,400,低\n");
+    try {
+        const fieldMapping = {
+            identifier: "id",
+            numeric: ["y", "aux"],
+            others: ["sub_cat"],
+            analysisTarget: { kind: "mean" as const, field: "y" },
+        };
+        const source = await readVariableSource(path, fieldMapping);
+        const dictionary = suggestDictionary(source.rows, source.source, 1);
+        dictionary.variables = dictionary.variables.map((v) =>
+            v.field === "y" || v.field === "aux"
+                ? { ...v, kind: "continuous", categories: [], missing: [] }
+                : v,
+        );
+        const replay = await executeSamplingAction({
+            method: "simple",
+            population: source.designRows,
+            fieldMapping,
+            targetSampleSize: 4,
+            rawParams: { seed: 11, sampleSize: 4 },
+        });
+        expect(replay.ok).toBe(true);
+        if (!replay.ok) return;
+        const indices = replay.result.indices!;
+        const section = { ...replay.result, serverGenerated: true };
+
+        const baseQuestionnaire = {
+            title: "商业问卷",
+            welcomeText: "欢迎参与本次商业调研，数据严格保密。",
+            endingText: "感谢您的支持与配合。",
+            questions: [
+                {
+                    id: "q_y",
+                    type: "numeric" as const,
+                    content: "主指标 y",
+                    variableBinding: {
+                        taskId: 1,
+                        source: dictionary.source,
+                        revision: dictionary.revision,
+                        signature: "sig-y",
+                        mappings: [{ field: "y", answers: [] }],
+                    },
+                },
+            ],
+        };
+        const cleanRecords = indices.map((popIdx) => ({
+            populationIndex: popIdx,
+            disposition: "valid_complete" as const,
+            durationSec: 90,
+            answeredQuestionCount: 5,
+        }));
+        const expectedMessage = "有效回收答卷中该变量存在未绑定题目、受访者漏答或量程拦截缺失，不能直接套用完整抽样框设计权重；请切换为未加权描述或改用完整入样名单对照";
+
+        // 1. Unbound target variable (`aux`) in cleaned_respondents + weighted=true
+        const unboundRes = await runUnivariateJob({
+            populationPath: path,
+            fieldMapping,
+            dictionary,
+            samplingResult: section,
+            fieldworkResult: {
+                method: "simple",
+                dispatchSeed: 1,
+                dispatchedAt: "2026-12-01T00:00:00.000Z",
+                invitedCount: 4,
+                records: cleanRecords,
+            },
+            questionnaire: baseQuestionnaire,
+            config: {
+                method: "simple",
+                field: "aux",
+                question: "未绑定辅助数值变量的加权均值是多少？",
+                weighted: true,
+                datasetMode: "cleaned_respondents",
+            },
+        });
+        expect(unboundRes).toEqual({
+            ok: false,
+            code: "RESPONDENT_ITEM_MISSING",
+            message: expectedMessage,
+        });
+
+        // 2. Unweighted or full_invited on the same unbound variable succeeds cleanly
+        const unweightedRes = await runUnivariateJob({
+            populationPath: path,
+            fieldMapping,
+            dictionary,
+            samplingResult: section,
+            fieldworkResult: {
+                method: "simple",
+                dispatchSeed: 1,
+                dispatchedAt: "2026-12-01T00:00:00.000Z",
+                invitedCount: 4,
+                records: cleanRecords,
+            },
+            questionnaire: baseQuestionnaire,
+            config: {
+                method: "simple",
+                field: "aux",
+                question: "未绑定辅助数值变量的未加权描述",
+                weighted: false,
+                datasetMode: "cleaned_respondents",
+            },
+        });
+        expect(unweightedRes.ok).toBe(true);
+
+        const fullInvitedRes = await runUnivariateJob({
+            populationPath: path,
+            fieldMapping,
+            dictionary,
+            samplingResult: section,
+            config: {
+                method: "simple",
+                field: "aux",
+                question: "完整入样名单对照下的加权均值是多少？",
+                weighted: true,
+                datasetMode: "full_invited",
+            },
+        });
+        expect(fullInvitedRes.ok).toBe(true);
+
+        // 3. Bound target variable with respondent item-skip (`skippedFields`) or `rangeBlockedFields`
+        for (const partialRecordPatch of [
+            { skippedFields: ["y"] },
+            { rangeBlockedFields: ["y"] },
+        ]) {
+            const itemMissingRes = await runUnivariateJob({
+                populationPath: path,
+                fieldMapping,
+                dictionary,
+                samplingResult: section,
+                cleaningConfig: {
+                    removeSpeeders: true,
+                    removeStraightliners: true,
+                    requirePrimaryTargetValid: false,
+                },
+                fieldworkResult: {
+                    method: "simple",
+                    dispatchSeed: 2,
+                    dispatchedAt: "2026-12-01T00:00:00.000Z",
+                    invitedCount: 4,
+                    records: cleanRecords.map((rec, idx) => (idx === 0 ? { ...rec, ...partialRecordPatch } : rec)),
+                },
+                questionnaire: baseQuestionnaire,
+                config: {
+                    method: "simple",
+                    field: "y",
+                    question: "存在漏答或量程拦截缺失时的加权估计",
+                    weighted: true,
+                    datasetMode: "cleaned_respondents",
+                },
+            });
+            expect(itemMissingRes).toEqual({
+                ok: false,
+                code: "RESPONDENT_ITEM_MISSING",
+                message: expectedMessage,
+            });
+        }
+
+        // 4. Cross-tab where target `y` is bound & complete in respondents, while `groupByField` (`sub_cat`) is unbound in respondents
+        const crossUnboundGroupRes = await runUnivariateJob({
+            populationPath: path,
+            fieldMapping,
+            dictionary,
+            samplingResult: section,
+            fieldworkResult: {
+                method: "simple",
+                dispatchSeed: 3,
+                dispatchedAt: "2026-12-01T00:00:00.000Z",
+                invitedCount: 4,
+                records: cleanRecords,
+            },
+            questionnaire: baseQuestionnaire,
+            config: {
+                method: "simple",
+                field: "y",
+                groupByField: "sub_cat",
+                question: "按未绑定问卷的分类变量交叉加权对比",
+                weighted: true,
+                datasetMode: "cleaned_respondents",
+            },
+        });
+        expect(crossUnboundGroupRes).toEqual({
+            ok: false,
+            code: "RESPONDENT_ITEM_MISSING",
+            message: expectedMessage,
+        });
+    } finally {
+        await Bun.file(absolute).delete().catch(() => undefined);
+    }
+});

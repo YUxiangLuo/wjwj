@@ -24,7 +24,6 @@ import { getRichTextPlainLength } from "@/utils/rich-text";
 import { useExperiment } from "../ExperimentLayout";
 import { QuestionEditor } from "@/components/questionnaire/QuestionEditor";
 import { VariableBindingDialog } from "@/components/questionnaire/VariableBindingDialog";
-import { createApiClient } from "@/lib/api-client";
 import type { VariableDictionary } from "@/domain/variables/types";
 import {
     autoBindQuestionnaireVariables,
@@ -33,7 +32,7 @@ import {
 } from "@/domain/fieldwork";
 import { RichTextEditor } from "@/components/RichTextEditor";
 import { ImmersiveQuestionnairePreview } from "../../components/ImmersiveQuestionnairePreview";
-import { tasksApi } from "../../api-client";
+import { tasksApi, variablesApi } from "../../api-client";
 import type { Question, QuestionType, QuestionnaireData } from "@/lib/questionnaire-types";
 import { calculateQuestionnaireScoreSummary, getInvalidOptionQuestionIndexes } from "./questionnaire-scoring";
 import {
@@ -41,8 +40,6 @@ import {
     useExperimentDraft,
 } from "../../experiment/experiment-draft";
 import { QUESTIONNAIRE_TEMPLATES, QUESTION_SECTION_LABELS, type QuestionnaireTemplate } from "@/lib/questionnaire-templates";
-
-const questionnaireApi = createApiClient("student");
 
 const questionTypeLabels: Record<QuestionType, string> = {
     boolean: "是/否题",
@@ -180,7 +177,7 @@ export function QuestionnaireDesign() {
     useEffect(() => {
         if (!experiment?.taskId) return;
         const controller = new AbortController();
-        questionnaireApi.request<{ dictionary: VariableDictionary | null }>(`/api/student/tasks/${experiment.taskId}/variables`, { signal: controller.signal })
+        variablesApi.get(experiment.taskId, controller.signal)
             .then(response => { if (response.success) setDictionary(response.data?.dictionary ?? null); })
             .catch(() => undefined);
         return () => controller.abort();

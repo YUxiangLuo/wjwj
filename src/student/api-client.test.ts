@@ -1,8 +1,14 @@
 import { afterEach, expect, mock, test } from "bun:test";
-import { experimentApi } from "./api-client";
+import { installDomGlobals } from "@/test-utils/dom";
+import { analysesApi, announcementsApi, experimentApi, meApi, tasksApi, variablesApi } from "./api-client";
 
 const originalFetch = globalThis.fetch;
-afterEach(() => { globalThis.fetch = originalFetch; });
+let restoreDom: (() => void) | null = null;
+afterEach(() => {
+    globalThis.fetch = originalFetch;
+    restoreDom?.();
+    restoreDom = null;
+});
 
 test("getStats returns a busy response without automatic retries", async () => {
     const calls = mock(async () => Response.json({ success: false, error: { code: "STATS_BUSY", message: "busy" } }, { status: 503 }));
@@ -40,4 +46,49 @@ test("executeSampling sends observedVersion in the POST JSON body", async () => 
         method: "simple",
         params: { sampleSize: 30, seed: 42 },
     });
+});
+
+test("F-01 singleton student api-client pins X-Expected-User-Id across variablesApi and analysesApi after meApi.get()", async () => {
+    restoreDom = installDomGlobals("http://localhost/student/task/9/experiment").restore;
+    globalThis.fetch = mock(async () => Response.json({
+        success: true,
+        data: { id: 42, studentId: "S042", name: "测试学生", classId: 1 },
+    })) as unknown as typeof fetch;
+
+    const meRes = await meApi.get();
+    expect(meRes.success).toBe(true);
+
+    const captured: Array<{ url: string; method: string; expectedUserId: string | null }> = [];
+    globalThis.fetch = mock(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const headers = new Headers(init?.headers);
+        captured.push({
+            url: String(input),
+            method: init?.method ?? "GET",
+            expectedUserId: headers.get("X-Expected-User-Id"),
+        });
+        return Response.json({ success: true, data: {} });
+    }) as unknown as typeof fetch;
+
+    await variablesApi.get(9);
+    await analysesApi.list(9);
+    await analysesApi.create(9, {
+        requestId: "req-singleton-0042",
+        observedVersion: 2,
+        config: {
+            question: "验证单例会话锁定请求头",
+            method: "simple",
+            field: "spend",
+            weighted: false,
+        },
+    });
+    await tasksApi.list();
+    await announcementsApi.list();
+
+    expect(captured).toEqual([
+        { url: "/api/student/tasks/9/variables", method: "GET", expectedUserId: "42" },
+        { url: "/api/student/tasks/9/analyses", method: "GET", expectedUserId: "42" },
+        { url: "/api/student/tasks/9/analyses", method: "POST", expectedUserId: "42" },
+        { url: "/api/student/tasks", method: "GET", expectedUserId: "42" },
+        { url: "/api/student/announcements", method: "GET", expectedUserId: "42" },
+    ]);
 });

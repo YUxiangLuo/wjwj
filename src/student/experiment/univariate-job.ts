@@ -1,7 +1,7 @@
 import { calculateCrossTab, calculateUnivariate } from "../../domain/variables/analysis";
 import { calculateDesignWeights, type SamplingDesign } from "../../domain/variables/design-weights";
-import { validateDictionary } from "../../domain/variables/dictionary";
-import type { AnalysisConfig, AnalysisResult, VariableDictionary } from "../../domain/variables/types";
+import { validateDictionary, valueKey } from "../../domain/variables/dictionary";
+import type { AnalysisConfig, AnalysisResult, VariableDefinition, VariableDictionary } from "../../domain/variables/types";
 import { materializeFieldworkSample, verifyMethodFieldworkReplay, type CleaningConfig, type MethodFieldworkResult } from "../../domain/fieldwork";
 import { stratumKey } from "../../domain/statistics/sampling";
 import type { QuestionnaireData } from "../../lib/questionnaire-types";
@@ -33,6 +33,22 @@ export type UnivariateJobResult =
 const fail = (code: string, message: string): UnivariateJobResult => ({ ok: false, code, message });
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 
+function hasVariableMissingValues(rows: Record<string, unknown>[], variable: VariableDefinition): boolean {
+    const missingKeys = new Set(variable.missing.map(valueKey));
+    const activeCategoryKeys = new Set(
+        variable.categories.map((cat) => valueKey(cat.value)).filter((key) => !missingKeys.has(key)),
+    );
+    return rows.some((row) => {
+        if (!Object.prototype.hasOwnProperty.call(row, variable.field)) return true;
+        const value = row[variable.field];
+        if (value === undefined) return true;
+        const key = valueKey(value);
+        if (missingKeys.has(key)) return true;
+        if (value === null && (variable.kind === "continuous" || !activeCategoryKeys.has(key))) return true;
+        return false;
+    });
+}
+
 export async function runUnivariateJob(job: UnivariateJob): Promise<UnivariateJobResult> {
     try {
         if (!record(job.dictionary) || !record(job.config) || !record(job.samplingResult)) return fail("INVALID_JOB", "分析任务无效");
@@ -40,12 +56,15 @@ export async function runUnivariateJob(job: UnivariateJob): Promise<UnivariateJo
         if (job.dictionary.source !== source.source) return fail("SOURCE_MISMATCH", "变量字典对应的总体来源已变更");
         const dictionary = validateDictionary(job.dictionary, source.rows, source.source);
         if (!["simple", "systematic", "pps", "stratified"].includes(job.config.method)
-            || typeof job.config.field !== "string" || typeof job.config.weighted !== "boolean") return fail("INVALID_CONFIG", "分析配置无效");
+            || typeof job.config.field !== "string" || typeof job.config.weighted !== "boolean"
+            || (job.config.groupByField !== undefined && typeof job.config.groupByField !== "string")) return fail("INVALID_CONFIG", "分析配置无效");
 
         const matching = dictionary.variables.filter((variable) => variable.field === job.config.field);
         if (matching.length !== 1 || matching[0]?.kind === "identifier") return fail("INVALID_VARIABLE", "所选变量不在当前字典中或不用于分析");
 
-        const groupByField = job.config.groupByField?.trim() || undefined;
+        const groupByField = typeof job.config.groupByField === "string" && job.config.groupByField.trim().length > 0
+            ? job.config.groupByField
+            : undefined;
         const groupVariable = groupByField
             ? dictionary.variables.find((variable) => variable.field === groupByField)
             : undefined;
@@ -82,6 +101,7 @@ export async function runUnivariateJob(job: UnivariateJob): Promise<UnivariateJo
         let activeRows = source.rows;
         let activeIndices = indices as number[];
         let activeInclusionProbs = replay.result.inclusionProbabilities;
+        let cleanedRespondentRows: Array<Record<string, unknown>> | null = null;
 
         if (job.config.datasetMode === "cleaned_respondents") {
             if (!job.fieldworkResult || !job.questionnaire) {
@@ -126,6 +146,7 @@ export async function runUnivariateJob(job: UnivariateJob): Promise<UnivariateJo
             if (materialized.cleanedRows.length === 0) {
                 return fail("EMPTY_RESPONDENTS", "当前波次在质检清洗后无有效回收答卷，请调整清洗规则或扩充样本量");
             }
+            cleanedRespondentRows = materialized.cleanedRows;
             // Project masked respondent rows back onto a copy of population rows at their population indices
             activeRows = [...source.rows];
             materialized.cleanedIndices.forEach((popIdx, pos) => {
@@ -169,6 +190,17 @@ export async function runUnivariateJob(job: UnivariateJob): Promise<UnivariateJo
         let result: AnalysisResult;
         try {
             const weights = job.config.weighted ? calculateDesignWeights(design, current, activeIndices) : undefined;
+            if (job.config.weighted && job.config.datasetMode === "cleaned_respondents" && cleanedRespondentRows) {
+                const analyzedVariables = groupVariable ? [matching[0]!, groupVariable] : [matching[0]!];
+                const populationComplete = analyzedVariables.every((variable) => !hasVariableMissingValues(source.rows, variable));
+                const respondentHasMissing = analyzedVariables.some((variable) => hasVariableMissingValues(cleanedRespondentRows, variable));
+                if (populationComplete && respondentHasMissing) {
+                    return fail(
+                        "RESPONDENT_ITEM_MISSING",
+                        "有效回收答卷中该变量存在未绑定题目、受访者漏答或量程拦截缺失，不能直接套用完整抽样框设计权重；请切换为未加权描述或改用完整入样名单对照",
+                    );
+                }
+            }
             result = groupVariable
                 ? calculateCrossTab({
                     rows: activeRows,

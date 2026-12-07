@@ -36,11 +36,26 @@ mock.module("../ExperimentLayout", () => ({
     useExperiment: () => mockExperimentContext,
 }));
 
-let mockDownloadStudentFile = createApiClient("student").download;
+const passthroughClient = createApiClient("student");
+let mockDownloadStudentFile = passthroughClient.download;
 
 mock.module("../../api-client", () => ({
     experimentApi: mockExperimentApi,
     downloadStudentFile: (url: string, filename: string) => mockDownloadStudentFile(url, filename),
+    variablesApi: {
+        get: (taskId: number, signal?: AbortSignal) =>
+            passthroughClient.request(`/api/student/tasks/${taskId}/variables`, { signal }),
+    },
+    analysesApi: {
+        list: (taskId: number, signal?: AbortSignal) =>
+            passthroughClient.request(`/api/student/tasks/${taskId}/analyses`, { signal }),
+        create: (taskId: number, payload: unknown, signal?: AbortSignal) =>
+            passthroughClient.request(`/api/student/tasks/${taskId}/analyses`, {
+                method: "POST",
+                body: JSON.stringify(payload),
+                signal,
+            }),
+    },
 }));
 
 mock.module("sonner", () => ({

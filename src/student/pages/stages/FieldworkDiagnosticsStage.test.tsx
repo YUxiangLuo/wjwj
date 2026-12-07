@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { installDomGlobals } from "@/test-utils/dom";
+import { createApiClient } from "@/lib/api-client";
 import type { ExperimentData, ExperimentWaveView } from "@/domain/experiment/types";
 import { autoBindQuestionnaireVariables, evaluateQuestionnaireBurden, type MethodFieldworkDiagnostics } from "@/domain/fieldwork";
 import type { VariableDictionary } from "@/domain/variables/types";
@@ -23,8 +24,13 @@ mock.module("../ExperimentLayout", () => ({
     useExperiment: () => mockContextValue,
 }));
 
+const passthroughClient = createApiClient("student");
 mock.module("../../api-client", () => ({
     experimentApi: mockExperimentApi,
+    variablesApi: {
+        get: (taskId: number, signal?: AbortSignal) =>
+            passthroughClient.request(`/api/student/tasks/${taskId}/variables`, { signal }),
+    },
 }));
 
 mock.module("sonner", () => ({

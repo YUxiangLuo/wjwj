@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { installDomGlobals } from "@/test-utils/dom";
+import { createApiClient } from "@/lib/api-client";
 import type { ExperimentData, ExperimentWaveView } from "@/domain/experiment/types";
 import { autoBindQuestionnaireVariables, evaluateQuestionnaireBurden, type MethodFieldworkDiagnostics } from "@/domain/fieldwork";
 import type { SavedAnalysisView, VariableDictionary } from "@/domain/variables/types";
@@ -39,10 +40,25 @@ mock.module("../ExperimentLayout", () => ({
     useExperiment: () => mockContextValue,
 }));
 
+const passthroughClient = createApiClient("student");
 mock.module("../../api-client", () => ({
     experimentApi: mockExperimentApi,
     submissionsApi: {
         getByTask: mock(async () => ({ success: true, data: null })),
+    },
+    variablesApi: {
+        get: (taskId: number, signal?: AbortSignal) =>
+            passthroughClient.request(`/api/student/tasks/${taskId}/variables`, { signal }),
+    },
+    analysesApi: {
+        list: (taskId: number, signal?: AbortSignal) =>
+            passthroughClient.request(`/api/student/tasks/${taskId}/analyses`, { signal }),
+        create: (taskId: number, payload: unknown, signal?: AbortSignal) =>
+            passthroughClient.request(`/api/student/tasks/${taskId}/analyses`, {
+                method: "POST",
+                body: JSON.stringify(payload),
+                signal,
+            }),
     },
 }));
 

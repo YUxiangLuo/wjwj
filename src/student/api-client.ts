@@ -6,6 +6,8 @@ import type { CurrentStudent, StudentTask, TaskDetail, Announcement, SubmissionD
 export type { CurrentStudent, StudentTask, TopicAttachment, TaskDetail, Announcement, SubmissionDetail } from "@/domain/experiment/student-contracts";
 import type { AnalysisMetricsData } from "@/domain/experiment/analysis-types";
 export type { AnalysisNumericFieldMetrics, AnalysisCategoricalFieldMetrics, TargetMethodMetrics, TargetAnalysisMetrics, AnalysisMetricsData } from "@/domain/experiment/analysis-types";
+import type { AnalysisConfig, SavedAnalysisView, VariableDictionary } from "@/domain/variables/types";
+export type { AnalysisConfig, SavedAnalysisView, VariableDictionary } from "@/domain/variables/types";
 import type { CleaningConfig } from "@/domain/fieldwork";
 import { createApiClient } from "@/lib/api-client";
 export type { ApiResponse } from "@/lib/api-client";
@@ -32,8 +34,8 @@ export const authApi = {
 };
 
 export const tasksApi = {
-    list: () => request<StudentTask[]>("/api/student/tasks"),
-    get: (taskId: number) => request<TaskDetail>(`/api/student/tasks/${taskId}`),
+    list: (signal?: AbortSignal) => request<StudentTask[]>("/api/student/tasks", { signal }),
+    get: (taskId: number, signal?: AbortSignal) => request<TaskDetail>(`/api/student/tasks/${taskId}`, { signal }),
 };
 
 export const experimentApi = {
@@ -88,7 +90,37 @@ export const experimentApi = {
     ),
 };
 
-export const announcementsApi = { list: () => request<Announcement[]>("/api/student/announcements") };
+export const variablesApi = {
+    get: (taskId: number, signal?: AbortSignal) => request<{ dictionary: VariableDictionary | null }>(
+        `/api/student/tasks/${taskId}/variables`,
+        { signal },
+    ),
+};
+
+export interface CreateSavedAnalysisPayload {
+    requestId: string;
+    observedVersion: number;
+    config: AnalysisConfig;
+}
+
+export const analysesApi = {
+    list: (taskId: number, signal?: AbortSignal) => request<{ records: SavedAnalysisView[]; capacity: number }>(
+        `/api/student/tasks/${taskId}/analyses`,
+        { signal },
+    ),
+    create: (taskId: number, payload: CreateSavedAnalysisPayload, signal?: AbortSignal) => request<SavedAnalysisView>(
+        `/api/student/tasks/${taskId}/analyses`,
+        {
+            method: "POST",
+            body: JSON.stringify(payload),
+            signal,
+        },
+    ),
+};
+
+export const announcementsApi = {
+    list: (signal?: AbortSignal) => request<Announcement[]>("/api/student/announcements", { signal }),
+};
 
 export const submissionsApi = {
     getByTask: (taskId: number) => request<SubmissionDetail>(`/api/student/tasks/${taskId}/submission`),

@@ -34,15 +34,16 @@ export function getFrameFieldsFromMapping(fieldMapping: unknown): {
     identifierField?: string;
 } {
     const parsed = parseTopicFieldMapping(fieldMapping);
-    const raw = fieldMapping && typeof fieldMapping === "object" && !Array.isArray(fieldMapping)
-        ? (fieldMapping as Record<string, unknown>)
-        : {};
-    const identifierField = typeof raw.identifier === "string" && raw.identifier.trim()
-        ? raw.identifier.trim()
+    const identifierField = typeof parsed?.identifier === "string" && parsed.identifier.trim().length > 0
+        ? parsed.identifier
         : undefined;
     const frameSet = new Set<string>();
     if (identifierField) frameSet.add(identifierField);
-    for (const f of parsed?.stratified ?? []) frameSet.add(f);
+    if (Array.isArray(parsed?.stratified)) {
+        for (const f of parsed.stratified) {
+            if (typeof f === "string" && f.trim().length > 0) frameSet.add(f);
+        }
+    }
     return { frameFields: [...frameSet], identifierField };
 }
 

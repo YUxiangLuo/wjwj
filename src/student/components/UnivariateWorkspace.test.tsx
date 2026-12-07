@@ -217,4 +217,180 @@ describe("UnivariateWorkspace unbound variable notice & actionable weighted reco
         expect(activeCard.getAttribute("data-card-state")).toBe("active");
         expect(activeCard.className).toContain("border-l-primary");
     });
+
+    test("F-03 renders BOTH 1-click recovery buttons on RESPONDENT_ITEM_MISSING without triggering refreshRequired", async () => {
+        const postedPayloads: Array<Record<string, unknown>> = [];
+        globalThis.fetch = mock(async (input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            if (url.endsWith("/variables")) return Response.json({ success: true, data: { dictionary } });
+            if (url.endsWith("/analyses") && (!init?.method || init.method === "GET")) {
+                return Response.json({ success: true, data: { records: [], capacity: 20 } });
+            }
+            if (url.endsWith("/analyses") && init?.method === "POST") {
+                const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+                postedPayloads.push(body);
+                const cfg = body.config as { weighted?: boolean; datasetMode?: string };
+                if (cfg.weighted && cfg.datasetMode === "cleaned_respondents") {
+                    return Response.json({
+                        success: false,
+                        error: {
+                            code: "RESPONDENT_ITEM_MISSING",
+                            message: "有效回收答卷中该变量存在未绑定题目、受访者漏答或量程拦截缺失，不能直接套用完整抽样框设计权重；请切换为未加权描述或改用完整入样名单对照",
+                        },
+                    }, { status: 409 });
+                }
+                return Response.json({
+                    success: true,
+                    data: {
+                        id: postedPayloads.length,
+                        waveNumber: 2,
+                        config: body.config,
+                        variable: dictionary.variables[0]!,
+                        result: {
+                            kind: "numeric",
+                            weighted: Boolean(cfg.weighted),
+                            sampleCount: 20,
+                            validCount: 20,
+                            missingCount: 0,
+                            mean: 25,
+                            sampleStandardDeviation: cfg.weighted ? null : 4,
+                            min: cfg.weighted ? null : 15,
+                            max: cfg.weighted ? null : 35,
+                            q1: cfg.weighted ? null : 20,
+                            median: cfg.weighted ? null : 25,
+                            q3: cfg.weighted ? null : 30,
+                        },
+                        source: "dict-hash",
+                        dictionaryRevision: 1,
+                        samplingGeneration: 1,
+                        algorithmVersion: "business-analytics-v4",
+                        createdAt: "2026-12-07T00:00:00Z",
+                        stale: false,
+                    },
+                });
+            }
+            return Response.json({ success: true, data: {} });
+        }) as unknown as typeof fetch;
+
+        const onRefreshRequired = mock(() => undefined);
+        const view = render(
+            <UnivariateWorkspace
+                taskId={3}
+                observedVersion={5}
+                completedMethods={["stratified"]}
+                waves={[wave2]}
+                activeWaveNumber={2}
+                references={[]}
+                refreshRequired={false}
+                onReferencesChange={() => undefined}
+                onRefreshRequired={onRefreshRequired}
+            />,
+        );
+
+        await view.findByTestId("student-univariate-builder-card");
+        fireEvent.change(view.container.querySelector("#analysis-question-input")!, {
+            target: { value: "检验回收答卷单项缺失加权报错的双按钮恢复体验" },
+        });
+        fireEvent.keyDown(view.getByRole("combobox", { name: "选择目标分析变量" }), { key: "ArrowDown" });
+        const spendOpt = await waitFor(() => view.getByRole("option", { name: /增购预算/ }));
+        fireEvent.keyDown(spendOpt, { key: "Enter" });
+
+        const weightedSwitch = view.getByRole("switch");
+        fireEvent.click(weightedSwitch);
+        expect(weightedSwitch.getAttribute("aria-checked")).toBe("true");
+
+        // Trigger RESPONDENT_ITEM_MISSING under cleaned_respondents + weighted=true
+        fireEvent.click(view.getByTestId("student-univariate-run"));
+        const fixUnweightedBtn = await view.findByTestId("student-univariate-fix-unweighted");
+        const fixFullInvitedBtn = await view.findByTestId("student-univariate-fix-full-invited");
+        expect(fixUnweightedBtn.textContent).toContain("切换为未加权描述");
+        expect(fixFullInvitedBtn.textContent).toContain("切换为完整入样名单对照");
+        expect(onRefreshRequired).not.toHaveBeenCalled();
+
+        // Click 1-click switch to full_invited -> clears alert and sets datasetMode="full_invited"
+        fireEvent.click(fixFullInvitedBtn);
+        expect(view.queryByRole("alert")).toBeNull();
+        expect(view.getByRole("combobox", { name: "选择答卷数据集口径" }).textContent).toContain("完整入样名单");
+
+        // Re-select cleaned_respondents, trigger error again, and click 1-click unweighted button
+        fireEvent.keyDown(view.getByRole("combobox", { name: "选择答卷数据集口径" }), { key: "ArrowDown" });
+        const cleanedOpt = await waitFor(() => view.getByRole("option", { name: /质检清洗后有效回收答卷/ }));
+        fireEvent.keyDown(cleanedOpt, { key: "Enter" });
+        fireEvent.click(view.getByTestId("student-univariate-run"));
+
+        const fixUnweightedAgain = await view.findByTestId("student-univariate-fix-unweighted");
+        expect(view.getByTestId("student-univariate-fix-full-invited")).toBeTruthy();
+        fireEvent.click(fixUnweightedAgain);
+        expect(view.queryByRole("alert")).toBeNull();
+        expect(weightedSwitch.getAttribute("aria-checked")).toBe("false");
+    });
+
+    test("ignores stale initial load() responses when taskId changes or component unmounts mid-flight", async () => {
+        let resolveTask3Variables!: (res: Response) => void;
+        let task3Signal: AbortSignal | null | undefined;
+        const dictTask4: VariableDictionary = {
+            source: "dict-4",
+            revision: 2,
+            variables: [
+                { field: "arpu", label: "新任务ARPU值", unit: "元", kind: "continuous", categories: [], missing: [] },
+            ],
+        };
+
+        globalThis.fetch = mock((input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            if (url.includes("/tasks/3/variables")) {
+                task3Signal = init?.signal;
+                return new Promise<Response>((resolve) => {
+                    resolveTask3Variables = resolve;
+                });
+            }
+            if (url.includes("/tasks/3/analyses")) {
+                return Promise.resolve(Response.json({ success: true, data: { records: [], capacity: 20 } }));
+            }
+            if (url.includes("/tasks/4/variables")) {
+                return Promise.resolve(Response.json({ success: true, data: { dictionary: dictTask4 } }));
+            }
+            if (url.includes("/tasks/4/analyses")) {
+                return Promise.resolve(Response.json({ success: true, data: { records: [], capacity: 15 } }));
+            }
+            return Promise.resolve(Response.json({ success: true, data: {} }));
+        }) as unknown as typeof fetch;
+
+        const view = render(
+            <UnivariateWorkspace
+                taskId={3}
+                observedVersion={1}
+                completedMethods={["simple"]}
+                references={[]}
+                refreshRequired={false}
+                onReferencesChange={() => undefined}
+                onRefreshRequired={() => undefined}
+            />,
+        );
+
+        expect(view.getByRole("status").textContent).toContain("正在加载");
+
+        // Switch to taskId=4 while taskId=3 variables request is still pending
+        view.rerender(
+            <UnivariateWorkspace
+                taskId={4}
+                observedVersion={1}
+                completedMethods={["simple"]}
+                references={[]}
+                refreshRequired={false}
+                onReferencesChange={() => undefined}
+                onRefreshRequired={() => undefined}
+            />,
+        );
+
+        expect(task3Signal?.aborted).toBe(true);
+        await view.findByTestId("student-univariate-builder-card");
+        expect(view.container.textContent).toContain("容量 0/15");
+
+        // Late resolution of stale taskId=3 request must not overwrite taskId=4 dictionary or capacity
+        resolveTask3Variables(Response.json({ success: true, data: { dictionary: null } }));
+        await new Promise((r) => setTimeout(r, 10));
+        expect(view.queryByTestId("student-univariate-builder-card")).not.toBeNull();
+        expect(view.container.textContent).toContain("容量 0/15");
+    });
 });

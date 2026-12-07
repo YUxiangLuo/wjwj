@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { ComponentProps } from "react";
 import { installDomGlobals } from "@/test-utils/dom";
+import { createApiClient } from "@/lib/api-client";
 import type { AnalysisConfig, SavedAnalysisView } from "@/domain/variables/types";
 
 // Mirror the DOM bootstrap used by the immersive preview tests: testing-library
@@ -24,8 +25,26 @@ let mockContext: {
     refreshRequired: boolean; requireRefresh: () => void; completeStage: () => Promise<boolean>;
 };
 
+const passthroughClient = createApiClient("student");
 mock.module("../ExperimentLayout", () => ({ useExperiment: () => mockContext }));
-mock.module("../../api-client", () => ({ experimentApi: mockExperimentApi, downloadStudentFile: async () => ({ success: true }) }));
+mock.module("../../api-client", () => ({
+    experimentApi: mockExperimentApi,
+    downloadStudentFile: async () => ({ success: true }),
+    variablesApi: {
+        get: (taskId: number, signal?: AbortSignal) =>
+            passthroughClient.request(`/api/student/tasks/${taskId}/variables`, { signal }),
+    },
+    analysesApi: {
+        list: (taskId: number, signal?: AbortSignal) =>
+            passthroughClient.request(`/api/student/tasks/${taskId}/analyses`, { signal }),
+        create: (taskId: number, payload: unknown, signal?: AbortSignal) =>
+            passthroughClient.request(`/api/student/tasks/${taskId}/analyses`, {
+                method: "POST",
+                body: JSON.stringify(payload),
+                signal,
+            }),
+    },
+}));
 mock.module("sonner", () => ({ toast: { error: mock(() => undefined), success: mock(() => undefined) } }));
 mock.module("@/components/RichTextEditor", () => ({
     RichTextEditor: ({ value, dataTestId }: { value: string; dataTestId?: string }) => <div data-testid={dataTestId} dangerouslySetInnerHTML={{ __html: value }} />,

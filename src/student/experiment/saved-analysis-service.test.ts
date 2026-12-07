@@ -50,6 +50,8 @@ test("C-05 createSavedAnalysis maps REPLAY_MISMATCH and INVALID_SAMPLE worker er
             [],           // second call: existing(db)
             [contextRow], // third call: ownedAnalysisContext
             [],           // third call: existing(db)
+            [contextRow], // fourth call: ownedAnalysisContext
+            [],           // fourth call: existing(db)
         ],
     });
     mock.module("../../db", () => ({ db }));
@@ -93,9 +95,21 @@ test("C-05 createSavedAnalysis maps REPLAY_MISMATCH and INVALID_SAMPLE worker er
         message: "样本索引或样本量无效",
     });
 
+    nextWorkerError = new WorkerServiceError(
+        "RESPONDENT_ITEM_MISSING",
+        "有效回收答卷中该变量存在未绑定题目、受访者漏答或量程拦截缺失，不能直接套用完整抽样框设计权重；请切换为未加权描述或改用完整入样名单对照",
+        500,
+    );
+    const respondentMissingErr = await createSavedAnalysis(2, 1, 5, makeBody("req-resp-missing-0003")).catch((e: unknown) => e);
+    expect(respondentMissingErr).toBeInstanceOf(AnalysisConflict);
+    expect(respondentMissingErr).toMatchObject({
+        code: "RESPONDENT_ITEM_MISSING",
+        status: 409,
+    });
+
     // Unexpected infrastructure worker errors (e.g. UNIVARIATE_TIMEOUT 503) remain unmasked
     nextWorkerError = new WorkerServiceError("UNIVARIATE_TIMEOUT", "分析计算等待或计算超时，请稍后重试", 503);
-    const timeoutErr = await createSavedAnalysis(2, 1, 5, makeBody("req-timeout-0003")).catch((e: unknown) => e);
+    const timeoutErr = await createSavedAnalysis(2, 1, 5, makeBody("req-timeout-0004")).catch((e: unknown) => e);
     expect(timeoutErr).not.toBeInstanceOf(AnalysisConflict);
     expect(timeoutErr).toMatchObject({ code: "UNIVARIATE_TIMEOUT", status: 503 });
 });

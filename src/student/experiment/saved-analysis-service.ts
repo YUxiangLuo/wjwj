@@ -211,6 +211,7 @@ export async function createSavedAnalysis(studentId: number, classId: number, ta
                 "MISSING_FIELDWORK",
                 "EMPTY_RESPONDENTS",
                 "EMPTY_STRATUM_RESPONDENTS",
+                "RESPONDENT_ITEM_MISSING",
                 "INVALID_GROUP_VARIABLE",
                 "REPLAY_MISMATCH",
                 "INVALID_SAMPLE",

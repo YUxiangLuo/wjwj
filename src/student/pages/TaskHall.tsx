@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
     FileText,
@@ -345,41 +345,65 @@ export function TaskHall() {
     const [announcements, setAnnouncements] = useState<Announcement[]>([]);
     const [showAnnouncements, setShowAnnouncements] = useState(false);
     const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement | null>(null);
+    const mountedRef = useRef(true);
+    const taskLoadGenRef = useRef(0);
+    const taskAbortRef = useRef<AbortController | null>(null);
 
     async function loadTasks() {
+        const gen = ++taskLoadGenRef.current;
+        taskAbortRef.current?.abort();
+        const controller = new AbortController();
+        taskAbortRef.current = controller;
         setLoading(true);
         setTaskError(false);
         try {
-            const res = await tasksApi.list();
+            const res = await tasksApi.list(controller.signal);
+            if (!mountedRef.current || gen !== taskLoadGenRef.current || controller.signal.aborted) return;
             if (res.success && res.data) {
                 setTasks(res.data);
             } else {
                 setTaskError(true);
             }
         } catch (error) {
+            if (!mountedRef.current || gen !== taskLoadGenRef.current || controller.signal.aborted) return;
             console.error("Failed to load tasks:", error);
             setTaskError(true);
         } finally {
-            setLoading(false);
+            if (mountedRef.current && gen === taskLoadGenRef.current && !controller.signal.aborted) {
+                setLoading(false);
+            }
         }
     }
 
     useEffect(() => {
-        loadTasks();
+        mountedRef.current = true;
+        void loadTasks();
+        return () => {
+            mountedRef.current = false;
+            taskAbortRef.current?.abort();
+        };
     }, []);
 
     useEffect(() => {
+        let active = true;
+        const controller = new AbortController();
         async function loadAnnouncements() {
             try {
-                const res = await announcementsApi.list();
+                const res = await announcementsApi.list(controller.signal);
+                if (!active || controller.signal.aborted) return;
                 if (res.success && res.data) {
                     setAnnouncements(res.data);
                 }
             } catch (error) {
+                if (!active || controller.signal.aborted) return;
                 console.error("Failed to load announcements:", error);
             }
         }
-        loadAnnouncements();
+        void loadAnnouncements();
+        return () => {
+            active = false;
+            controller.abort();
+        };
     }, []);
 
     const latestAnnouncement = announcements[0] ?? null;

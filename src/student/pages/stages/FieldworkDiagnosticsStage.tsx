@@ -18,8 +18,7 @@ import { ConfidenceIntervalPlot } from "@/components/charts/ConfidenceIntervalPl
 import { ADJUSTMENT_ACTION_LABELS, ADJUSTMENT_ISSUE_LABELS, inferTargetUnitFromExperiment } from "@/components/WaveLoopSnapshot";
 import { StageActions } from "../../components/StageActions";
 import { useExperiment } from "../ExperimentLayout";
-import { experimentApi } from "../../api-client";
-import { createApiClient } from "@/lib/api-client";
+import { experimentApi, variablesApi } from "../../api-client";
 import { readExperimentDraft, useExperimentDraft } from "../../experiment/experiment-draft";
 import type { VariableDictionary } from "@/domain/variables/types";
 import {
@@ -32,8 +31,6 @@ import {
 } from "@/domain/fieldwork";
 import { SAMPLING_METHODS, type SamplingMethod } from "@/lib/sampling-policy";
 import { formatStatistic } from "@/utils/statistic-format";
-
-const studentClient = createApiClient("student");
 
 const METHOD_NAMES: Record<SamplingMethod, string> = {
     simple: "简单随机抽样",
@@ -135,7 +132,7 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
     useEffect(() => {
         if (!taskId || isPct || syncInferredUnit) return;
         const controller = new AbortController();
-        studentClient.request<{ dictionary: VariableDictionary | null }>(`/api/student/tasks/${taskId}/variables`, { signal: controller.signal })
+        variablesApi.get(taskId, controller.signal)
             .then((res) => { if (res.success) setDictionary(res.data?.dictionary ?? null); })
             .catch(() => undefined);
         return () => controller.abort();

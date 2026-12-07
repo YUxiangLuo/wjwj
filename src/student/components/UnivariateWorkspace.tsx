@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BarChart3, CheckCircle2, Layers, Loader2, RefreshCw } from "lucide-react";
-import { createApiClient } from "@/lib/api-client";
 import { createRequestId } from "@/lib/request-id";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,8 +14,8 @@ import type { AnalysisConfig, SavedAnalysisView, VariableDictionary } from "@/do
 import type { ExperimentWaveView } from "@/domain/experiment/types";
 import { isCompletedSamplingResult, SAMPLING_METHODS } from "@/lib/sampling-policy";
 import { shortSourceHash } from "@/student/pages/stages/analysis-utils";
+import { analysesApi, variablesApi } from "../api-client";
 
-const client = createApiClient("student");
 const methods = { simple: "简单随机抽样", systematic: "系统抽样", pps: "PPS抽样", stratified: "分层抽样" } as const;
 const signature = (config: AnalysisConfig) => JSON.stringify(config);
 
@@ -66,6 +65,9 @@ export function UnivariateWorkspace({
     const [running, setRunning] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const pending = useRef<{ signature: string; requestId: string } | null>(null);
+    const mountedRef = useRef(true);
+    const loadGenRef = useRef(0);
+    const loadAbortRef = useRef<AbortController | null>(null);
 
     const variables = useMemo(() => dictionary?.variables.filter(item => item.kind !== "identifier") ?? [], [dictionary]);
     const groupingVariables = useMemo(
@@ -87,27 +89,49 @@ export function UnivariateWorkspace({
     }, [waves, effectiveWaveNumber, completedMethods]);
 
     const load = async () => {
+        const gen = ++loadGenRef.current;
+        loadAbortRef.current?.abort();
+        const controller = new AbortController();
+        loadAbortRef.current = controller;
         setLoading(true);
         setError(null);
-        const [dictionaryResponse, analysesResponse] = await Promise.all([
-            client.request<{ dictionary: VariableDictionary | null }>(`/api/student/tasks/${taskId}/variables`),
-            client.request<{ records: SavedAnalysisView[]; capacity: number }>(`/api/student/tasks/${taskId}/analyses`),
-        ]);
-        setLoading(false);
-        setDictionary(dictionaryResponse.data?.dictionary ?? null);
-        if (analysesResponse.success) {
-            setRecords(analysesResponse.data?.records ?? []);
-            setCapacity(analysesResponse.data?.capacity ?? 20);
-            setAnalysesLoaded(true);
-        }
-        if (!dictionaryResponse.success || !analysesResponse.success) {
-            setError(dictionaryResponse.error?.message ?? analysesResponse.error?.message ?? "分析工作区加载失败");
+        try {
+            const [dictionaryResponse, analysesResponse] = await Promise.all([
+                variablesApi.get(taskId, controller.signal),
+                analysesApi.list(taskId, controller.signal),
+            ]);
+            if (!mountedRef.current || gen !== loadGenRef.current || controller.signal.aborted) return;
+            setLoading(false);
+            setDictionary(dictionaryResponse.data?.dictionary ?? null);
+            if (analysesResponse.success) {
+                setRecords(analysesResponse.data?.records ?? []);
+                setCapacity(analysesResponse.data?.capacity ?? 20);
+                setAnalysesLoaded(true);
+            }
+            if (!dictionaryResponse.success || !analysesResponse.success) {
+                setError(dictionaryResponse.error?.message ?? analysesResponse.error?.message ?? "分析工作区加载失败");
+            }
+        } catch {
+            if (!mountedRef.current || gen !== loadGenRef.current || controller.signal.aborted) return;
+            setLoading(false);
+            setError("分析工作区加载失败");
         }
     };
 
     useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+            loadAbortRef.current?.abort();
+        };
+    }, []);
+
+    useEffect(() => {
         setAnalysesLoaded(false);
         void load();
+        return () => {
+            loadAbortRef.current?.abort();
+        };
     }, [taskId]);
 
     useEffect(() => {
@@ -184,14 +208,12 @@ export function UnivariateWorkspace({
             if (!pending.current || pending.current.signature !== key) {
                 pending.current = { signature: key, requestId: createRequestId() };
             }
-            const response = await client.request<SavedAnalysisView>(`/api/student/tasks/${taskId}/analyses`, {
-                method: "POST",
-                body: JSON.stringify({
-                    requestId: pending.current.requestId,
-                    observedVersion,
-                    config: payloadConfig,
-                }),
+            const response = await analysesApi.create(taskId, {
+                requestId: pending.current.requestId,
+                observedVersion,
+                config: payloadConfig,
             });
+            if (!mountedRef.current) return;
             if (!response.success || !response.data) {
                 const conflict = ["VERSION_CONFLICT", "SOURCE_CONFLICT", "DICTIONARY_CONFLICT", "SAMPLING_CONFLICT"].includes(response.error?.code ?? "");
                 if (conflict) {
@@ -204,9 +226,13 @@ export function UnivariateWorkspace({
             setRecords(current => [response.data!, ...current.filter(item => item.id !== response.data!.id)]);
             pending.current = null;
         } catch {
-            setError("执行失败，配置已保留，可以重新执行；若仍失败，请刷新页面或更换浏览器。");
+            if (mountedRef.current) {
+                setError("执行失败，配置已保留，可以重新执行；若仍失败，请刷新页面或更换浏览器。");
+            }
         } finally {
-            setRunning(false);
+            if (mountedRef.current) {
+                setRunning(false);
+            }
         }
     };
 
@@ -256,11 +282,13 @@ export function UnivariateWorkspace({
 
     if (loading) return <p role="status" className="py-8 text-label text-muted-foreground">正在加载商务客群与单变量分析工作台…</p>;
 
-    const canOfferUnweightedFix = Boolean(error && config.weighted && (error.includes("加权") || error.includes("分层")));
+    const canOfferUnweightedFix = Boolean(
+        error && config.weighted && (error.includes("加权") || error.includes("权重") || error.includes("分层")),
+    );
     const canOfferFullInvitedFix = Boolean(
         error
         && (config.datasetMode ?? "cleaned_respondents") === "cleaned_respondents"
-        && (error.includes("发放回收") || error.includes("有效回收答卷")),
+        && (error.includes("发放回收") || error.includes("有效回收答卷") || error.includes("完整入样名单")),
     );
 
     return (
