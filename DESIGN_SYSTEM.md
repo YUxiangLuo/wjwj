@@ -110,7 +110,7 @@
 - **按需注册内核（[echarts-core.ts](src/components/charts/echarts-core.ts)）**：业务代码严禁直接裸引 `"echarts"` 全量入口，必须从 `@/components/charts/echarts-core`、`@/components/charts/echarts-theme` 与 `@/components/charts/EChartBox` 导入。
 - **实时 CSS Token 桥接（[echarts-theme.ts](src/components/charts/echarts-theme.ts)）**：`getExecutiveChartTokens()` 实时读取 `document.documentElement` 计算样式中的 `--chart-1..8`、`--primary`、`--tertiary` 及 MD3 语义表面/描边色（自动响应 `<html data-portal="...">`），并在 HappyDOM 无头单测环境下提供与 [styles/theme.css](styles/theme.css) `:root` 完全一致的 hex 回退。
 - **教师端图表防撞色守卫（[PortalAnalyticsCharts.tsx](src/components/charts/PortalAnalyticsCharts.tsx)）**：`TeacherActiveTasksStructureCard` 中被动“进行中/未交”堆叠柱映射为中性灰蓝 `--chart-1`（`#5f6368`），避免与教师端 Material Teal（`#006a71`）品牌主色发生语义混淆。
-- **双通道无障碍结构（[EChartBox.tsx](src/components/charts/EChartBox.tsx)）**：外层声明 `role="img"` 与中文 `ariaLabel`，内部 `<svg>` 标记 `aria-hidden="true" focusable="false"`，同级 `.sr-only` 输出语义化数据摘要。
+- **双通道无障碍结构（[EChartBox.tsx](src/components/charts/EChartBox.tsx)）**：外层声明 `role="img"` 与中文 `ariaLabel`，内部 `<svg>` 标记 `aria-hidden="true" focusable="false"`；独立图表通过传入 `srSummary` 渲染同级 `.sr-only` 语义化数据摘要，而共享同一数据集的并排配对图表或紧邻可见语义化 HTML `<table>` 的图表则省略重复的 `.sr-only` 表格，避免读屏软件双重播报。
 
 ### `--chart-1..8` Pareto 色弱友好（CVD-Safe）色板映射
 
@@ -127,7 +127,7 @@
 
 ### 全平台图表目录
 
-- **学生端外勤与多波次推断图表**：[FieldworkFunnelChart.tsx](src/components/charts/FieldworkFunnelChart.tsx)、[ConfidenceIntervalPlot.tsx](src/components/charts/ConfidenceIntervalPlot.tsx)、[StratumComparisonChart.tsx](src/components/charts/StratumComparisonChart.tsx)、[WaveDeltaScorecard.tsx](src/components/charts/WaveDeltaScorecard.tsx)、[WaveLoopSnapshot.tsx](src/components/WaveLoopSnapshot.tsx)、[CostPrecisionChart.tsx](src/student/components/CostPrecisionChart.tsx)、Stage 5 [AnalysisReport.tsx](src/student/pages/stages/AnalysisReport.tsx) 与 [AnalysisResultChart.tsx](src/components/charts/AnalysisResultChart.tsx)。
+- **学生端外勤与多波次推断图表**：V2 活动阶段渲染多波次外勤漏斗 [FieldworkFunnelChart.tsx](src/components/charts/FieldworkFunnelChart.tsx)、置信区间森林图 [ConfidenceIntervalPlot.tsx](src/components/charts/ConfidenceIntervalPlot.tsx)、分层结构对比图 [StratumComparisonChart.tsx](src/components/charts/StratumComparisonChart.tsx)、多轮改进记分卡 [WaveDeltaScorecard.tsx](src/components/charts/WaveDeltaScorecard.tsx)、波次闭环快照 [WaveLoopSnapshot.tsx](src/components/WaveLoopSnapshot.tsx)、Stage 5 [AnalysisReport.tsx](src/student/pages/stages/AnalysisReport.tsx) 与 [AnalysisResultChart.tsx](src/components/charts/AnalysisResultChart.tsx)；另保留独立样本量规划图表组件 [CostPrecisionChart.tsx](src/student/components/CostPrecisionChart.tsx)。
 - **教师端与管理端门户分析图表（[PortalAnalyticsCharts.tsx](src/components/charts/PortalAnalyticsCharts.tsx)）**：[TaskProgressDetail.tsx](src/teacher/pages/TaskProgressDetail.tsx)、[GradeExport.tsx](src/teacher/pages/GradeExport.tsx)、[Teacher/Dashboard.tsx](src/teacher/pages/Dashboard.tsx)、[Admin/Dashboard.tsx](src/admin/pages/Dashboard.tsx)。
 
 ---
