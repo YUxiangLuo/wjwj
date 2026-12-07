@@ -2,13 +2,15 @@ import { and, asc, count, eq, inArray } from "drizzle-orm";
 import { validateDatabaseConfirmation } from "../src/db/destructive-confirmation";
 import { experiment, task, teacher, topic } from "../src/db/schema";
 import { acquireStorageMutationLock } from "../src/db/storage-mutation-lock";
-import { DOGFOOD_NAMES } from "../src/db/seeds/dogfood-fixtures";
-import { happinessFieldMapping } from "../src/db/seeds/happiness-topic";
+import { DOGFOOD_NAMES, HAPPINESS_POPULATION_PATH } from "../src/db/seeds/dogfood-fixtures";
+import { teaPricingFieldMapping } from "../src/db/seeds/happiness-topic";
 import { validateDictionary } from "../src/domain/variables/dictionary";
 import { canonicalJson, readVariableSource } from "../src/server/variable-source";
 
-// Repair only the known v2 mapping during a maintenance window. Unlike the
-// refresh script this never resets progress, changes files or revokes sessions.
+const EXPECTED_TEA_PRICING_SEED_PATH: typeof HAPPINESS_POPULATION_PATH = "/storage/topics/seed-population-tea-pricing-v1.xlsx";
+
+// Repair only the known tea-pricing flagship topic mapping ("门店小程序体验评分" moved from numeric to others)
+// during a maintenance window. Unlike the refresh script, this never resets progress, changes files, or revokes sessions.
 async function repair() {
     if (process.env.DEMO_MODE !== "1") throw new Error("仅允许在 DEMO_MODE=1 的演示环境修复");
     const args = process.argv.slice(2);
@@ -21,8 +23,8 @@ async function repair() {
         if (confirmation) throw new Error(confirmation);
     }
 
-    // The only accepted predecessor differs in this one field's planning role.
-    const oldMapping = structuredClone(happinessFieldMapping);
+    // The only accepted predecessor placed blank-capable "门店小程序体验评分" in numeric instead of others.
+    const oldMapping = structuredClone(teaPricingFieldMapping);
     oldMapping.numeric.push("门店小程序体验评分");
     oldMapping.others = oldMapping.others.filter(field => field !== "门店小程序体验评分");
 
@@ -36,7 +38,7 @@ async function repair() {
             }).from(topic).innerJoin(teacher, eq(teacher.id, topic.teacherId))
                 .where(and(eq(topic.name, DOGFOOD_NAMES.topicA), eq(teacher.employeeId, "T001")))
                 .for("update", { of: topic });
-            if (matches.length !== 1) throw new Error("必须恰好匹配 T001 的一个青年幸福感演示课题");
+            if (matches.length !== 1) throw new Error(`必须恰好匹配 T001 的一个旗舰演示课题（${DOGFOOD_NAMES.topicA}）`);
             const selected = matches[0]!;
             // Parent locks also block new task/experiment inserts through FKs.
             const tasks = await tx.select({ id: task.id }).from(task)
@@ -47,9 +49,9 @@ async function repair() {
                 : [{ value: 0 }];
             const experimentCount = existing!.value;
             const isOld = canonicalJson(selected.mapping) === canonicalJson(oldMapping);
-            const isFixed = canonicalJson(selected.mapping) === canonicalJson(happinessFieldMapping);
+            const isFixed = canonicalJson(selected.mapping) === canonicalJson(teaPricingFieldMapping);
             const blockedReasons: string[] = [];
-            if (selected.path !== "/storage/topics/seed-population-youth-happiness-v2.xlsx") blockedReasons.push("总体文件不是已知 v2 seed 路径，拒绝覆盖");
+            if (selected.path !== EXPECTED_TEA_PRICING_SEED_PATH) blockedReasons.push("总体文件不是已知茶饮定价 seed 路径，拒绝覆盖");
             if (!isOld && !isFixed) blockedReasons.push("字段映射不是已知旧版或修复版，拒绝覆盖教师自定义内容");
 
             let nextDictionary: typeof selected.dictionary = null;
@@ -61,7 +63,7 @@ async function repair() {
                     if (isOld) {
                         if (experimentCount > 0) blockedReasons.push("课题已有学生实验，来源修复会使已有绑定或分析过期；拒绝修改且保留全部进度");
                         if (selected.revision >= 2_147_483_647) blockedReasons.push("变量字典修订号已达到数据库上限");
-                        const next = await readVariableSource(selected.path!, happinessFieldMapping);
+                        const next = await readVariableSource(selected.path!, teaPricingFieldMapping);
                         if (next.fileHash !== current.fileHash) throw new Error("校验期间总体文件发生变化，请停止写入后重试");
                         if (next.source === current.source) throw new Error("角色修复未改变数据来源摘要，拒绝执行");
                         nextDictionary = validateDictionary({
@@ -81,7 +83,7 @@ async function repair() {
             if (!apply || blockedReasons.length || isFixed) return summary;
             if (!nextDictionary) throw new Error("缺少已验证的新变量字典");
             const updated = await tx.update(topic).set({
-                fieldMapping: happinessFieldMapping,
+                fieldMapping: teaPricingFieldMapping,
                 variableDictionary: nextDictionary,
                 variableRevision: nextDictionary.revision,
                 updatedAt: new Date(),

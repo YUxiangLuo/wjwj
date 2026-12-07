@@ -1963,6 +1963,38 @@ export function AnalysisReport({ onPrev, onSubmit }: AnalysisReportProps) {
                                                 height={320}
                                                 fallbackWidth={720}
                                                 ariaLabel="多抽样方法多变量总体偏差轮廓雷达图"
+                                                srSummary={
+                                                    <table aria-label="多抽样方法多变量总体偏差轮廓汇总表">
+                                                        <thead>
+                                                            <tr>
+                                                                <th scope="col">评价变量</th>
+                                                                {representSeries.map((seriesItem) => (
+                                                                    <th key={seriesItem.key} scope="col">
+                                                                        {seriesItem.label}
+                                                                    </th>
+                                                                ))}
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {[
+                                                                ...representativenessRows.numeric.map((row) => ({ ...row, unit: "%" })),
+                                                                ...representativenessRows.categorical.map((row) => ({ ...row, unit: "百分点" })),
+                                                            ]
+                                                                .slice(0, 8)
+                                                                .map((metric) => (
+                                                                    <tr key={metric.label}>
+                                                                        <th scope="row">{metric.label}</th>
+                                                                        {representSeries.map((seriesItem) => (
+                                                                            <td key={`${metric.label}-${seriesItem.key}`}>
+                                                                                {formatStatistic(metric.values[seriesItem.key] ?? 0, 2)}
+                                                                                {metric.unit}
+                                                                            </td>
+                                                                        ))}
+                                                                    </tr>
+                                                                ))}
+                                                        </tbody>
+                                                    </table>
+                                                }
                                             />
                                         </div>
                                     )}
