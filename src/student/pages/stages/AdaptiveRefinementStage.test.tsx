@@ -631,7 +631,7 @@ describe("Stage 4 AdaptiveRefinementStage step-flow, proportion validation & dis
                 stratified: { ...stratDiag, invitedCount: 100, cleanedValidCount: 40 },
             },
         });
-        mockContextValue.experiment = {
+        const exp = {
             id: 499,
             taskId: 4,
             version: 6,
@@ -651,6 +651,16 @@ describe("Stage 4 AdaptiveRefinementStage step-flow, proportion validation & dis
             samplingResults: wave2.samplingResults,
             reportContent: null,
         } as unknown as ExperimentData;
+        mockContextValue = {
+            experiment: exp,
+            populationSize: 200,
+            isSaving: false,
+            refreshRequired: false,
+            requireRefresh: () => undefined,
+            updateExperiment: (next) => { mockContextValue.experiment = next; },
+            reloadExperiment: async () => undefined,
+            completeStage: async () => true,
+        };
 
         const view = render(<AdaptiveRefinementStage onPrev={() => undefined} />);
         await waitFor(() => expect(view.queryByTestId("student-refinement-import-empirical") !== null).toBe(true));

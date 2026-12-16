@@ -2198,7 +2198,7 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                 <Button
                                     data-testid="teacher-topic-finish"
                                     onClick={() => void runAction(onSaveWeights)}
-                                    disabled={busy || (!isPublishedTopic && !step7WeightsValid)}
+                                    disabled={busy}
                                 >
                                     {isPublishedTopic ? "关闭" : "完成"}
                                 </Button>
