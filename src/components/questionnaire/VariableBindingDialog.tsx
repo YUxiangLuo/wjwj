@@ -193,10 +193,11 @@ export function VariableBindingDialog({ open, onOpenChange, question, dictionary
                                         <SelectContent>
                                             {syncableVariables.map(variable => {
                                                 const catCount = bindingCategories(variable).length;
+                                                const distinctField = variable.label.trim() !== variable.field.trim();
                                                 const otherQNum = otherBoundFields?.get(variable.field);
                                                 return (
                                                     <SelectItem key={variable.field} value={variable.field}>
-                                                        {variable.label}（{variable.field} · {catCount} 类）{otherQNum ? ` · 已在 Q${otherQNum} 绑定` : ""}
+                                                        {variable.label}（{distinctField ? `${variable.field} · ` : ""}{catCount} 类）{otherQNum ? ` · 已在 Q${otherQNum} 绑定` : ""}
                                                     </SelectItem>
                                                 );
                                             })}
@@ -226,6 +227,7 @@ export function VariableBindingDialog({ open, onOpenChange, question, dictionary
                                         </SelectTrigger>
                                         <SelectContent>
                                             {candidates.map(variable => {
+                                                const distinctField = variable.label.trim() !== variable.field.trim();
                                                 const otherQNum = otherBoundFields?.get(variable.field);
                                                 return (
                                                     <SelectItem
@@ -233,7 +235,7 @@ export function VariableBindingDialog({ open, onOpenChange, question, dictionary
                                                         value={variable.field}
                                                         disabled={fields.some((field, i) => i !== index && field === variable.field)}
                                                     >
-                                                        {variable.label}（{variable.field}）{otherQNum ? ` · 已在 Q${otherQNum} 绑定` : ""}
+                                                        {variable.label}{distinctField ? `（${variable.field}）` : ""}{otherQNum ? ` · 已在 Q${otherQNum} 绑定` : ""}
                                                     </SelectItem>
                                                 );
                                             })}
@@ -307,10 +309,11 @@ export function VariableBindingDialog({ open, onOpenChange, question, dictionary
                                             <SelectContent>
                                                 {syncableVariables.map(variable => {
                                                     const catCount = bindingCategories(variable).length;
+                                                    const distinctField = variable.label.trim() !== variable.field.trim();
                                                     const otherQNum = otherBoundFields?.get(variable.field);
                                                     return (
                                                         <SelectItem key={variable.field} value={variable.field}>
-                                                            {variable.label}（{variable.field} · {catCount} 类）{otherQNum ? ` · 已在 Q${otherQNum} 绑定` : ""}
+                                                            {variable.label}（{distinctField ? `${variable.field} · ` : ""}{catCount} 类）{otherQNum ? ` · 已在 Q${otherQNum} 绑定` : ""}
                                                         </SelectItem>
                                                     );
                                                 })}

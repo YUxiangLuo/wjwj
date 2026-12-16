@@ -84,3 +84,33 @@ test("root and template routes enforce GET/HEAD and include Allow + security hea
     expect(headRes.headers.get("cache-control")).toBe("public, max-age=86400");
     expect(await headRes.text()).toBe("");
 });
+
+test("fallbackNotFoundRoute attaches security headers to unmatched non-API and API paths", async () => {
+    mock.module("../db", () => ({ db: {}, closeDatabase: async () => undefined }));
+    const { fallbackNotFoundRoute } = await import(`../index.ts?fallback-routes=${crypto.randomUUID()}`);
+
+    const page404 = fallbackNotFoundRoute(new Request("https://example.com/unknown/deep/path"));
+    expect(page404.status).toBe(404);
+    expect(page404.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(page404.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    expect(page404.headers.get("content-security-policy")).toContain("default-src 'self'");
+
+    const api404 = fallbackNotFoundRoute(new Request("https://example.com/api/demo/student-credential"));
+    expect(api404.status).toBe(404);
+    expect(api404.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(api404.headers.get("cache-control")).toBe("no-store, private");
+    expect(await api404.json()).toEqual({
+        success: false,
+        error: { code: "NOT_FOUND", message: "接口不存在" },
+    });
+
+    const apiHead404 = fallbackNotFoundRoute(new Request("https://example.com/api/nonexistent", { method: "HEAD" }));
+    expect(apiHead404.status).toBe(404);
+    expect(apiHead404.headers.get("cache-control")).toBe("no-store, private");
+    expect(await apiHead404.text()).toBe("");
+
+    const apiCsrf403 = fallbackNotFoundRoute(new Request("https://example.com/api/nonexistent", { method: "POST" }));
+    expect(apiCsrf403.status).toBe(403);
+    expect(apiCsrf403.headers.get("cache-control")).toBe("no-store, private");
+    expect(apiCsrf403.headers.get("x-content-type-options")).toBe("nosniff");
+});

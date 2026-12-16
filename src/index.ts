@@ -14,7 +14,7 @@ import { analysisService } from "./student/experiment/analysis-service";
 import { populationStatsService } from "./student/experiment/population-stats-service";
 import { univariateService } from "./student/experiment/univariate-service";
 import { acceptsGzip, createGzipCache } from "./server/asset-gzip";
-import { buildResponseHeaders, handleServerError, validateApiRequest, withPrivateApiHeaders } from "./server/http";
+import { buildResponseHeaders, error, handleServerError, validateApiRequest, withPrivateApiHeaders } from "./server/http";
 import type { RouteDefinition, RouteHandler } from "./server/route-types";
 import { resolveDemoMode } from "./lib/demo-mode";
 import { createDemoStudentRoutes } from "./server/demo-student";
@@ -211,6 +211,17 @@ export async function templateRoute(req: RouteRequest) {
   return securedResponse(file, { headers });
 }
 
+export function fallbackNotFoundRoute(req: Request) {
+  const pathname = new URL(req.url).pathname;
+  if (pathname === "/api" || pathname.startsWith("/api/")) {
+    const rejected = validateApiRequest(req);
+    if (rejected) return withPrivateApiHeaders(rejected);
+    const response = withPrivateApiHeaders(error("接口不存在", "NOT_FOUND", 404));
+    return req.method === "HEAD" ? new Response(null, { status: response.status, headers: response.headers }) : response;
+  }
+  return securedResponse(req.method === "HEAD" ? null : "Not Found", { status: 404 });
+}
+
 const routes = {
   "/": rootRoute,
   "/favicon.svg": faviconRoute,
@@ -254,6 +265,7 @@ if (import.meta.main) {
     // Allow the analysis queue/worker's 30-second deadline to return its JSON error.
     idleTimeout: 60,
     routes,
+    fetch: fallbackNotFoundRoute,
     error: handleServerError,
 
     development: process.env.NODE_ENV !== "production" && {
