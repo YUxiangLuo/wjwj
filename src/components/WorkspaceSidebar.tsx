@@ -9,6 +9,7 @@ export interface WorkspaceMenuItem {
     path: string;
     label: string;
     icon: LucideIcon;
+    end?: boolean;
 }
 
 interface WorkspaceSidebarProps {
@@ -70,7 +71,7 @@ export function WorkspaceSidebar({
                             key={item.path}
                             component={NavLink}
                             to={item.path}
-                            end={item.path === "/"}
+                            end={item.end ?? item.path === "/"}
                             disableRipple
                             className="workspace-nav-link [&[aria-current=page]]:bg-navigation-active [&[aria-current=page]]:font-semibold [&[aria-current=page]]:text-navigation-active-foreground"
                         >

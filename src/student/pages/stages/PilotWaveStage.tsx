@@ -486,9 +486,9 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
                                     <Input
                                         id="pilot-margin-error"
                                         type="number"
-                                        min={estimationType === "proportion" ? 1 : 0.1}
+                                        min={estimationType === "proportion" ? 1 : undefined}
                                         max={estimationType === "proportion" ? 10 : undefined}
-                                        step={0.5}
+                                        step="any"
                                         value={marginOfErrorInput}
                                         aria-invalid={!Number.isFinite(marginOfError) || marginOfError <= 0 || (estimationType === "proportion" && (marginOfError < 1 || marginOfError > 10)) || undefined}
                                         onChange={(e) => {
@@ -508,7 +508,7 @@ export function PilotWaveStage({ onPrev }: { onPrev: () => void }) {
                                         type="number"
                                         min={0}
                                         max={50}
-                                        step={1}
+                                        step="any"
                                         value={nonResponsePctInput}
                                         aria-invalid={!Number.isFinite(nonResponsePct) || nonResponsePct < 0 || nonResponsePct > 50 || undefined}
                                         onChange={(e) => {

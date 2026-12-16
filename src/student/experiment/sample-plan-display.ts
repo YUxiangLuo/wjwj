@@ -82,6 +82,12 @@ export function getMarginOfErrorLabel(value: unknown): string {
     return normalizeSamplePlanEstimationType(value) === "mean" ? "绝对误差限" : "允许误差";
 }
 
+export function getSamplePlanVarianceLabel(varianceSource: unknown): string {
+    if (varianceSource === "wave1_empirical") return "首轮实测样本方差 s²";
+    if (varianceSource === "prior_estimate") return "先验预估方差 σ₀²";
+    return "总体方差 σ²";
+}
+
 export function getAdvancedPlanSourceLabel(value: unknown): string | null {
     const source = normalizeSamplePlanAdvancedSource(value);
     return source ? ADVANCED_SOURCE_LABELS[source] : null;

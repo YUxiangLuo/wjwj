@@ -46,7 +46,9 @@ export function EnhancedMetricsCard({
                         </CardTitle>
                     </div>
                     <StatusBadge intent="neutral">
-                        {isMeanEstimation ? `基于 σ²=${populationVariance ?? "—"}` : `基于 p=${p}`}
+                        {isMeanEstimation
+                            ? `基于 σ²=${populationVariance != null ? formatSamplePlanNumber(populationVariance) : "—"}`
+                            : `基于 p=${p}`}
                     </StatusBadge>
                 </div>
                 <CardDescription className="text-muted-foreground">

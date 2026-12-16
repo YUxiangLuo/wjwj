@@ -64,6 +64,15 @@ export function UnivariateWorkspace({
     const [loading, setLoading] = useState(true);
     const [running, setRunning] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const alertRef = useRef<HTMLDivElement | null>(null);
+    const latestReferencesRef = useRef<number[]>(references);
+    useEffect(() => {
+        latestReferencesRef.current = references;
+    }, [references]);
+    useEffect(() => {
+        if (!error) return;
+        alertRef.current?.scrollIntoView?.({ behavior: "auto", block: "nearest" });
+    }, [error]);
     const pending = useRef<{ signature: string; requestId: string } | null>(null);
     const mountedRef = useRef(true);
     const loadGenRef = useRef(0);
@@ -237,9 +246,17 @@ export function UnivariateWorkspace({
     };
 
     const toggleReference = (record: SavedAnalysisView) => {
-        if (references.includes(record.id)) return onReferencesChange(references.filter(id => id !== record.id));
-        if (record.stale || references.length >= 10) return;
-        onReferencesChange([...references, record.id]);
+        const current = latestReferencesRef.current;
+        if (current.includes(record.id)) {
+            const next = current.filter((id) => id !== record.id);
+            latestReferencesRef.current = next;
+            onReferencesChange(next);
+            return;
+        }
+        if (record.stale || current.length >= 10) return;
+        const next = [...current, record.id];
+        latestReferencesRef.current = next;
+        onReferencesChange(next);
     };
 
     const selectedWaveObj = useMemo(
@@ -291,49 +308,55 @@ export function UnivariateWorkspace({
         && (error.includes("发放回收") || error.includes("有效回收答卷") || error.includes("完整入样名单")),
     );
 
+    const errorBanner = error ? (
+        <div
+            ref={alertRef}
+            role="alert"
+            className="flex scroll-mt-36 flex-wrap items-center justify-between gap-3 rounded-surface border border-destructive-border bg-destructive-muted p-4 text-label text-destructive"
+        >
+            <span className="min-w-0 flex-1">{error}</span>
+            <div className="flex flex-wrap items-center gap-2">
+                {canOfferUnweightedFix && (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="bg-card text-foreground"
+                        data-testid="student-univariate-fix-unweighted"
+                        onClick={() => {
+                            update({ weighted: false });
+                            setError(null);
+                        }}
+                    >
+                        切换为未加权描述
+                    </Button>
+                )}
+                {canOfferFullInvitedFix && (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="bg-card text-foreground"
+                        data-testid="student-univariate-fix-full-invited"
+                        onClick={() => {
+                            update({ datasetMode: "full_invited" });
+                            setError(null);
+                        }}
+                    >
+                        切换为完整入样名单对照
+                    </Button>
+                )}
+                <Button type="button" variant="outline" size="sm" className="bg-card" onClick={() => void load()}>
+                    <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+                    重新加载
+                </Button>
+            </div>
+        </div>
+    ) : null;
+
     return (
         <div className="space-y-5" data-testid="student-univariate-workspace">
-            {error && (
-                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-surface border border-destructive-border bg-destructive-muted p-4 text-label text-destructive">
-                    <span className="min-w-0 flex-1">{error}</span>
-                    <div className="flex flex-wrap items-center gap-2">
-                        {canOfferUnweightedFix && (
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="bg-card text-foreground"
-                                data-testid="student-univariate-fix-unweighted"
-                                onClick={() => {
-                                    update({ weighted: false });
-                                    setError(null);
-                                }}
-                            >
-                                切换为未加权描述
-                            </Button>
-                        )}
-                        {canOfferFullInvitedFix && (
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="bg-card text-foreground"
-                                data-testid="student-univariate-fix-full-invited"
-                                onClick={() => {
-                                    update({ datasetMode: "full_invited" });
-                                    setError(null);
-                                }}
-                            >
-                                切换为完整入样名单对照
-                            </Button>
-                        )}
-                        <Button variant="outline" size="sm" className="bg-card" onClick={() => void load()}>
-                            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-                            重新加载
-                        </Button>
-                    </div>
-                </div>
-            )}
+            {!dictionary && errorBanner}
 
             {!dictionary ? (
                 <p className="rounded-surface border border-warning-border bg-warning-muted p-4 text-label text-warning">
@@ -520,6 +543,8 @@ export function UnivariateWorkspace({
                                 </Button>
                             </div>
                         )}
+
+                        {errorBanner}
 
                         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
                             <p className="max-w-2xl text-meta leading-relaxed text-muted-foreground" data-testid="student-univariate-category-contract">

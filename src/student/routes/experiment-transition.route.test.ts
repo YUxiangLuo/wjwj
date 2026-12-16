@@ -268,7 +268,7 @@ for (const stage of [2, 4] as const) {
         const response = await module.stageCompleteRoutes.POST!(
             stage === 2 ? post(2, 6, { samplePlan: fixture.meanPlan }) : post(4),
         );
-        expect(response.status).toBe(400);
+        expect(response.status).toBe(409);
         expect(await response.json()).toMatchObject({ error: { code: "TASK_DEADLINE" } });
         expect(readStats).not.toHaveBeenCalled();
         expect(operations.some(op => op.kind === "update" || op.kind === "insert")).toBe(false);

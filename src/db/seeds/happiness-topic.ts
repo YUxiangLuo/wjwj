@@ -2,8 +2,7 @@ import type { QuestionnaireData } from "../../lib/questionnaire-types";
 import type { VariableDefinition, VariableDictionary } from "../../domain/variables/types";
 import type { FieldworkSimulationConfig } from "../../domain/fieldwork";
 
-export const TEA_PRICING_DESCRIPTION = `<h2>新锐现制茶饮新品定价与支付意愿调研：从试投探底到分层定价决策</h2>
-<p>新锐现制茶饮品牌「青禾茶事」拟于下季度推出主打冷萃鲜果与低负担配方的战略新品，定价委员会需评估核心会员群体的单杯最高支付意愿（WTP），并制定会员分层优惠券补贴方案。你将作为商业统计分析师，完整执行「问卷设计—首轮试投—回收质检—抽样调优—管理决策报告」五阶段闭环。</p>
+export const TEA_PRICING_DESCRIPTION = `<p>新锐现制茶饮品牌「青禾茶事」拟于下季度推出主打冷萃鲜果与低负担配方的战略新品，定价委员会需评估核心会员群体的单杯最高支付意愿（WTP），并制定会员分层优惠券补贴方案。你将作为商业统计分析师，完整执行「问卷设计—首轮试投—回收质检—抽样调优—管理决策报告」五阶段闭环。</p>
 <h3>目标总体与商业决策问题</h3>
 <p>目标总体为品牌会员库中近90天有门店消费记录、年龄18—40岁的240名实名活跃会员（覆盖9家示范商圈门店，每行对应一名会员，会员编号已脱敏）。核心研究问题是：<strong>目标会员群体对战略新品的单杯最高支付意愿均值是多少元？</strong>该结论将直接支撑全国终端指导价与黑金会员专享券面额设定。</p>
 <h3>抽样框数据结构与真实市场挑战</h3>

@@ -154,6 +154,10 @@ export function StudentManagement() {
 
     const filtered = students;
     const selectedClassName = classes.find((item) => String(item.id) === classId)?.name;
+    const isUnknownSelectedClass = classId !== "all" && !selectedClassName;
+    const effectiveClassLabel = classId === "all"
+        ? "全部班级"
+        : (selectedClassName ?? `未知班级 (#${classId})`);
     const hasFilters = classId !== "all" || Boolean(appliedSearch);
     const completedOnPage = useMemo(
         () => students.filter((item) => item.progress >= 100).length,
@@ -208,8 +212,8 @@ export function StudentManagement() {
                     </div>
                     <div className="space-y-0.5 px-4">
                         <dt className="text-meta text-muted-foreground">当前筛选班级</dt>
-                        <dd className="truncate text-subheading font-semibold text-primary" title={selectedClassName ?? "全部班级"}>
-                            {loading || loadError ? "-" : (selectedClassName ?? "全部班级")}
+                        <dd className="truncate text-subheading font-semibold text-primary" title={effectiveClassLabel}>
+                            {loading || loadError ? "-" : effectiveClassLabel}
                         </dd>
                     </div>
                     <div className="space-y-0.5 pl-4">
@@ -235,9 +239,7 @@ export function StudentManagement() {
                             <span className="text-meta tabular-nums text-muted-foreground">
                                 {loading || loadError
                                     ? "共 - 名学生"
-                                    : selectedClassName
-                                        ? `${selectedClassName} · 共 ${total} 名学生`
-                                        : `全部班级 · 共 ${total} 名学生`}
+                                    : `${effectiveClassLabel} · 共 ${total} 名学生`}
                             </span>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
@@ -268,10 +270,13 @@ export function StudentManagement() {
                             </form>
                             <Select value={classId} onValueChange={setClassFilter}>
                                 <SelectTrigger aria-label="按班级筛选学生" className="w-44">
-                                    <SelectValue />
+                                    <SelectValue placeholder="选择班级" />
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="all">全部班级</SelectItem>
+                                    {isUnknownSelectedClass && (
+                                        <SelectItem value={classId}>{effectiveClassLabel}</SelectItem>
+                                    )}
                                     {classes.map((item) => (
                                         <SelectItem key={item.id} value={String(item.id)}>{item.name}</SelectItem>
                                     ))}
@@ -432,7 +437,7 @@ export function StudentManagement() {
                     if (!open) { cancelExperiments(); setSelected(null); }
                 }}
             >
-                <DialogContent className="max-w-3xl">
+                <DialogContent className="max-w-4xl">
                     <DialogHeader>
                         <DialogTitle>{selected?.name} 的实验记录</DialogTitle>
                         <DialogDescription>
@@ -467,12 +472,12 @@ export function StudentManagement() {
                         <Table aria-label="该学生的实验记录">
                             <TableHeader>
                                 <TableRow>
-                                    <TableHead className="px-4">任务</TableHead>
-                                    <TableHead className="px-4">阶段</TableHead>
-                                    <TableHead className="px-4">状态</TableHead>
-                                    <TableHead className="px-4">进度</TableHead>
-                                    <TableHead className="px-4">成绩</TableHead>
-                                    <TableHead className="px-4">最后更新</TableHead>
+                                    <TableHead className="px-3">任务</TableHead>
+                                    <TableHead className="px-3">阶段</TableHead>
+                                    <TableHead className="px-3">状态</TableHead>
+                                    <TableHead className="px-3">进度</TableHead>
+                                    <TableHead className="px-3">成绩</TableHead>
+                                    <TableHead className="px-3">最后更新</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -480,16 +485,16 @@ export function StudentManagement() {
                                     const badgeIntent = experimentStatusIntent[item.status] ?? "neutral";
                                     return (
                                         <TableRow key={item.id}>
-                                            <TableCell className="px-4 font-semibold text-foreground">{item.taskName ?? "未命名任务"}</TableCell>
-                                            <TableCell className="px-4 tabular-nums">第 {item.currentStage} / 5 阶段</TableCell>
-                                            <TableCell className="px-4">
+                                            <TableCell className="min-w-[11rem] px-3 whitespace-normal break-words font-semibold text-foreground">{item.taskName ?? "未命名任务"}</TableCell>
+                                            <TableCell className="px-3 tabular-nums">第 {item.currentStage} / 5 阶段</TableCell>
+                                            <TableCell className="px-3">
                                                 <StatusBadge intent={badgeIntent} dot>{item.statusText ?? "进行中"}</StatusBadge>
                                             </TableCell>
-                                            <TableCell className={item.progress >= 100 ? "px-4 font-semibold tabular-nums text-success" : "px-4 tabular-nums"}>
+                                            <TableCell className={item.progress >= 100 ? "px-3 font-semibold tabular-nums text-success" : "px-3 tabular-nums"}>
                                                 {item.progress}%
                                             </TableCell>
-                                            <TableCell className="px-4 tabular-nums">{item.score ?? "-"}</TableCell>
-                                            <TableCell className="px-4 text-meta tabular-nums text-muted-foreground">
+                                            <TableCell className="px-3 tabular-nums">{item.score ?? "-"}</TableCell>
+                                            <TableCell className="px-3 text-meta tabular-nums text-muted-foreground">
                                                 {formatDateTimeDisplay(item.lastUpdate, "-")}
                                             </TableCell>
                                         </TableRow>

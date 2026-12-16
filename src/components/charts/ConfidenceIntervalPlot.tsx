@@ -236,7 +236,7 @@ export function ConfidenceIntervalPlot({
             yAxis: buildExecutiveCategoryAxis(
                 {
                     inverse: true,
-                    data: disambiguateAxisLabels(parsedValidRows.map((item) => item.row.label), 12),
+                    data: disambiguateAxisLabels(parsedValidRows.map((item) => item.row.label), 24),
                     axisLabel: {
                         color: tokens.foreground,
                         fontWeight: 600,

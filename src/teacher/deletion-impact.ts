@@ -16,6 +16,10 @@ export type DeletionImpact = {
 
 export function isDeletionImpact(value: unknown): value is DeletionImpact {
     if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    const keys = Object.keys(value);
+    if (keys.length !== 3 || keys.some((key) => key !== "experiments" && key !== "submitted" && key !== "graded")) {
+        return false;
+    }
     const impact = value as DeletionImpact;
     return [impact.experiments, impact.submitted, impact.graded].every(
         (count) => Number.isSafeInteger(count) && count >= 0,

@@ -134,7 +134,7 @@ for (const boundary of ["not-open", "expired"] as const) {
         const response = await module.samplingActionRoutes.POST!(routeRequest(
             "/api/student/tasks/3/sampling", { method: "simple", observedVersion: 6, params: { sampleSize: 2 } }, { id: "3" },
         ));
-        expect(response.status).toBe(400);
+        expect(response.status).toBe(409);
         expect((await response.json() as any).error.code).toBe(boundary === "expired" ? "TASK_DEADLINE" : "TASK_NOT_OPEN");
         expect(operations.some(op => op.kind === "update" || op.kind === "insert")).toBe(false);
     });

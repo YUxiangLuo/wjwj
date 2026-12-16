@@ -48,9 +48,9 @@ export function Dashboard() {
         hint: string;
     }> = [
         { key: "semester", label: "当前教学学期", value: stats ? stats.currentSemester || "未设置" : null, icon: Calendar, intent: "primary", to: "/semester", hint: "切换活跃学期" },
-        { key: "teachers", label: "在册授课教师", value: stats?.teacherCount ?? null, icon: Users, intent: "tertiary", to: "/teacher", hint: "维护教师账号" },
-        { key: "classes", label: "实验教学班级", value: stats?.classCount ?? null, icon: School, intent: "auxiliary", to: "/class", hint: "管理教学班级" },
-        { key: "students", label: "注册实训学生", value: stats?.studentCount ?? null, icon: GraduationCap, intent: "info", to: "/student", hint: "查看学生名册" },
+        { key: "teachers", label: "在册授课教师", value: stats?.teacherCount ?? null, icon: Users, intent: "tertiary", to: "/teacher", hint: "全平台累计教师" },
+        { key: "classes", label: "实验教学班级", value: stats?.classCount ?? null, icon: School, intent: "auxiliary", to: "/class", hint: "全平台累计班级" },
+        { key: "students", label: "注册实训学生", value: stats?.studentCount ?? null, icon: GraduationCap, intent: "info", to: "/student", hint: "全平台累计学生" },
     ];
 
     return (

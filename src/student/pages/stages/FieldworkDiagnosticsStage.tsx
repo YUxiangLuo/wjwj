@@ -81,20 +81,6 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
         () => SAMPLING_METHODS.filter((m) => Boolean(wave1?.diagnostics?.[m])),
         [wave1?.diagnostics],
     );
-    const [selectedMethod, setSelectedMethod] = useState<SamplingMethod>(() => availableMethods[0] ?? "simple");
-
-    useEffect(() => {
-        if (availableMethods.length > 0 && !availableMethods.includes(selectedMethod)) {
-            setSelectedMethod(availableMethods[0]!);
-        }
-    }, [availableMethods, selectedMethod]);
-
-    const diag: MethodFieldworkDiagnostics | null = wave1?.diagnostics?.[selectedMethod] ?? null;
-    const cleaningConfig = wave1?.cleaningConfig ?? {
-        removeSpeeders: true,
-        removeStraightliners: true,
-        requirePrimaryTargetValid: true,
-    };
 
     const restoredDraft = useMemo(
         () => readExperimentDraft<AdjustmentPlan>({
@@ -109,6 +95,27 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
         identifiedIssues: [],
         plannedActions: [],
         rationale: "",
+    };
+
+    const defaultSelectedMethod = useMemo<SamplingMethod>(() => {
+        const savedRef = initialPlan.referenceMethod ?? experiment?.adjustmentPlan?.referenceMethod;
+        if (savedRef && availableMethods.includes(savedRef)) return savedRef;
+        return availableMethods[0] ?? "simple";
+    }, [initialPlan.referenceMethod, experiment?.adjustmentPlan?.referenceMethod, availableMethods]);
+
+    const [selectedMethod, setSelectedMethod] = useState<SamplingMethod>(defaultSelectedMethod);
+
+    useEffect(() => {
+        if (availableMethods.length > 0 && !availableMethods.includes(selectedMethod)) {
+            setSelectedMethod(defaultSelectedMethod);
+        }
+    }, [availableMethods, selectedMethod, defaultSelectedMethod]);
+
+    const diag: MethodFieldworkDiagnostics | null = wave1?.diagnostics?.[selectedMethod] ?? null;
+    const cleaningConfig = wave1?.cleaningConfig ?? {
+        removeSpeeders: true,
+        removeStraightliners: true,
+        requirePrimaryTargetValid: true,
     };
 
     const [identifiedIssues, setIdentifiedIssues] = useState<AdjustmentIssueKey[]>(initialPlan.identifiedIssues);
@@ -144,13 +151,24 @@ export function FieldworkDiagnosticsStage({ onPrev }: { onPrev: () => void }) {
         return (targetField ? dictionary?.variables.find((v) => v.field === targetField)?.unit?.trim() : "") ?? "";
     }, [syncInferredUnit, dictionary, experiment?.analysisTarget?.target.field]);
 
+    const baselineReferenceMethod = useMemo<SamplingMethod>(() => {
+        const savedRef = experiment?.adjustmentPlan?.referenceMethod;
+        if (savedRef && availableMethods.includes(savedRef)) return savedRef;
+        return availableMethods[0] ?? "simple";
+    }, [experiment?.adjustmentPlan?.referenceMethod, availableMethods]);
+
     const draftPlan = useMemo<AdjustmentPlan>(
-        () => ({ identifiedIssues, plannedActions, rationale }),
-        [identifiedIssues, plannedActions, rationale],
+        () => ({ identifiedIssues, plannedActions, rationale, referenceMethod: selectedMethod }),
+        [identifiedIssues, plannedActions, rationale, selectedMethod],
     );
     const baselinePlan = useMemo<AdjustmentPlan>(
-        () => experiment?.adjustmentPlan ?? { identifiedIssues: [], plannedActions: [], rationale: "" },
-        [experiment?.adjustmentPlan],
+        () => ({
+            identifiedIssues: experiment?.adjustmentPlan?.identifiedIssues ?? [],
+            plannedActions: experiment?.adjustmentPlan?.plannedActions ?? [],
+            rationale: experiment?.adjustmentPlan?.rationale ?? "",
+            referenceMethod: experiment?.adjustmentPlan?.referenceMethod ?? baselineReferenceMethod,
+        }),
+        [experiment?.adjustmentPlan, baselineReferenceMethod],
     );
 
     const clearDraft = useExperimentDraft({

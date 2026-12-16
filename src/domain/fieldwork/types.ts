@@ -1,6 +1,6 @@
 import type { RawValue } from "../variables/types";
 import type { QuestionnaireData } from "../../lib/questionnaire-types";
-import type { SamplingMethod } from "../../lib/sampling-policy";
+import { SAMPLING_METHODS, type SamplingMethod } from "../../lib/sampling-policy";
 
 export type FieldworkPreset =
     | "balanced"
@@ -84,6 +84,7 @@ export interface AdjustmentPlan {
     identifiedIssues: AdjustmentIssueKey[];
     plannedActions: AdjustmentActionKey[];
     rationale: string;
+    referenceMethod?: SamplingMethod;
     updatedAt?: string;
 }
 
@@ -271,10 +272,15 @@ export function parseAdjustmentPlan(raw: unknown): AdjustmentPlan | null {
     const identifiedIssues = [...new Set(raw.identifiedIssues.filter((item): item is AdjustmentIssueKey => VALID_ISSUES.has(item as AdjustmentIssueKey)))];
     const plannedActions = [...new Set(raw.plannedActions.filter((item): item is AdjustmentActionKey => VALID_ACTIONS.has(item as AdjustmentActionKey)))];
     const rationale = raw.rationale.trim();
+    const referenceMethod = typeof raw.referenceMethod === "string"
+        && (SAMPLING_METHODS as readonly string[]).includes(raw.referenceMethod)
+            ? (raw.referenceMethod as SamplingMethod)
+            : undefined;
     return {
         identifiedIssues,
         plannedActions,
         rationale,
+        ...(referenceMethod ? { referenceMethod } : {}),
         ...(typeof raw.updatedAt === "string" ? { updatedAt: raw.updatedAt } : {}),
     };
 }

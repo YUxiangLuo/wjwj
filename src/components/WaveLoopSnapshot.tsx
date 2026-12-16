@@ -457,7 +457,8 @@ export function WaveLoopSnapshot({
         waves,
     });
 
-    const firstMetric = firstWave ? buildWaveSnapshotMetric(firstWave, "simple", effectiveUnit) ?? buildWaveSnapshotMetric(firstWave, undefined, effectiveUnit) : null;
+    const preferredFirstWaveMethod = adjustmentPlan?.referenceMethod ?? "simple";
+    const firstMetric = firstWave ? buildWaveSnapshotMetric(firstWave, preferredFirstWaveMethod, effectiveUnit) ?? buildWaveSnapshotMetric(firstWave, undefined, effectiveUnit) : null;
     const finalMetric = finalWave ? buildWaveSnapshotMetric(finalWave, undefined, effectiveUnit) : null;
 
     const waveProgressionMetrics = useMemo(
@@ -465,12 +466,12 @@ export function WaveLoopSnapshot({
             waves
                 .map((wave, index) =>
                     index === 0
-                        ? buildWaveSnapshotMetric(wave, "simple", effectiveUnit)
+                        ? buildWaveSnapshotMetric(wave, preferredFirstWaveMethod, effectiveUnit)
                             ?? buildWaveSnapshotMetric(wave, undefined, effectiveUnit)
                         : buildWaveSnapshotMetric(wave, undefined, effectiveUnit),
                 )
                 .filter((metric): metric is WaveSnapshotMetric => metric !== null),
-        [waves, effectiveUnit],
+        [waves, effectiveUnit, preferredFirstWaveMethod],
     );
 
     const plannedTargetValid =

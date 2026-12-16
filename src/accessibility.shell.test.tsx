@@ -38,12 +38,23 @@ afterAll(() => {
     restoreDom = null;
 });
 
-test("route title mappings identify nested student, teacher, and admin pages", () => {
+test("route title mappings identify nested student, teacher, and admin pages and return 404 title on unmatched or typo paths", () => {
+    expect(getStudentDocumentTitle("/")).toBe("任务大厅 - 商务统计虚拟仿真系统 - 学生端");
     expect(getStudentDocumentTitle("/task/3/experiment")).toBe("实验过程 - 商务统计虚拟仿真系统 - 学生端");
     expect(getStudentDocumentTitle("/task/3")).toBe("课题详情 - 商务统计虚拟仿真系统 - 学生端");
+    expect(getStudentDocumentTitle("/unknown-route")).toBe("页面未找到 - 商务统计虚拟仿真系统 - 学生端");
+
+    expect(getTeacherDocumentTitle("/")).toBe("教学概览 - 商务统计虚拟仿真系统 - 教师端");
     expect(getTeacherDocumentTitle("/task/7/progress")).toBe("任务进度 - 商务统计虚拟仿真系统 - 教师端");
     expect(getTeacherDocumentTitle("/grading/5")).toBe("批改详情 - 商务统计虚拟仿真系统 - 教师端");
+    expect(getTeacherDocumentTitle("/class-typo")).toBe("页面未找到 - 商务统计虚拟仿真系统 - 教师端");
+    expect(getTeacherDocumentTitle("/unknown")).toBe("页面未找到 - 商务统计虚拟仿真系统 - 教师端");
+
+    expect(getAdminDocumentTitle("/")).toBe("首页概览 - 商务统计虚拟仿真系统 - 管理后台");
     expect(getAdminDocumentTitle("/announcement")).toBe("公告管理 - 商务统计虚拟仿真系统 - 管理后台");
+    expect(getAdminDocumentTitle("/nonexistent-route")).toBe("页面未找到 - 商务统计虚拟仿真系统 - 管理后台");
+    expect(getAdminDocumentTitle("/semester-typo")).toBe("页面未找到 - 商务统计虚拟仿真系统 - 管理后台");
+    expect(getAdminDocumentTitle("/semester/typo")).toBe("页面未找到 - 商务统计虚拟仿真系统 - 管理后台");
 });
 
 test("document title hook updates the current browser tab", async () => {

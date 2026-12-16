@@ -28,6 +28,7 @@ import {
     getAdvancedPlanSourceLabel,
     getEstimationTypeLabel,
     getMarginOfErrorLabel,
+    getSamplePlanVarianceLabel,
 } from "../experiment/sample-plan-display";
 import { PPS_UNAVAILABLE_STATUS_MESSAGE } from "../experiment/sampling-messages";
 import { getPreviewSubmitBlocker, isSubmissionCompleteResponse } from "../experiment/preview-submit";
@@ -329,9 +330,7 @@ export function SubmissionPreview() {
                                         </p>
                                         {samplePlan.estimationType === "mean" && samplePlan.populationVariance != null && (
                                             <p>
-                                                {samplePlan.varianceSource === "wave1_empirical"
-                                                    ? "首轮实测样本方差 s²"
-                                                    : "抽样框总体方差 σ²"}：{formatSamplePlanNumber(samplePlan.populationVariance)}
+                                                {getSamplePlanVarianceLabel(samplePlan.varianceSource)}：{formatSamplePlanNumber(samplePlan.populationVariance)}
                                             </p>
                                         )}
                                         {typeof samplePlan.nonResponseRate === "number" && (

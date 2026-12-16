@@ -17,6 +17,7 @@ import { IconTile } from "@/components/IconTile";
 import { PageHeader } from "@/components/PageHeader";
 import { StatusBadge } from "@/components/StatusBadge";
 import { LoadingStatus } from "@/components/LoadingStatus";
+import { formatDateDisplay } from "@/utils/format";
 
 export function isRecommendedSemesterName(value: string) {
     return /^\d{4}-\d{4}-[12]$/.test(value.trim());
@@ -198,9 +199,7 @@ export function SemesterManagement() {
         }
     }
 
-    const formatDate = (dateStr: string) => {
-        return new Date(dateStr).toLocaleDateString("zh-CN", { timeZone: "Asia/Shanghai" });
-    };
+    const formatDate = (dateStr: string) => formatDateDisplay(dateStr, "-");
 
     const summary = useMemo(() => {
         const total = semesters.length;

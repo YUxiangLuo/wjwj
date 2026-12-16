@@ -13,13 +13,16 @@ mock.module("@/components/RichTextEditor", () => ({
     RichTextEditor: ({ value }: { value: string }) => <div data-testid="mock-richtext">{value}</div>,
 }));
 mock.module("@/components/questionnaire/QuestionEditor", () => ({ QuestionEditor: () => null }));
-mock.module("../api-client", () => ({ teacherApi: {
-    deleteAttachment: async () => ({ success: true }),
-    getVariableDictionary: async () => ({ success: true, data: {
-        source: "fixture", revision: 1, locked: false,
-        dictionary: { source: "fixture", revision: 1, variables: [{ field: "score", label: "分数", unit: "", kind: "continuous", categories: [], missing: [] }] },
-    } }),
-} }));
+mock.module("../api-client", () => ({
+    teacherResourceUrl: (path: string) => path,
+    teacherApi: {
+        deleteAttachment: async () => ({ success: true }),
+        getVariableDictionary: async () => ({ success: true, data: {
+            source: "fixture", revision: 1, locked: false,
+            dictionary: { source: "fixture", revision: 1, variables: [{ field: "score", label: "分数", unit: "", kind: "continuous", categories: [], missing: [] }] },
+        } }),
+    },
+}));
 
 const { TopicWizardDialog } = await import("./TopicWizardDialog");
 bootstrapDom.restore();

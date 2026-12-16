@@ -14,6 +14,7 @@ import { resolveFieldworkConfig, type FieldworkPreset } from "@/domain/fieldwork
 import { resolveSamplingPolicy, SAMPLING_METHODS } from "@/lib/sampling-policy";
 import { formatScoringWeightTotal, isScoringWeightTotalValid } from "@/lib/scoring-weights";
 import { VariableDictionaryEditor } from "./VariableDictionaryEditor";
+import { formatDateDisplay } from "@/utils/format";
 
 const FIELDWORK_PRESET_LABELS: Record<FieldworkPreset, string> = {
     balanced: "常规均衡实地回收",
@@ -147,8 +148,8 @@ export function TopicViewDialog({ open, onOpenChange, topic }: TopicViewDialogPr
                         <DialogDescription className="sr-only">
                             查看实验模板的基本信息、总体数据、研究目标、抽样策略和评分规则。
                         </DialogDescription>
-                        <div className="text-meta text-muted-foreground">
-                            创建于 {new Date(topic.createdAt).toLocaleDateString("zh-CN", { timeZone: "Asia/Shanghai" })}
+                        <div className="text-meta tabular-nums text-muted-foreground">
+                            创建于 {formatDateDisplay(topic.createdAt, "-")}
                         </div>
                     </div>
                 </DialogHeader>
@@ -488,9 +489,9 @@ export function TopicViewDialog({ open, onOpenChange, topic }: TopicViewDialogPr
                                                     <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
                                                     <div>
                                                         <div className="text-label font-medium text-foreground">{a.fileName}</div>
-                                                        <div className="text-meta text-muted-foreground">
+                                                        <div className="text-meta tabular-nums text-muted-foreground">
                                                             {a.fileSize > 0 ? `${(a.fileSize / 1024).toFixed(1)} KB` : ""}
-                                                            {a.createdAt ? ` · ${new Date(a.createdAt).toLocaleDateString("zh-CN", { timeZone: "Asia/Shanghai" })}` : ""}
+                                                            {a.createdAt ? ` · ${formatDateDisplay(a.createdAt, "")}` : ""}
                                                         </div>
                                                     </div>
                                                 </div>

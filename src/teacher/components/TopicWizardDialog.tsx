@@ -4,7 +4,7 @@ import { parseNumericText } from "@/lib/numeric-text";
 import { formatScoringWeightTotal, isScoringWeightTotalValid, isValidScoringWeightValue } from "@/lib/scoring-weights";
 import { assignFieldRole } from "../topic/field-roles";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, CheckCircle2, Download, FileText, HelpCircle, Loader2, Pencil, Play, School, Sparkles, Trash2, Upload, Users, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCircle2, Download, ExternalLink, FileText, HelpCircle, Loader2, Pencil, Play, School, Sparkles, Trash2, Upload, Users, X } from "lucide-react";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -25,7 +25,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { cn } from "@/lib/utils";
 import { RichTextEditor } from "@/components/RichTextEditor";
 import type { TopicDetail, Question } from "../api-client";
-import { teacherApi } from "../api-client";
+import { teacherApi, teacherResourceUrl } from "../api-client";
 import { QuestionEditor } from "@/components/questionnaire/QuestionEditor";
 import { questionTypeLabels } from "@/lib/questionnaire-labels";
 import { QUESTION_SECTION_LABELS } from "@/lib/questionnaire-templates";
@@ -660,6 +660,18 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
     }
     const [questionEditorOpen, setQuestionEditorOpen] = useState(false);
     const [editingQuestion, setEditingQuestion] = useState<Question | undefined>(undefined);
+    const [attachmentToDelete, setAttachmentToDelete] = useState<TopicDetail["attachments"][number] | null>(null);
+    const step7WeightsValid =
+        isValidScoringWeightValue(weightConfig.questionnaire)
+        && isValidScoringWeightValue(weightConfig.process)
+        && isValidScoringWeightValue(weightConfig.report)
+        && weightConfig.questionnaire >= 10
+        && weightConfig.questionnaire <= 50
+        && weightConfig.process >= 20
+        && weightConfig.process <= 60
+        && weightConfig.report >= 10
+        && weightConfig.report <= 50
+        && isScoringWeightTotalValid(weightConfig);
 
     const handleAddQuestion = () => {
         setEditingQuestion(undefined);
@@ -1724,28 +1736,55 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                 </div>
                                 {uploadingAttachment && <div role="status" aria-live="polite" className="flex items-center gap-2 text-label text-primary"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> 上传中...</div>}
                                 <div className="mt-4 space-y-2">
-                                    {attachments.map((a) => (
-                                        <div key={a.id} className="group flex items-center justify-between rounded-surface border border-border bg-card px-4 py-3 text-label hover:bg-muted">
-                                            <div className="flex items-center gap-3">
-                                                <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                                <span className="text-foreground">{a.fileName}</span>
+                                    {attachments.map((a) => {
+                                        const canPreview = /\.(pdf|png|jpe?g|gif|webp|bmp|svg|mp4|webm|ogg|mov)$/i.test(a.fileName);
+                                        const downloadHref = editingTopicId
+                                            ? teacherResourceUrl(
+                                                canPreview
+                                                    ? `/api/teacher/topics/${editingTopicId}/attachments/${a.id}/download?mode=preview`
+                                                    : `/api/teacher/topics/${editingTopicId}/attachments/${a.id}/download`,
+                                            )
+                                            : null;
+                                        return (
+                                            <div key={a.id} className="group flex items-center justify-between gap-3 rounded-surface border border-border bg-card px-4 py-3 text-label hover:bg-muted">
+                                                <div className="flex min-w-0 items-center gap-3">
+                                                    <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                                    <div className="min-w-0">
+                                                        <div className="truncate text-foreground">{a.fileName}</div>
+                                                        {a.fileSize > 0 && (
+                                                            <div className="text-meta tabular-nums text-muted-foreground">
+                                                                {(a.fileSize / 1024).toFixed(1)} KB
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                <div className="flex shrink-0 items-center gap-2">
+                                                    {downloadHref && (
+                                                        <a
+                                                            href={downloadHref}
+                                                            target={canPreview ? "_blank" : undefined}
+                                                            rel={canPreview ? "noopener noreferrer" : undefined}
+                                                            className="inline-flex items-center gap-1 rounded-control px-2 py-1 text-meta font-medium text-primary hover:bg-primary-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                        >
+                                                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                                                            {canPreview ? "预览" : "下载"}
+                                                        </a>
+                                                    )}
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        aria-label={`删除附件：${a.fileName}`}
+                                                        title={`删除附件：${a.fileName}`}
+                                                        className="text-muted-foreground hover:bg-destructive-muted hover:text-destructive"
+                                                        onClick={() => setAttachmentToDelete(a)}
+                                                    >
+                                                        <X className="h-4 w-4" />
+                                                    </Button>
+                                                </div>
                                             </div>
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                aria-label={`删除附件：${a.fileName}`}
-                                                title={`删除附件：${a.fileName}`}
-                                                className="text-muted-foreground hover:bg-destructive-muted hover:text-destructive"
-                                                onClick={() => void runAction(async () => {
-                                                    const result = await teacherApi.deleteAttachment(editingTopicId!, a.id);
-                                                    if (!result.success) throw new Error("删除失败");
-                                                    await onRefreshTopicDetail(editingTopicId!);
-                                                })}
-                                            >
-                                                <X className="h-4 w-4" />
-                                            </Button>
-                                        </div>
-                                    ))}
+                                        );
+                                    })}
                                     {attachments.length === 0 && <div className="py-4 text-center text-label text-muted-foreground">暂无附件</div>}
                                 </div>
                             </div>
@@ -2107,7 +2146,9 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                             ? "提示：变量字典有未保存修改，请先点击「明确确认并保存」后再继续"
                                             : currentStep === 4 && samplingPolicyError
                                                 ? `待修正：${samplingPolicyError}`
-                                                : null;
+                                                : currentStep === 7 && !step7WeightsValid
+                                                    ? "待修正：请调整三项评分权重至合法区间且总和为 100%"
+                                                    : null;
                                 return footerHint ? (
                                     <p data-testid="teacher-topic-footer-hint" className="truncate text-meta text-warning" title={footerHint}>
                                         {footerHint}
@@ -2154,7 +2195,13 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                 <Button data-testid="teacher-topic-next" onClick={() => void runAction(onSaveRecommendQuestions)} disabled={busy}>保存并继续</Button>
                             )}
                             {!loadingDetail && currentStep === 7 && (
-                                <Button data-testid="teacher-topic-finish" onClick={() => void runAction(onSaveWeights)} disabled={busy}>{isPublishedTopic ? "关闭" : "完成"}</Button>
+                                <Button
+                                    data-testid="teacher-topic-finish"
+                                    onClick={() => void runAction(onSaveWeights)}
+                                    disabled={busy || (!isPublishedTopic && !step7WeightsValid)}
+                                >
+                                    {isPublishedTopic ? "关闭" : "完成"}
+                                </Button>
                             )}
                         </div>
                     </div>
@@ -2219,6 +2266,44 @@ export function TopicWizardDialog(props: TopicWizardDialogProps) {
                                 : editingTopicId
                                     ? "放弃并关闭"
                                     : "确定关闭"}
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+
+        <AlertDialog
+            open={attachmentToDelete !== null}
+            fallbackFocusRef={stepRef}
+            onOpenChange={(nextOpen) => {
+                if (!nextOpen) setAttachmentToDelete(null);
+            }}
+        >
+            <AlertDialogContent data-testid="teacher-topic-delete-attachment-dialog">
+                <AlertDialogHeader>
+                    <AlertDialogTitle>确认删除教学资料附件？</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        {attachmentToDelete
+                            ? `将从本实验模板中移除附件「${attachmentToDelete.fileName}」，删除后不可恢复。`
+                            : "确认删除该附件吗？"}
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel variant="outline">取消</AlertDialogCancel>
+                    <AlertDialogAction
+                        variant="destructive"
+                        data-testid="teacher-topic-delete-attachment-confirm"
+                        onClick={() => {
+                            const target = attachmentToDelete;
+                            setAttachmentToDelete(null);
+                            if (!target || !editingTopicId) return;
+                            void runAction(async () => {
+                                const result = await teacherApi.deleteAttachment(editingTopicId, target.id);
+                                if (!result.success) throw new Error("删除失败");
+                                await onRefreshTopicDetail(editingTopicId);
+                            });
+                        }}
+                    >
+                        删除附件
                     </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>

@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -27,18 +28,25 @@ interface StudentConfirmDialogProps {
     impactSummary?: string | null;
     impactPending?: boolean;
     actionPending?: boolean;
+    fallbackFocusRef?: RefObject<HTMLElement | null>;
 }
 
 export function StudentConfirmDialog(props: StudentConfirmDialogProps) {
-    const { state, onOpenChange, onCancel, onConfirm, impactSummary, impactPending, actionPending } = props;
+    const { state, onOpenChange, onCancel, onConfirm, impactSummary, impactPending, actionPending, fallbackFocusRef } = props;
+    const targetLabel = state.student ? `学生「${state.student.name}（${state.student.studentId}）」` : "该学生";
+    const dialogTitle = state.type === "delete"
+        ? (state.student ? `永久删除 ${state.student.name}（${state.student.studentId}）？` : "确认永久删除学生")
+        : state.type === "reset"
+            ? (state.student ? `重置 ${state.student.name}（${state.student.studentId}）的密码？` : "确认重置密码")
+            : "确认操作";
 
     return (
-        <AlertDialog open={state.open} onOpenChange={onOpenChange}>
+        <AlertDialog open={state.open} onOpenChange={onOpenChange} fallbackFocusRef={fallbackFocusRef}>
             <AlertDialogContent className="border-border bg-card text-foreground">
                 <AlertDialogHeader>
-                    <AlertDialogTitle className="font-medium text-foreground">确认操作</AlertDialogTitle>
+                    <AlertDialogTitle className="font-medium text-foreground">{dialogTitle}</AlertDialogTitle>
                     <AlertDialogDescription className="text-muted-foreground">
-                        {state.type === "delete" && "将永久删除该学生账号、全部实验进度、提交、成绩和抽样记录。此操作不可恢复；之后再次导入同一学号会创建全新账号。"}
+                        {state.type === "delete" && `将永久删除${targetLabel}的账号、全部实验进度、提交、成绩和抽样记录。此操作不可恢复；之后再次导入同一学号会创建全新账号。`}
                         {state.type === "delete" && impactPending && (
                             <span className="mt-2 block">正在统计将被删除的实验与成绩…</span>
                         )}
@@ -47,7 +55,7 @@ export function StudentConfirmDialog(props: StudentConfirmDialogProps) {
                                 {impactSummary}
                             </span>
                         )}
-                        {state.type === "reset" && "确认重置该学生的密码为学号吗？"}
+                        {state.type === "reset" && `确认将${targetLabel}的登录密码重置为学号吗？重置后该学生当前所有已登录会话将立即失效。`}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>

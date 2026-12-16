@@ -1,7 +1,7 @@
 import * as React from "react";
 import { DayPicker } from "react-day-picker";
 import { format } from "date-fns";
-import { zhCN } from "date-fns/locale";
+import { zhCN } from "react-day-picker/locale/zh-CN";
 import { CalendarIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";

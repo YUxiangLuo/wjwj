@@ -554,9 +554,11 @@ export function StratifiedSamplingTab({
                         <DialogDescription className="text-muted-foreground">不同分配方法的样本分布与效率比较</DialogDescription>
                     </DialogHeader>
                     <StratifiedAllocationComparison
+                        embedded
                         layers={layers}
                         totalSampleSize={n}
                         numericFields={numericFields}
+                        defaultTargetVariable={analysisTarget?.kind === "mean" ? analysisTarget.field : null}
                         stratumStdDevs={stratumNumericStats[stratifyBy]}
                         onApplyAllocation={(allocation) => handleApplyFromComparison("", allocation)}
                     />

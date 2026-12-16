@@ -138,7 +138,8 @@ export async function createSavedAnalysis(studentId: number, classId: number, ta
     const previous = await existing(db);
     if (previous) return retry(previous, initial.record, initial.template.variableDictionary);
     const openError = ensureTaskIsOpen(initial.openTime);
-    if (openError || hasTaskDeadlinePassed(initial.deadline)) throw new AnalysisConflict("任务未开放或已截止", "TASK_DEADLINE", 409);
+    if (openError) throw new AnalysisConflict(openError.message, openError.code, openError.status);
+    if (hasTaskDeadlinePassed(initial.deadline)) throw new AnalysisConflict("任务已截止，无法执行分析", "TASK_DEADLINE", 409);
     if (initial.record.version !== request.observedVersion) throw new AnalysisConflict("实验版本已变化，请刷新核对", "VERSION_CONFLICT", 409);
     if (!isEditableAnalysisStage(initial.record)) {
         throw new AnalysisConflict("请在可编辑的第五阶段（商务分析与报告）执行分析", "EXPERIMENT_LOCKED", 409);

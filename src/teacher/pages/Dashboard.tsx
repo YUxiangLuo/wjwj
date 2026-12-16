@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Megaphone, ChevronRight, Clock, AlertCircle, RefreshCw, School, BookOpen, PenLine, ClipboardList } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ export function Dashboard() {
     const [announcements, setAnnouncements] = useState<TeacherAnnouncement[]>([]);
     const [showAnnouncements, setShowAnnouncements] = useState(false);
     const [selectedAnnouncement, setSelectedAnnouncement] = useState<TeacherAnnouncement | null>(null);
+    const announcementTriggerRef = useRef<HTMLButtonElement | null>(null);
 
     useEffect(() => {
         void loadData();
@@ -95,6 +96,8 @@ export function Dashboard() {
                             {announcements.length} 条通知
                         </span>
                         <Button
+                            ref={announcementTriggerRef}
+                            type="button"
                             variant="ghost"
                             size="sm"
                             className="h-7 shrink-0 px-2.5 text-primary hover:bg-primary-container hover:text-primary-container-foreground"
@@ -229,7 +232,7 @@ export function Dashboard() {
                 />
             )}
 
-            <Dialog open={showAnnouncements} onOpenChange={setShowAnnouncements}>
+            <Dialog open={showAnnouncements} onOpenChange={setShowAnnouncements} fallbackFocusRef={announcementTriggerRef}>
                 <DialogContent className="flex max-h-[80vh] max-w-lg flex-col border-border bg-card text-foreground">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 font-semibold text-foreground">
@@ -247,15 +250,16 @@ export function Dashboard() {
                             announcements.map(item => (
                                 <button
                                     key={item.id}
-                                    className="flex w-full items-center justify-between gap-3 bg-card px-4 py-3 text-left transition-colors duration-100 hover:bg-surface-container-low focus-visible:bg-surface-container-low focus-visible:outline-none"
+                                    type="button"
+                                    className="flex w-full items-center justify-between gap-3 bg-card px-4 py-3 text-left transition-colors duration-100 hover:bg-surface-container-low focus-visible:bg-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                                     onClick={() => handleAnnouncementClick(item)}
                                 >
                                     <div className="min-w-0 flex-1">
                                         <div className="truncate text-label font-medium text-foreground">
                                             {item.title}
                                         </div>
-                                        <div className="mt-0.5 text-meta text-muted-foreground">
-                                            {new Date(item.createdAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}
+                                        <div className="mt-0.5 text-meta tabular-nums text-muted-foreground">
+                                            {formatDateTimeDisplay(item.createdAt, "-")}
                                         </div>
                                     </div>
                                     <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -266,7 +270,7 @@ export function Dashboard() {
                 </DialogContent>
             </Dialog>
 
-            <Dialog open={!!selectedAnnouncement} onOpenChange={(open) => { if (!open) setSelectedAnnouncement(null); }}>
+            <Dialog open={!!selectedAnnouncement} onOpenChange={(open) => { if (!open) setSelectedAnnouncement(null); }} fallbackFocusRef={announcementTriggerRef}>
                 <DialogContent className="flex max-h-[80vh] max-w-lg flex-col border-border bg-card text-foreground">
                     <DialogHeader>
                         <DialogTitle className="text-subheading font-medium text-foreground">{selectedAnnouncement?.title}</DialogTitle>
@@ -274,8 +278,8 @@ export function Dashboard() {
                             查看系统公告的完整内容。
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="-mt-2 text-meta text-muted-foreground">
-                        {selectedAnnouncement?.createdAt && new Date(selectedAnnouncement.createdAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}
+                    <div className="-mt-2 text-meta tabular-nums text-muted-foreground">
+                        {selectedAnnouncement?.createdAt ? formatDateTimeDisplay(selectedAnnouncement.createdAt, "-") : ""}
                     </div>
                     <div
                         role="region"

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { formatStatistic } from "./statistic-format";
+import { formatDecimalHalfExpand, formatStatistic } from "./statistic-format";
 import { formatSamplePlanNumber } from "../student/experiment/sample-plan-display";
 
 test("small nonzero measurements remain distinct from zero", () => {
@@ -9,4 +9,12 @@ test("small nonzero measurements remain distinct from zero", () => {
     expect(formatStatistic(-1083.333, 2)).toBe("-1083.33");
     expect(formatStatistic(Number.NaN)).toBe("—");
     expect(formatSamplePlanNumber(2e-12)).toBe("2e-12");
+});
+
+test("formatDecimalHalfExpand rounds exact decimal midpoints consistently without IEEE-754 toFixed drift", () => {
+    expect(formatDecimalHalfExpand(89.45, 1)).toBe("89.5");
+    expect(formatDecimalHalfExpand(80.05, 1)).toBe("80.1");
+    expect(formatDecimalHalfExpand(85.15, 1)).toBe("85.2");
+    expect(formatDecimalHalfExpand(-0, 1)).toBe("0.0");
+    expect(formatDecimalHalfExpand(Number.NaN, 1)).toBe("—");
 });

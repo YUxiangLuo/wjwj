@@ -125,22 +125,47 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
         [viewingWaveNum, activeWave?.waveNumber, activeWaveNum, formalWaves],
     );
 
-    const wave1Diag = useMemo(() => {
-        if (!wave1?.diagnostics) return null;
-        for (const m of ["simple", "stratified", "systematic", "pps"] as const) {
-            if (wave1.diagnostics[m]) return wave1.diagnostics[m]!;
+    const availableWave1Methods = useMemo(
+        () => (["simple", "stratified", "systematic", "pps"] as const).filter((m) => Boolean(wave1?.diagnostics?.[m])),
+        [wave1?.diagnostics],
+    );
+    const defaultWave1RefMethod = useMemo<MethodKey | null>(() => {
+        if (availableWave1Methods.length === 0) return null;
+        if (
+            activeWave?.samplePlan?.varianceSource === "wave1_empirical"
+            && typeof activeWave.samplePlan.populationVariance === "number"
+        ) {
+            const matched = availableWave1Methods.find((m) => {
+                const v = wave1?.diagnostics?.[m]?.empiricalTargetVariance;
+                return v != null && Math.abs(v - activeWave.samplePlan!.populationVariance!) <= 1e-6;
+            });
+            if (matched) return matched;
         }
-        return null;
-    }, [wave1?.diagnostics]);
+        const planRef = experiment?.adjustmentPlan?.referenceMethod;
+        if (planRef && availableWave1Methods.includes(planRef)) return planRef;
+        return availableWave1Methods[0] ?? null;
+    }, [availableWave1Methods, activeWave?.samplePlan, wave1?.diagnostics, experiment?.adjustmentPlan?.referenceMethod]);
+
+    const [wave1RefMethod, setWave1RefMethod] = useState<MethodKey | null>(defaultWave1RefMethod);
+    useEffect(() => {
+        if (!wave1RefMethod || !availableWave1Methods.includes(wave1RefMethod)) {
+            setWave1RefMethod(defaultWave1RefMethod);
+        }
+    }, [wave1RefMethod, availableWave1Methods, defaultWave1RefMethod]);
+
+    const effectiveWave1RefMethod = wave1RefMethod && availableWave1Methods.includes(wave1RefMethod)
+        ? wave1RefMethod
+        : defaultWave1RefMethod;
+
+    const wave1Diag = useMemo(
+        () => (effectiveWave1RefMethod ? wave1?.diagnostics?.[effectiveWave1RefMethod] ?? null : null),
+        [wave1?.diagnostics, effectiveWave1RefMethod],
+    );
 
     const verifiedEmpiricalVariance = useMemo<number | null>(() => {
-        if (!wave1?.diagnostics) return null;
-        for (const m of ["simple", "stratified", "systematic", "pps"] as const) {
-            const v = wave1.diagnostics[m]?.empiricalTargetVariance;
-            if (v != null && Number.isFinite(v) && v > 0) return v;
-        }
-        return null;
-    }, [wave1?.diagnostics]);
+        const v = wave1Diag?.empiricalTargetVariance;
+        return v != null && Number.isFinite(v) && v > 0 ? v : null;
+    }, [wave1Diag]);
 
     const [activeTab, setActiveTab] = useState<RefinementTab>(() => {
         const plannedRevise = Boolean(experiment?.adjustmentPlan?.plannedActions?.includes("revise_questionnaire"));
@@ -280,6 +305,8 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
     const [dispatching, setDispatching] = useState(false);
     const [updatingWaveCleaning, setUpdatingWaveCleaning] = useState(false);
     const [creatingNewWave, setCreatingNewWave] = useState(false);
+    const [confirmCreateExtraWaveOpen, setConfirmCreateExtraWaveOpen] = useState(false);
+    const createExtraWaveBtnRef = useRef<HTMLButtonElement | null>(null);
     const [completing, setCompleting] = useState(false);
 
     useEffect(() => {
@@ -417,18 +444,19 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
 
     const handleImportWave1Empirical = () => {
         if (!wave1Diag) return;
+        const methodNote = effectiveWave1RefMethod ? `（来源：首轮${METHOD_LABELS[effectiveWave1RefMethod]}）` : "";
         setNonResponsePctInput(String(wave1Diag.empiricalNonResponseRatePct));
         setCustomFinalSizeInput(null);
         if (estimationType === "proportion") {
-            toast.success(`已代入首轮实测无回答率（${wave1Diag.empiricalNonResponseRatePct}%）！`);
+            toast.success(`已代入首轮实测无回答率（${wave1Diag.empiricalNonResponseRatePct}%）${methodNote}！`);
             return;
         }
         if (verifiedEmpiricalVariance !== null) {
             setVarianceSource("wave1_empirical");
-            toast.success(`已代入首轮实测无回答率（${wave1Diag.empiricalNonResponseRatePct}%）与实测样本标准差（s=${formatStatistic(Math.sqrt(verifiedEmpiricalVariance), 2)}）！`);
+            toast.success(`已代入首轮实测无回答率（${wave1Diag.empiricalNonResponseRatePct}%）与实测样本标准差（s=${formatStatistic(Math.sqrt(verifiedEmpiricalVariance), 2)}）${methodNote}！`);
         } else {
             setVarianceSource("population");
-            toast.info(`已代入首轮实测无回答率（${wave1Diag.empiricalNonResponseRatePct}%）；因首轮有效样本不足以计算正样本方差 s²，方差依据已采用抽样框总体方差。`);
+            toast.info(`已代入首轮实测无回答率（${wave1Diag.empiricalNonResponseRatePct}%）${methodNote}；因该首轮方法有效样本不足以计算正样本方差 s²，方差依据已采用抽样框总体方差。`);
         }
     };
 
@@ -699,12 +727,15 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
             || Math.abs(marginOfError - p.marginOfError) > 1e-6
             || Math.abs(designEffect - (p.designEffect ?? 1)) > 1e-6
             || Math.abs(safeNrrFraction - (p.nonResponseRate ?? 0)) > 1e-6
-            || (estimationType === "mean" && varianceSource !== p.varianceSource)
+            || (estimationType === "mean" && (
+                varianceSource !== p.varianceSource
+                || (activeVariance != null && p.populationVariance != null && Math.abs(activeVariance - p.populationVariance) > 1e-6)
+            ))
         );
-    }, [isPlanInheritedPrior, activeWave?.samplePlan, planValidationError, safeNrrFraction, effectiveFinalSize, confidenceLevel, marginOfError, designEffect, estimationType, varianceSource]);
+    }, [isPlanInheritedPrior, activeWave?.samplePlan, planValidationError, safeNrrFraction, effectiveFinalSize, confidenceLevel, marginOfError, designEffect, estimationType, varianceSource, activeVariance]);
     const needsFormalPlanSave = lockedTargetN < bounds.min || isPlanDirty || isPlanUnconfirmedFromPilot;
     const needsFormalDispatch = policyProgress.canComplete && !isQuestionnaireDirty && targetBindingPassed && !allCompletedMethodsDispatched;
-    const firstWaveMetric = wave1 ? buildWaveSnapshotMetric(wave1, "simple", unitLabel) ?? buildWaveSnapshotMetric(wave1, undefined, unitLabel) : null;
+    const firstWaveMetric = wave1 ? buildWaveSnapshotMetric(wave1, effectiveWave1RefMethod ?? "simple", unitLabel) ?? buildWaveSnapshotMetric(wave1, undefined, unitLabel) : null;
     const activeWaveHasDiagnostics = Boolean(activeWave && Object.keys(activeWave.diagnostics ?? {}).length > 0);
     const scorecardPreferredMethod = activeMethod !== "simple" && activeWave?.diagnostics?.[activeMethod]
         ? activeMethod
@@ -712,6 +743,10 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
     const activeWaveMetric = !inspectedPriorWave && activeWave && activeWaveHasDiagnostics
         ? buildWaveSnapshotMetric(activeWave, scorecardPreferredMethod, unitLabel) ?? buildWaveSnapshotMetric(activeWave, undefined, unitLabel)
         : null;
+    const activePlannedTargetValid =
+        activeWave?.samplePlan?.finalSampleSize != null && Number.isFinite(activeWave.samplePlan.finalSampleSize)
+            ? Math.round(activeWave.samplePlan.finalSampleSize * (1 - (activeWave.samplePlan.nonResponseRate ?? 0)))
+            : undefined;
     const activeDiag = activeWave?.diagnostics?.[activeMethod] ?? (completedFormalMethods[0] ? activeWave?.diagnostics?.[completedFormalMethods[0]] : null) ?? null;
 
     const stage4Blocker = useMemo<{ text: string; targetTab?: RefinementTab } | null>(() => {
@@ -821,10 +856,11 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                         )}
                         {(experiment?.waves?.length ?? 0) < 4 && canCompleteStage4 && (
                             <Button
+                                ref={createExtraWaveBtnRef}
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                onClick={() => void handleCreateExtraWave()}
+                                onClick={() => setConfirmCreateExtraWaveOpen(true)}
                                 disabled={creatingNewWave || refreshRequired}
                                 data-testid="student-refinement-new-wave"
                                 className="bg-card"
@@ -865,7 +901,11 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
 
             {/* Live Wave 1 -> Active Wave Delta Scorecard when dispatched */}
             {firstWaveMetric && activeWaveMetric && (
-                <WaveDeltaScorecard firstWave={firstWaveMetric} finalWave={activeWaveMetric} />
+                <WaveDeltaScorecard
+                    firstWave={firstWaveMetric}
+                    finalWave={activeWaveMetric}
+                    targetSampleSize={activePlannedTargetValid}
+                />
             )}
 
             {/* Newly created Wave 3+ onboarding banner before its first dispatch */}
@@ -922,6 +962,7 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                     </div>
                     <WaveLoopSnapshot
                         waves={wave1 ? [wave1, inspectedPriorWave] : [inspectedPriorWave]}
+                        adjustmentPlan={experiment?.adjustmentPlan}
                         analysisTarget={experiment?.analysisTarget}
                         unitLabel={unitLabel}
                     />
@@ -1153,17 +1194,44 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                                     </CardDescription>
                                 </div>
                                 {wave1Diag && (
-                                    <Button
-                                        type="button"
-                                        variant="secondary"
-                                        size="sm"
-                                        onClick={handleImportWave1Empirical}
-                                        data-testid="student-refinement-import-empirical"
-                                        className="shrink-0"
-                                    >
-                                        <RefreshCw className="h-4 w-4" />
-                                        {estimationType === "proportion" ? "一键代入首轮实测无回答率" : "一键代入首轮实测无回答率与样本方差"}
-                                    </Button>
+                                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                                        {availableWave1Methods.length > 1 && effectiveWave1RefMethod ? (
+                                            <Select
+                                                value={effectiveWave1RefMethod}
+                                                onValueChange={(v) => setWave1RefMethod(v as MethodKey)}
+                                            >
+                                                <SelectTrigger
+                                                    aria-label="选择首轮实测参数来源方法"
+                                                    data-testid="student-refinement-wave1-ref-method"
+                                                    className="h-8 w-auto min-w-[10.5rem] bg-card text-meta"
+                                                >
+                                                    <SelectValue />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {availableWave1Methods.map((m) => (
+                                                        <SelectItem key={m} value={m}>
+                                                            首轮来源：{METHOD_LABELS[m]}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        ) : effectiveWave1RefMethod ? (
+                                            <StatusBadge intent="neutral">
+                                                首轮来源：{METHOD_LABELS[effectiveWave1RefMethod]}
+                                            </StatusBadge>
+                                        ) : null}
+                                        <Button
+                                            type="button"
+                                            variant="secondary"
+                                            size="sm"
+                                            onClick={handleImportWave1Empirical}
+                                            data-testid="student-refinement-import-empirical"
+                                            className="shrink-0"
+                                        >
+                                            <RefreshCw className="h-4 w-4" />
+                                            {estimationType === "proportion" ? "一键代入首轮实测无回答率" : "一键代入首轮实测无回答率与样本方差"}
+                                        </Button>
+                                    </div>
                                 )}
                             </div>
                         </CardHeader>
@@ -1208,9 +1276,9 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                                     <Input
                                         id="formal-margin-error"
                                         type="number"
-                                        min={estimationType === "proportion" ? 1 : 0.1}
+                                        min={estimationType === "proportion" ? 1 : undefined}
                                         max={estimationType === "proportion" ? 10 : undefined}
-                                        step={estimationType === "mean" ? 0.5 : 1}
+                                        step="any"
                                         value={marginOfErrorInput}
                                         aria-invalid={!Number.isFinite(marginOfError) || marginOfError <= 0 || (estimationType === "proportion" && (marginOfError < 1 || marginOfError > 10)) || undefined}
                                         onChange={(e) => {
@@ -1224,7 +1292,11 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                                 <div className="space-y-2">
                                     <Label htmlFor="formal-nrr" className="text-foreground">
                                         预期无回答/损耗率 (%)
-                                        {wave1Diag && <span className="ml-1 text-meta text-muted-foreground">（首轮实测 {wave1Diag.empiricalNonResponseRatePct}%）</span>}
+                                        {wave1Diag && (
+                                            <span className="ml-1 text-meta text-muted-foreground">
+                                                （首轮{effectiveWave1RefMethod ? METHOD_LABELS[effectiveWave1RefMethod] : ""}实测 {wave1Diag.empiricalNonResponseRatePct}%）
+                                            </span>
+                                        )}
                                     </Label>
                                     <Input
                                         id="formal-nrr"
@@ -1778,6 +1850,7 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                 open={questionEditorOpen}
                 onOpenChange={setQuestionEditorOpen}
                 question={editingQuestion}
+                dictionary={dictionary}
                 onSave={(saved) => {
                     if (editingQuestion?.variableBinding && !saved.variableBinding) {
                         toast.info("题意或作答规则已修改，原变量关联已清除，请重新确认");
@@ -1840,6 +1913,35 @@ export function AdaptiveRefinementStage({ onPrev }: { onPrev: () => void }) {
                             }}
                         >
                             删除
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
+            <AlertDialog
+                open={confirmCreateExtraWaveOpen}
+                onOpenChange={setConfirmCreateExtraWaveOpen}
+                fallbackFocusRef={createExtraWaveBtnRef}
+            >
+                <AlertDialogContent className="border-border bg-card text-foreground" data-testid="student-refinement-new-wave-dialog">
+                    <AlertDialogHeader>
+                        <AlertDialogTitle className="text-foreground">
+                            确认追加第 {(experiment?.waves?.length ?? 2) + 1} 轮进阶微调？
+                        </AlertDialogTitle>
+                        <AlertDialogDescription className="text-muted-foreground">
+                            新增波次将继承当前问卷与样本量基线，创建后不可撤销，且需完成新波次的抽样与虚拟问卷投放后方可进入阶段五决策报告。
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>取消</AlertDialogCancel>
+                        <AlertDialogAction
+                            data-testid="student-refinement-new-wave-confirm"
+                            onClick={() => {
+                                setConfirmCreateExtraWaveOpen(false);
+                                void handleCreateExtraWave();
+                            }}
+                        >
+                            确认追加
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

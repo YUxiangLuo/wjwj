@@ -17,6 +17,7 @@ import { IconTile } from "@/components/IconTile";
 import { PageHeader } from "@/components/PageHeader";
 import { LoadingStatus } from "@/components/LoadingStatus";
 import { StatusBadge } from "@/components/StatusBadge";
+import { formatDateDisplay } from "@/utils/format";
 
 export function ClassManagement() {
     const navigate = useNavigate();
@@ -173,9 +174,7 @@ export function ClassManagement() {
         }
     }
 
-    const formatDate = (dateStr: string) => {
-        return new Date(dateStr).toLocaleDateString("zh-CN", { timeZone: "Asia/Shanghai" });
-    };
+    const formatDate = (dateStr: string) => formatDateDisplay(dateStr, "-");
 
     const summary = useMemo(() => {
         const total = classes.length;

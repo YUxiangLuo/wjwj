@@ -119,7 +119,7 @@ const gradeExportPreviewRoutes: RouteDefinition = {
                   AND counted_student.class_id = ${task.classId}
             )`,
             avgScore: sql<number>`(
-                SELECT COALESCE(AVG(e.total_score), 0)::double precision FROM experiment e
+                SELECT COALESCE(ROUND(AVG(e.total_score)::numeric, 3), 0)::double precision FROM experiment e
                 INNER JOIN student counted_student ON counted_student.id = e.student_id
                 WHERE e.task_id = ${task.id}
                   AND e.status = 'graded'
@@ -179,11 +179,11 @@ const gradeAnalyticsRoutes: RouteDefinition = {
                 .groupBy(experiment.status),
             db.select({
                 count: count(experiment.totalScore),
-                average: sql<number | null>`avg(${experiment.totalScore})::double precision`,
-                median: sql<number | null>`percentile_cont(0.5) within group (order by ${experiment.totalScore})::double precision`,
-                questionnaireAverage: sql<number | null>`avg(${experiment.scoreQuestionnaire})::double precision`,
-                processAverage: sql<number | null>`avg(${experiment.scoreProcess})::double precision`,
-                reportAverage: sql<number | null>`avg(${experiment.scoreReport})::double precision`,
+                average: sql<number | null>`round(avg(${experiment.totalScore})::numeric, 3)::double precision`,
+                median: sql<number | null>`round(((percentile_cont(0.5) within group (order by (${experiment.totalScore} * 100)::double precision))::numeric / 100), 3)::double precision`,
+                questionnaireAverage: sql<number | null>`round(avg(${experiment.scoreQuestionnaire})::numeric, 3)::double precision`,
+                processAverage: sql<number | null>`round(avg(${experiment.scoreProcess})::numeric, 3)::double precision`,
+                reportAverage: sql<number | null>`round(avg(${experiment.scoreReport})::numeric, 3)::double precision`,
                 below60: sql<number>`count(*) filter (where ${experiment.totalScore} < 60)::integer`,
                 from60To69: sql<number>`count(*) filter (where ${experiment.totalScore} >= 60 and ${experiment.totalScore} < 70)::integer`,
                 from70To79: sql<number>`count(*) filter (where ${experiment.totalScore} >= 70 and ${experiment.totalScore} < 80)::integer`,

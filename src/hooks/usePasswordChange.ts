@@ -59,6 +59,8 @@ export function usePasswordChange(options: UsePasswordChangeOptions) {
 
     const setField = useCallback((field: keyof PasswordFormState, value: string) => {
         setForm((prev) => ({ ...prev, [field]: value }));
+        setError(null);
+        setErrorFields([]);
     }, []);
 
     const clearError = useCallback(() => {

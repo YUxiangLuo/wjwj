@@ -13,6 +13,7 @@ import { lockSemesterMutations } from "./semester";
 import { STUDENT_USER_TYPE } from "../../student/routes/auth";
 import { TEACHER_USER_TYPE } from "../../teacher/routes/auth";
 import { getRichTextPlainText } from "../../utils/rich-text";
+import { canonicalizeRichTextHtmlForStorage } from "../../server/rich-text";
 
 function parseId(req: Request, name = "id") {
     return getPositiveRouteId(req, name);
@@ -507,9 +508,13 @@ const announcementRoutes: RouteDefinition = {
     async POST(req) {
         const body = await parseBody<{ title?: string; content?: string; publish?: boolean; targetScope?: string }>(req);
         const title = stringValue(body.title).trim();
-        const content = stringValue(body.content).trim();
+        const rawContent = stringValue(body.content).trim();
         const targetScope = body.targetScope ?? "all";
-        if (!title || title.length > 100 || !getRichTextPlainText(content) || content.length > 10_000) {
+        if (!title || title.length > 100 || rawContent.length > 10_000) {
+            return error("公告标题或内容无效", "VALIDATION_ERROR");
+        }
+        const content = canonicalizeRichTextHtmlForStorage(rawContent);
+        if (!getRichTextPlainText(content)) {
             return error("公告标题或内容无效", "VALIDATION_ERROR");
         }
         if (body.publish !== undefined && typeof body.publish !== "boolean") {
@@ -538,8 +543,10 @@ const announcementUpdateRoutes: RouteDefinition = {
             updates.title = title;
         }
         if (body.content !== undefined) {
-            const content = stringValue(body.content).trim();
-            if (!getRichTextPlainText(content) || content.length > 10_000) return error("公告内容无效", "VALIDATION_ERROR");
+            const rawContent = stringValue(body.content).trim();
+            if (rawContent.length > 10_000) return error("公告内容无效", "VALIDATION_ERROR");
+            const content = canonicalizeRichTextHtmlForStorage(rawContent);
+            if (!getRichTextPlainText(content)) return error("公告内容无效", "VALIDATION_ERROR");
             updates.content = content;
         }
         if (body.targetScope !== undefined) {
@@ -555,7 +562,9 @@ const announcementUpdateRoutes: RouteDefinition = {
         if (updates.status === 1 && updates.content === undefined) {
             const [existing] = await db.select({ content: announcement.content }).from(announcement).where(eq(announcement.id, id));
             if (!existing) return error("公告不存在", "NOT_FOUND", 404);
-            if (!getRichTextPlainText(existing.content)) return error("公告内容无效", "VALIDATION_ERROR");
+            if (!getRichTextPlainText(canonicalizeRichTextHtmlForStorage(existing.content))) {
+                return error("公告内容无效", "VALIDATION_ERROR");
+            }
         }
         const changed = await db
             .update(announcement)
@@ -581,7 +590,9 @@ function makeAnnouncementStatusRoute(status: 0 | 1): RouteDefinition {
             if (status === 1) {
                 const [existing] = await db.select({ content: announcement.content }).from(announcement).where(eq(announcement.id, id));
                 if (!existing) return error("公告不存在", "NOT_FOUND", 404);
-                if (!getRichTextPlainText(existing.content)) return error("公告内容无效", "VALIDATION_ERROR");
+                if (!getRichTextPlainText(canonicalizeRichTextHtmlForStorage(existing.content))) {
+                    return error("公告内容无效", "VALIDATION_ERROR");
+                }
             }
             const changed = await db
                 .update(announcement)

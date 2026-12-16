@@ -424,7 +424,7 @@ const experimentRoutes: RouteDefinition = {
         if (openError) return error(openError.message, openError.code, openError.status);
 
         let record = await loadOwnedExperiment(auth.student.id, taskId);
-        if (!record && hasTaskDeadlinePassed(schedule?.deadline)) return error("任务已截止", "TASK_DEADLINE");
+        if (!record && hasTaskDeadlinePassed(schedule?.deadline)) return error("任务已截止", "TASK_DEADLINE", 409);
         if (!(await findStudentTaskTopicInfo(taskId, auth.student.classId))) {
             return error("任务不存在", "NOT_FOUND", 404);
         }
@@ -457,7 +457,7 @@ const stageCompleteRoutes: RouteDefinition = {
         const openError = ensureTaskIsOpen(schedule?.openTime);
         if (openError) return error(openError.message, openError.code, openError.status);
         const deadlinePassed = hasTaskDeadlinePassed(schedule?.deadline);
-        if (deadlinePassed) return error("任务已截止，无法完成阶段", "TASK_DEADLINE");
+        if (deadlinePassed) return error("任务已截止，无法完成阶段", "TASK_DEADLINE", 409);
 
         if (!isEditableExperiment(record)) {
             return error("实验已提交或批改，不能继续修改", "EXPERIMENT_LOCKED", 409);
@@ -658,7 +658,7 @@ const wavePlanRoutes: RouteDefinition = {
         const schedule = await findStudentTaskSchedule(taskId, auth.student.classId);
         const openError = ensureTaskIsOpen(schedule?.openTime);
         if (openError) return error(openError.message, openError.code, openError.status);
-        if (hasTaskDeadlinePassed(schedule?.deadline)) return error("任务已截止，无法保存样本量规划", "TASK_DEADLINE");
+        if (hasTaskDeadlinePassed(schedule?.deadline)) return error("任务已截止，无法保存样本量规划", "TASK_DEADLINE", 409);
 
         const body = await parseBody<{ observedVersion?: unknown; samplePlan?: unknown }>(req);
         const versionResult = validateObservedVersion(body.observedVersion, record.version);
@@ -765,7 +765,7 @@ const waveQuestionnaireRoutes: RouteDefinition = {
         const schedule = await findStudentTaskSchedule(taskId, auth.student.classId);
         const openError = ensureTaskIsOpen(schedule?.openTime);
         if (openError) return error(openError.message, openError.code, openError.status);
-        if (hasTaskDeadlinePassed(schedule?.deadline)) return error("任务已截止，无法保存问卷修订", "TASK_DEADLINE");
+        if (hasTaskDeadlinePassed(schedule?.deadline)) return error("任务已截止，无法保存问卷修订", "TASK_DEADLINE", 409);
 
         const body = await parseBody<{ observedVersion?: unknown; questionnaire?: unknown }>(req);
         const versionResult = validateObservedVersion(body.observedVersion, record.version);
@@ -844,7 +844,7 @@ const fieldworkDispatchRoutes: RouteDefinition = {
         const schedule = await findStudentTaskSchedule(taskId, auth.student.classId);
         const openError = ensureTaskIsOpen(schedule?.openTime);
         if (openError) return error(openError.message, openError.code, openError.status);
-        if (hasTaskDeadlinePassed(schedule?.deadline)) return error("任务已截止，无法发放问卷", "TASK_DEADLINE");
+        if (hasTaskDeadlinePassed(schedule?.deadline)) return error("任务已截止，无法发放问卷", "TASK_DEADLINE", 409);
 
         const body = await parseBody<{ observedVersion?: unknown; seed?: unknown }>(req);
         const versionResult = validateObservedVersion(body.observedVersion, record.version);
@@ -963,7 +963,7 @@ const fieldworkCleaningRoutes: RouteDefinition = {
         const schedule = await findStudentTaskSchedule(taskId, auth.student.classId);
         const openError = ensureTaskIsOpen(schedule?.openTime);
         if (openError) return error(openError.message, openError.code, openError.status);
-        if (hasTaskDeadlinePassed(schedule?.deadline)) return error("任务已截止，无法调整质检规则", "TASK_DEADLINE");
+        if (hasTaskDeadlinePassed(schedule?.deadline)) return error("任务已截止，无法调整质检规则", "TASK_DEADLINE", 409);
 
         const body = await parseBody<{ observedVersion?: unknown; waveNumber?: unknown; cleaningConfig?: unknown }>(req);
         const versionResult = validateObservedVersion(body.observedVersion, record.version);
@@ -1040,7 +1040,7 @@ const newWaveRoutes: RouteDefinition = {
         const schedule = await findStudentTaskSchedule(taskId, auth.student.classId);
         const openError = ensureTaskIsOpen(schedule?.openTime);
         if (openError) return error(openError.message, openError.code, openError.status);
-        if (hasTaskDeadlinePassed(schedule?.deadline)) return error("任务已截止，无法新增波次", "TASK_DEADLINE");
+        if (hasTaskDeadlinePassed(schedule?.deadline)) return error("任务已截止，无法新增波次", "TASK_DEADLINE", 409);
 
         const body = await parseBody<{ observedVersion?: unknown }>(req);
         const versionResult = validateObservedVersion(body.observedVersion, record.version);
@@ -1179,7 +1179,7 @@ const samplingActionRoutes: RouteDefinition = {
         if (!schedule) return error("任务不存在", "NOT_FOUND", 404);
         const openError = ensureTaskIsOpen(schedule.openTime);
         if (openError) return error(openError.message, openError.code, openError.status);
-        if (hasTaskDeadlinePassed(schedule.deadline)) return error("任务已截止，无法执行抽样", "TASK_DEADLINE");
+        if (hasTaskDeadlinePassed(schedule.deadline)) return error("任务已截止，无法执行抽样", "TASK_DEADLINE", 409);
         const taskInfo = await findStudentTaskSamplingInfo(taskId, auth.student.classId);
         const sourceConflict = await getDictionarySourceConflict(taskInfo);
         if (sourceConflict) return error(sourceConflict.message, sourceConflict.code, 409);

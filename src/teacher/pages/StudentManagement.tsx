@@ -36,7 +36,9 @@ export function StudentManagement() {
 
     // Add Form State
     const [newStudent, setNewStudent] = useState({ id: "", name: "", email: "" });
+    const [addError, setAddError] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
+    const addStudentBtnRef = useRef<HTMLButtonElement | null>(null);
     const [deleteImpact, setDeleteImpact] = useState<{
         loading: boolean;
         requiresConfirmation: boolean;
@@ -103,6 +105,7 @@ export function StudentManagement() {
             return;
         }
         setSubmitting(true);
+        setAddError(null);
         const res = await teacherApi.addStudent(Number(classId), {
             studentId,
             name,
@@ -113,10 +116,13 @@ export function StudentManagement() {
         if (res.success) {
             setShowAddModal(false);
             setNewStudent({ id: "", name: "", email: "" });
+            setAddError(null);
             toast.success("学生已创建，登录密码与学号相同");
             void loadData(false);
         } else {
-            toast.error("添加失败: " + res.error?.message);
+            const msg = res.error?.message ?? "添加失败，请检查学号是否重复";
+            setAddError(msg);
+            toast.error("添加失败: " + msg);
         }
     }
 
@@ -314,7 +320,7 @@ export function StudentManagement() {
                             <Upload className="mr-1.5 h-4 w-4" />
                             批量导入
                         </Button>
-                        <Button data-testid="teacher-student-add-open" onClick={() => setShowAddModal(true)}>
+                        <Button ref={addStudentBtnRef} type="button" data-testid="teacher-student-add-open" onClick={() => setShowAddModal(true)}>
                             <UserPlus className="mr-1.5 h-4 w-4" />
                             添加学生
                         </Button>
@@ -416,16 +422,29 @@ export function StudentManagement() {
 
             <StudentAddDialog
                 open={showAddModal}
-                onOpenChange={setShowAddModal}
+                onOpenChange={(nextOpen) => {
+                    setShowAddModal(nextOpen);
+                    if (!nextOpen) setAddError(null);
+                }}
                 form={newStudent}
-                onFormChange={setNewStudent}
+                onFormChange={(nextForm) => {
+                    setNewStudent(nextForm);
+                    if (addError) setAddError(null);
+                }}
                 submitting={submitting}
+                serverError={addError}
                 onSubmit={handleAddStudent}
             />
 
             <StudentImportDialog
                 open={showImportModal}
-                onOpenChange={setShowImportModal}
+                onOpenChange={(nextOpen) => {
+                    setShowImportModal(nextOpen);
+                    if (!nextOpen && !importing) {
+                        setImportFile(null);
+                        setImportResult(null);
+                    }
+                }}
                 importFile={importFile}
                 onImportFileChange={(file) => {
                     setImportFile(file);
@@ -449,6 +468,7 @@ export function StudentManagement() {
                 actionPending={confirming}
                 impactSummary={deleteImpact?.summary ?? null}
                 impactPending={deleteImpact?.loading ?? false}
+                fallbackFocusRef={addStudentBtnRef}
             />
         </div>
     );

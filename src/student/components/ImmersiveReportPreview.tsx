@@ -10,6 +10,7 @@ import {
     getAdvancedPlanSourceLabel,
     getEstimationTypeLabel,
     getMarginOfErrorLabel,
+    getSamplePlanVarianceLabel,
 } from "../experiment/sample-plan-display";
 import { getSamplingResultCount } from "../experiment/sampling-results";
 import {
@@ -230,11 +231,7 @@ function OverviewSection({
         },
         ...(samplePlan.estimationType === "mean" && samplePlan.populationVariance != null
             ? [{
-                label: samplePlan.varianceSource === "wave1_empirical"
-                    ? "首轮实测样本方差 s²"
-                    : samplePlan.varianceSource === "prior_estimate"
-                        ? "先验预估方差 σ₀²"
-                        : "总体方差 σ²",
+                label: getSamplePlanVarianceLabel(samplePlan.varianceSource),
                 value: formatSamplePlanNumber(samplePlan.populationVariance),
             }]
             : []),

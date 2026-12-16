@@ -61,3 +61,33 @@ test("announcement edit applies content and requested status in one update", asy
         updatedAt: expect.any(Date),
     });
 });
+
+test("announcement create and update sanitize rich-text HTML before storage and reject content empty after sanitization", async () => {
+    const { db, operations } = createMockDb({ insert: [[{ id: 12 }]], update: [[{ id: 12 }]] });
+    mock.module("../../db", () => ({ db }));
+    const module = await import(`./management.ts?announcement=${crypto.randomUUID()}`);
+
+    const createRes = await module.announcementRoutes.POST!(new Request("https://example.com/api/admin/announcements", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            title: "安全公告",
+            content: "<p>通知正文</p><script>alert(1)</script><img src=x onerror=alert(2)>",
+            targetScope: "all",
+            publish: true,
+        }),
+    }));
+    expect(createRes.status).toBe(201);
+    const inserted = operations.find((item) => item.kind === "insert")?.values as { content?: string } | undefined;
+    expect(inserted?.content).toBe("<p>通知正文</p>");
+
+    const strippedEmptyRes = await module.announcementRoutes.POST!(new Request("https://example.com/api/admin/announcements", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            title: "空标签公告",
+            content: "<textarea>不可见脚本载体</textarea>",
+        }),
+    }));
+    expect(strippedEmptyRes.status).toBe(400);
+});

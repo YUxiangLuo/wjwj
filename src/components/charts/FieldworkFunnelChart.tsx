@@ -367,9 +367,11 @@ export function FieldworkFunnelChart({
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {stageMetrics.map((metric) => (
+                                            {stageMetrics.map((metric) => {
+                                                const cleanStageLabel = metric.stage.label.replace(/^\d+[.、．]\s*/, "");
+                                                return (
                                                 <tr key={metric.stage.key}>
-                                                    <th scope="row">阶段 {metric.index + 1}：{metric.stage.label}</th>
+                                                    <th scope="row">阶段 {metric.index + 1}：{cleanStageLabel}</th>
                                                     <td>{metric.safeCount} 份</td>
                                                     <td>{formatStatistic(metric.displayRatio, 1)}%</td>
                                                     <td>
@@ -379,7 +381,8 @@ export function FieldworkFunnelChart({
                                                     </td>
                                                     <td>{metric.stage.description}</td>
                                                 </tr>
-                                            ))}
+                                                );
+                                            })}
                                         </tbody>
                                     </table>
                                 }
