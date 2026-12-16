@@ -7,6 +7,7 @@ import {
     experiment,
     experimentWave,
     samplingAttempt,
+    savedAnalysis,
     semester,
     student,
     task,
@@ -34,8 +35,10 @@ import {
     HAPPINESS_POPULATION_PATH,
     QUESTIONNAIRE_TEMPLATE_ATTACHMENT_PATH,
     READING_POPULATION_PATH,
+    TEA_PRICING_POPULATION_PATH,
 } from "./dogfood-fixtures";
-import { teaPricingVariables } from "./happiness-topic";
+import { happinessVariables } from "./happiness-topic";
+import { teaPricingVariables } from "./tea-pricing-topic";
 import { readVariableSource } from "../../server/variable-source";
 import { validateDictionary } from "../../domain/variables/dictionary";
 import { validateAdjustmentPlan, validateFieldworkConfig } from "../../domain/fieldwork";
@@ -61,7 +64,7 @@ function stableJson(value: unknown): string {
     return JSON.stringify(normalize(value));
 }
 
-async function rowCount(table: typeof admin | typeof teacher | typeof semester | typeof class_ | typeof student | typeof topic | typeof task | typeof experiment | typeof samplingAttempt | typeof announcement | typeof topicAttachment | typeof experimentWave) {
+async function rowCount(table: typeof admin | typeof teacher | typeof semester | typeof class_ | typeof student | typeof topic | typeof task | typeof experiment | typeof samplingAttempt | typeof announcement | typeof topicAttachment | typeof experimentWave | typeof savedAnalysis) {
     const [row] = await db.select({ value: count() }).from(table as typeof admin);
     return row?.value ?? 0;
 }
@@ -85,7 +88,10 @@ async function verify() {
     }
 
     const waveTableCount = await rowCount(experimentWave);
-    check(waveTableCount === 14, `Expected 14 experiment_wave rows across 7 two-wave fixtures, got ${waveTableCount}`);
+    check(waveTableCount === 16, `Expected 16 experiment_wave rows across 8 two-wave fixtures, got ${waveTableCount}`);
+
+    const savedAnalysisCount = await rowCount(savedAnalysis);
+    check(savedAnalysisCount === 2, `Expected 2 saved_analysis rows on P2605 flagship exemplar, got ${savedAnalysisCount}`);
 
     const [aTask] = await db
         .select({ id: task.id, classId: task.classId })
@@ -93,7 +99,7 @@ async function verify() {
         .innerJoin(topic, eq(task.topicId, topic.id))
         .innerJoin(class_, eq(task.classId, class_.id))
         .where(and(eq(topic.name, DOGFOOD_NAMES.topicA), eq(class_.name, DOGFOOD_NAMES.mainClass)));
-    check(aTask, "Active A task is missing");
+    check(aTask, "Active flagship Youth Happiness task is missing in main class");
 
     const progressRows = await db
         .select({
@@ -109,15 +115,28 @@ async function verify() {
         .where(eq(student.classId, aTask.classId))
         .orderBy(asc(student.studentId));
     const progress = buildTaskProgressSnapshot(progressRows);
-    check(JSON.stringify(progress.counts) === JSON.stringify(DOGFOOD_MAIN_TASK_PROGRESS), `A progress buckets differ: ${JSON.stringify(progress.counts)}`);
+    check(JSON.stringify(progress.counts) === JSON.stringify(DOGFOOD_MAIN_TASK_PROGRESS), `Flagship main-class progress buckets differ: ${JSON.stringify(progress.counts)}`);
 
-    const flagshipExperiments = await db.select({ id: experiment.id }).from(experiment)
-        .innerJoin(task, eq(experiment.taskId, task.id)).innerJoin(topic, eq(task.topicId, topic.id))
-        .where(eq(topic.name, DOGFOOD_NAMES.topicA));
-    check(flagshipExperiments.length === 0, "Every flagship tea-pricing task, including historical classes, must start without experiments");
+    const flagshipZeroStartExperiments = await db.select({ id: experiment.id })
+        .from(experiment)
+        .innerJoin(task, eq(experiment.taskId, task.id))
+        .innerJoin(topic, eq(task.topicId, topic.id))
+        .innerJoin(class_, eq(task.classId, class_.id))
+        .where(and(
+            eq(topic.name, DOGFOOD_NAMES.topicA),
+            inArray(class_.name, [DOGFOOD_NAMES.mainClass, DOGFOOD_NAMES.historyClass]),
+        ));
+    check(flagshipZeroStartExperiments.length === 0, "Main and historical classes on flagship Youth Happiness task must start without experiments");
+
+    const teaExperiments = await db.select({ id: experiment.id })
+        .from(experiment)
+        .innerJoin(task, eq(experiment.taskId, task.id))
+        .innerJoin(topic, eq(task.topicId, topic.id))
+        .where(eq(topic.name, DOGFOOD_NAMES.topicTea));
+    check(teaExperiments.length === 0, "Tea pricing demo task must start without experiments");
 
     const [flagshipTopic] = await db.select().from(topic).where(eq(topic.name, DOGFOOD_NAMES.topicA));
-    check(flagshipTopic?.excelFilePath, "Tea pricing population missing");
+    check(flagshipTopic?.excelFilePath, "Youth happiness population missing");
     const flagshipSource = await readVariableSource(flagshipTopic.excelFilePath, flagshipTopic.fieldMapping);
     const confirmedDictionary = validateDictionary(flagshipTopic.variableDictionary, flagshipSource.rows, flagshipSource.source);
     check(confirmedDictionary.revision === flagshipTopic.variableRevision, "Flagship dictionary revision differs");
@@ -158,6 +177,7 @@ async function verify() {
 
     const authoritative = await db
         .select({
+            experimentId: experiment.id,
             studentId: student.studentId,
             studentName: student.name,
             topicName: topic.name,
@@ -170,6 +190,7 @@ async function verify() {
             samplingPolicy: topic.samplingPolicy,
             currentStage: experiment.currentStage,
             status: experiment.status,
+            analysisReferences: experiment.analysisReferences,
             questionnaire: experiment.questionnaire,
             results: experiment.samplingResults,
             adjustmentPlan: experiment.adjustmentPlan,
@@ -184,8 +205,8 @@ async function verify() {
         .innerJoin(topic, eq(task.topicId, topic.id))
         .where(eq(experiment.currentStage, 5));
 
-    // 7 份终态闭环示例：SaaS预算 1、电商续费率 2、生鲜履约容量 3、新能源试驾转化 1。
-    check(authoritative.length === 7, `Expected 7 stage5/terminal authoritative fixtures, got ${authoritative.length}`);
+    // 8 份终态闭环示例：青年幸福感 1（副班 P2605 标杆范例）、SaaS预算 1、电商续费率 2、生鲜履约容量 3、新能源试驾转化 1。
+    check(authoritative.length === 8, `Expected 8 stage5/terminal authoritative fixtures, got ${authoritative.length}`);
 
     function checkAuthoritativeMethods(label: string, value: unknown, ppsDisabled: boolean) {
         const results = value as Record<string, Record<string, unknown> | undefined> | null;
@@ -250,6 +271,10 @@ async function verify() {
             check(stableJson(storedSnapshot.weightConfig) === stableJson(row.weightConfig), `${label} snapshot scoring weights differ from the topic`);
             check(stableJson(storedSnapshot.samplingPolicy) === stableJson(row.samplingPolicy), `${label} snapshot sampling policy differs from the topic`);
             check(Array.isArray(storedSnapshot.waves) && storedSnapshot.waves.length === 2, `${label} snapshot lacks frozen 2-wave views`);
+            if (row.studentId === "P2605" && row.topicName === DOGFOOD_NAMES.topicA) {
+                check(Array.isArray(row.analysisReferences) && row.analysisReferences.length === 2, "P2605 exemplar must cite 2 saved analyses");
+                check(Array.isArray(storedSnapshot.analysisAppendices) && storedSnapshot.analysisAppendices.length === 2, "P2605 snapshot must freeze 2 analysis appendices");
+            }
             const targetMetrics = storedSnapshot.targetMetrics as {
                 contract?: { contract?: { target?: unknown } };
                 confidenceLevel?: string;
@@ -303,7 +328,7 @@ async function verify() {
 
     check(
         authoritative.filter((row) => row.studentId === DOGFOOD_ANCHORS.submitted && row.topicName === DOGFOOD_NAMES.topicB).length === 1,
-        "Expected exactly one mean PPS-disabled fixture",
+        "Expected exactly one SaaS mean PPS-disabled fixture",
     );
 
     const auditCoverage = await db
@@ -323,7 +348,7 @@ async function verify() {
         .orderBy(asc(student.studentId), asc(topic.name), asc(samplingAttempt.method));
     const auditedScenarioKeys = new Set(auditCoverage.map((row) => `${row.studentId}|${row.topicName}`));
     check(auditCoverage.length === DOGFOOD_COUNTS.samplingAttempt, `Sampling audit coverage differs: ${auditCoverage.length}`);
-    check(auditedScenarioKeys.size === 3, `Expected three audited research scenarios, got ${[...auditedScenarioKeys].join(", ")}`);
+    check(auditedScenarioKeys.size === 4, `Expected four audited research scenarios, got ${[...auditedScenarioKeys].join(", ")}`);
     for (const key of auditedScenarioKeys) {
         const expectedMethods = key.endsWith(`|${DOGFOOD_NAMES.topicD}`) ? 4 : 3;
         check(auditCoverage.filter((row) => `${row.studentId}|${row.topicName}` === key).length === expectedMethods, `${key} does not cover ${expectedMethods} sampling methods`);
@@ -366,6 +391,7 @@ async function verify() {
         ));
     const visibleKeys = visible.map((row) => `${row.studentId}|${row.topicName}`).sort();
     const expectedVisible = [
+        `P2605|${DOGFOOD_NAMES.topicA}`,
         `${DOGFOOD_ANCHORS.submitted}|${DOGFOOD_NAMES.topicB}`,
         `${DOGFOOD_ANCHORS.submitted}|${DOGFOOD_NAMES.topicC}`,
         `${DOGFOOD_ANCHORS.submitted}|${DOGFOOD_NAMES.topicE}`,
@@ -457,12 +483,29 @@ async function verify() {
             recommendQuestions: topic.recommendQuestions,
         })
         .from(topic)
-        .where(inArray(topic.name, [DOGFOOD_NAMES.topicA, DOGFOOD_NAMES.topicB, DOGFOOD_NAMES.topicC, DOGFOOD_NAMES.topicD, DOGFOOD_NAMES.topicE]));
-    check(storedTopics.length === 5, `Expected stored population metadata for five business cases, got ${storedTopics.length}`);
+        .where(inArray(topic.name, [
+            DOGFOOD_NAMES.topicA,
+            DOGFOOD_NAMES.topicTea,
+            DOGFOOD_NAMES.topicB,
+            DOGFOOD_NAMES.topicC,
+            DOGFOOD_NAMES.topicD,
+            DOGFOOD_NAMES.topicE,
+        ]));
+    check(storedTopics.length === 6, `Expected stored population metadata for six business cases, got ${storedTopics.length}`);
 
     const expectedTopicFiles = {
         [DOGFOOD_NAMES.topicA]: {
             path: HAPPINESS_POPULATION_PATH,
+            rowCount: 240,
+            columns: happinessVariables.map((variable) => variable.field),
+            ppsFields: ["生活幸福感得分", "社会支持与归属感", "身心健康自评", "生活成本经济压力", "年龄", "日均有效睡眠时长", "月均悦己消费支出"],
+            targetKind: "mean",
+            targetValue: undefined,
+            targetQuestion: { id: "hq2", type: "numeric", unit: "分" },
+            policy: { pps: "disabled", stratified: "required", systematic: "optional" },
+        },
+        [DOGFOOD_NAMES.topicTea]: {
+            path: TEA_PRICING_POPULATION_PATH,
             rowCount: 240,
             columns: teaPricingVariables.map((variable) => variable.field),
             ppsFields: ["最高支付意愿", "健康低糖关注度", "新品尝鲜意愿", "价格敏感度", "年龄", "月均茶饮消费额"],
@@ -595,7 +638,8 @@ async function verify() {
         .from(task)
         .innerJoin(topic, eq(task.topicId, topic.id))
         .innerJoin(class_, eq(task.classId, class_.id))
-        .where(eq(class_.name, DOGFOOD_NAMES.mainClass));
+        .where(eq(class_.name, DOGFOOD_NAMES.mainClass))
+        .orderBy(asc(task.id));
     const mainClassTopicNames = new Set(mainClassTopicRows.map((row) => row.topicName));
     for (const topicName of Object.values(DOGFOOD_NAMES).filter((name) => storedTopics.some((row) => row.name === name))) {
         check(mainClassTopicNames.has(topicName), `${topicName} is not assigned to the main demo class`);
@@ -606,17 +650,17 @@ async function verify() {
         .from(topicAttachment)
         .innerJoin(topic, eq(topicAttachment.topicId, topic.id))
         .where(eq(topic.name, DOGFOOD_NAMES.topicA));
-    check(attachments.length === 2, `Expected two A attachments, got ${attachments.length}`);
+    check(attachments.length === 2, `Expected two flagship attachments, got ${attachments.length}`);
     for (const expectedPath of [GUIDE_ATTACHMENT_PATH, QUESTIONNAIRE_TEMPLATE_ATTACHMENT_PATH]) {
         const storedAttachment = attachments.find((item) => item.path === expectedPath);
-        check(storedAttachment, `A attachment stored path is missing: ${expectedPath}`);
+        check(storedAttachment, `Flagship attachment stored path is missing: ${expectedPath}`);
         const attachmentFile = Bun.file(resolveStoragePath(storedAttachment.path));
-        check(await attachmentFile.exists(), `A attachment is missing: ${storedAttachment.path}`);
-        check(attachmentFile.size > 0 && attachmentFile.size === storedAttachment.storedSize, `A attachment size differs: db=${storedAttachment.storedSize} file=${attachmentFile.size}`);
+        check(await attachmentFile.exists(), `Flagship attachment is missing: ${storedAttachment.path}`);
+        check(attachmentFile.size > 0 && attachmentFile.size === storedAttachment.storedSize, `Flagship attachment size differs: db=${storedAttachment.storedSize} file=${attachmentFile.size}`);
     }
 
     console.log("Business Statistics dogfood seed check passed.");
-    console.log(`Counts: ${Object.entries(actualCounts).map(([key, value]) => `${key}=${value}`).join(" ")} experimentWave=${waveTableCount}`);
+    console.log(`Counts: ${Object.entries(actualCounts).map(([key, value]) => `${key}=${value}`).join(" ")} experimentWave=${waveTableCount} savedAnalysis=${savedAnalysisCount}`);
     console.log(`Flagship progress: ${Object.entries(progress.counts).map(([key, value]) => `${key}=${value}`).join(" ")}`);
     console.log(`Visible grading fixtures: ${visibleKeys.join(", ")}`);
     console.log(`Authoritative compact stage5/terminal fixtures: ${authoritative.length}; sampling attempts: ${auditCoverage.length}; population rows: ${storedTopics.map((row) => `${row.name}=${parsedRowCounts[row.name]}`).join(", ")}`);

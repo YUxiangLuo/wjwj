@@ -56,7 +56,7 @@ bun run ci:local:full      # 发布前完整门禁；额外执行随机顺序和
 | --- | --- |
 | 五阶段闭环、质检调优、模板冻结与账号管理 | [教学指南](docs/TEACHING.md) |
 | 商业研究合同、虚拟发放、校准与统计边界 | [课题模型](RESEARCH_MODEL.md) |
-| 五大内置商务统计标杆商业案例 | [默认商业案例目录](docs/DEMO_EXPERIMENT_CATALOG.md) |
+| 六大内置商务统计标杆商业案例 | [默认商业案例目录](docs/DEMO_EXPERIMENT_CATALOG.md) |
 | 环境、容量与发布 | [运行与部署](docs/OPERATIONS.md) |
 | 迁移、危险操作、备份恢复 | [数据库操作](DATABASE.md) |
 | 鉴权、数据披露与依赖风险 | [安全边界](SECURITY.md) |

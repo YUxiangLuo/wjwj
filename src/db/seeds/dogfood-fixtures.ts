@@ -14,7 +14,8 @@ export const DOGFOOD_NAMES = {
     secondaryClass: "2026级商业分析班",
     dataScienceClass: "2026级数据科学班",
     historyClass: "2025级商务统计2班",
-    topicA: "新锐现制茶饮新品定价与支付意愿调研",
+    topicA: "青年幸福感与悦己消费商务统计调查",
+    topicTea: "新锐现制茶饮新品定价与支付意愿调研",
     topicB: "B2B企业SaaS重点客户年度增购预算调研",
     topicC: "综合电商平台付费会员年度续费率调研",
     topicD: "连锁生鲜超市晚高峰门店履约容量调研",
@@ -27,10 +28,10 @@ export const DOGFOOD_COUNTS = {
     semester: 3,
     class: 4,
     student: 20,
-    topic: 5,
-    task: 8,
-    experiment: 9,
-    samplingAttempt: 10,
+    topic: 6,
+    task: 10,
+    experiment: 10,
+    samplingAttempt: 13,
     announcement: 5,
     topicAttachment: 2,
 } as const;
@@ -47,7 +48,8 @@ export const DOGFOOD_MAIN_TASK_PROGRESS = {
     rejected: 0,
 } as const;
 
-export const HAPPINESS_POPULATION_PATH = "/storage/topics/seed-population-tea-pricing-v1.xlsx";
+export const HAPPINESS_POPULATION_PATH = "/storage/topics/seed-population-youth-happiness-v4.xlsx";
+export const TEA_PRICING_POPULATION_PATH = "/storage/topics/seed-population-tea-pricing-v1.xlsx";
 export const READING_POPULATION_PATH = "/storage/topics/seed-population-saas-budget-v1.csv";
 export const EMPLOYMENT_POPULATION_PATH = "/storage/topics/seed-population-vip-renewal-v1.csv";
 export const DINING_POPULATION_PATH = "/storage/topics/seed-population-fresh-fulfillment-v1.csv";
@@ -113,6 +115,22 @@ function populationVarianceForPlan(population: Array<Record<string, unknown>>, f
     return variance;
 }
 
+export function computeYouthHappinessPlan(population = createYouthHappinessPopulation()) {
+    const populationVariance = populationVarianceForPlan(population, "生活幸福感得分");
+    const recommendedSize = calculateMeanEstimationSampleSize({
+        confidenceLevel: "95",
+        marginOfError: 0.35,
+        populationSize: population.length,
+        populationVariance,
+        designEffect: 1,
+        nonResponseRate: 0.15,
+    });
+    if (recommendedSize === null) {
+        throw new Error("Youth happiness sample plan could not be calculated");
+    }
+    return { recommendedSize, populationVariance };
+}
+
 export function computeTeaPricingPlan(population = createTeaPricingPopulation()) {
     const populationVariance = populationVarianceForPlan(population, "最高支付意愿");
     const recommendedSize = calculateMeanEstimationSampleSize({
@@ -172,7 +190,121 @@ function clamp(value: number, minimum: number, maximum: number) {
 }
 
 /**
- * Case A (N=240): 新锐现制茶饮新品定价与支付意愿调研
+ * Case A / Flagship #1 (N=240): 青年幸福感与悦己消费商务统计调查
+ * Unequal youth-stage strata (72 / 108 / 60): 23-27岁职场成长期青年 faces peak cost/sleep pressure
+ * (lowest happiness mean ~5.2) and highest non-response rate (34%), creating realistic survivor bias in Wave 1 SRS.
+ * Includes valid 0.0 offline leisure hours and 22 null commercial amenity ratings for non-users.
+ */
+export function createYouthHappinessPopulation() {
+    const youthStages = [
+        "高校在读与初入职场(18-22岁)",
+        "职场成长期青年(23-27岁)",
+        "职场熟龄与成家期(28-35岁)",
+    ];
+    const cityTiers = ["一线城市", "新一线城市", "二线城市"];
+    const zoneGroups = [
+        ["科创新城人才公寓", "CBD白领青年社区", "数字产业园社区"],
+        ["大学城文创街区", "潮玩夜市生活圈", "轨交枢纽青年汇"],
+        ["滨江艺术生活区", "生态公园慢生活区", "老城新消费街区"],
+    ];
+
+    return Array.from({ length: 240 }, (_, index) => {
+        const stageIndex = index < 72 ? 0 : index < 180 ? 1 : 2;
+        const youthStage = youthStages[stageIndex]!;
+        const age = stageIndex === 0
+            ? 18 + Math.floor(fixtureNoise(index, 1) * 5)
+            : stageIndex === 1
+                ? 23 + Math.floor(fixtureNoise(index, 1) * 5)
+                : 28 + Math.floor(fixtureNoise(index, 1) * 8);
+
+        const cityIndex = (index * 17) % 240 < 108 ? 0 : (index * 17) % 240 < 192 ? 1 : 2;
+        const cityTier = cityTiers[cityIndex]!;
+        const zone = zoneGroups[cityIndex]![Math.floor(fixtureNoise(index, 2) * 3)]!;
+
+        const livingNoise = fixtureNoise(index, 3);
+        const livingMode = stageIndex === 0
+            ? (livingNoise < 0.48 ? "园区人才宿舍" : livingNoise < 0.78 ? "青年合租" : livingNoise < 0.92 ? "自有或家庭同住" : "独立整租")
+            : stageIndex === 1
+                ? (livingNoise < 0.44 ? "青年合租" : livingNoise < 0.78 ? "独立整租" : livingNoise < 0.90 ? "园区人才宿舍" : "自有或家庭同住")
+                : (livingNoise < 0.52 ? "自有或家庭同住" : livingNoise < 0.86 ? "独立整租" : livingNoise < 0.95 ? "青年合租" : "园区人才宿舍");
+
+        const socialSupport = clamp(
+            (stageIndex === 1 ? 2 : 3) + Math.floor(fixtureNoise(index, 4) * 3) - (livingMode === "青年合租" || livingMode === "独立整租" ? 0 : 0),
+            1,
+            5,
+        );
+        const healthSelf = clamp(
+            (stageIndex === 1 ? 2 : 3) + Math.floor(fixtureNoise(index, 5) * 3),
+            1,
+            5,
+        );
+        const econPressure = clamp(
+            (stageIndex === 1 ? 4 : stageIndex === 0 ? 2 : 2) + (cityIndex === 0 ? 1 : 0) - Math.floor(fixtureNoise(index, 6) * 2),
+            1,
+            5,
+        );
+
+        const sleepHours = Number(clamp(
+            (stageIndex === 1 ? 6.0 : stageIndex === 0 ? 7.3 : 7.0) + (fixtureNoise(index, 7) - 0.5) * 1.8 - (econPressure - 3) * 0.18,
+            4.6,
+            8.9,
+        ).toFixed(1));
+
+        const leisureHours = index % 24 === 0
+            ? 0
+            : Number(clamp(
+                (stageIndex === 1 ? 2.8 : stageIndex === 0 ? 7.2 : 5.8) + fixtureNoise(index, 8) * 6.4,
+                0.8,
+                16.5,
+            ).toFixed(1));
+
+        const stageBaseHappiness = stageIndex === 1 ? 4.7 : stageIndex === 0 ? 6.3 : 7.1;
+        const happinessScore = Number(clamp(
+            stageBaseHappiness
+            + (socialSupport - 3) * 0.34
+            + (healthSelf - 3) * 0.28
+            + (sleepHours - 6.6) * 0.32
+            + Math.min(leisureHours, 10) * 0.07
+            - (econPressure - 3) * 0.38
+            + (fixtureNoise(index, 9) - 0.5) * 1.15,
+            2.4,
+            9.6,
+        ).toFixed(1));
+
+        const monthlyJoySpend = Number(clamp(
+            (stageIndex === 0 ? 520 : stageIndex === 1 ? 1240 : 1760)
+            + (cityIndex === 0 ? 260 : cityIndex === 1 ? 90 : -90)
+            + leisureHours * 28
+            + (fixtureNoise(index, 10) - 0.5) * 480,
+            180,
+            2980,
+        ).toFixed(1));
+
+        const amenitySatisfaction = index % 11 === 0
+            ? null
+            : clamp(1 + Math.floor(fixtureNoise(index, 11) * 5), 1, 5);
+
+        return {
+            青年编号: `YH${String(index + 1).padStart(3, "0")}`,
+            年龄: age,
+            青年发展阶段: youthStage,
+            常住社区商圈: zone,
+            城市线级: cityTier,
+            居住形态: livingMode,
+            生活幸福感得分: happinessScore,
+            社会支持与归属感: socialSupport,
+            身心健康自评: healthSelf,
+            生活成本经济压力: econPressure,
+            日均有效睡眠时长: sleepHours,
+            每周线下减压活动时长: leisureHours,
+            月均悦己消费支出: monthlyJoySpend,
+            青年商业配套满意度: amenitySatisfaction,
+        };
+    });
+}
+
+/**
+ * Case Tea (N=240): 新锐现制茶饮新品定价与支付意愿调研
  * Unequal member-tier strata (96 / 84 / 60) with distinct WTP means, valid 0 coupon count,
  * and 22 null mini-program ratings for non-users.
  */
@@ -385,10 +517,8 @@ export function createNevTestDrivePopulation() {
 }
 
 // Compatibility aliases
-export const computeYouthHappinessPlan = computeTeaPricingPlan;
 export const computeReadingPlan = computeSaasBudgetPlan;
 export const computeDiningPlan = computeFreshFulfillmentPlan;
-export const createYouthHappinessPopulation = createTeaPricingPopulation;
 export const createMeanPopulation = createSaasBudgetPopulation;
 export const createGraduateIntentionPopulation = createVipRenewalPopulation;
 export const createDiningServicePopulation = createFreshFulfillmentPopulation;

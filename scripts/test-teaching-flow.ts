@@ -299,8 +299,8 @@ try {
     try {
         await api(teacher, `/api/teacher/topics/${happinessCopy.id}`, "PUT", { status: 1 });
         const copyVariables = await api<{ dictionary: { variables: Array<{ field: string; kind: string; missing: unknown[] }> } | null }>(teacher, `/api/teacher/topics/${happinessCopy.id}/variables`);
-        const service = copyVariables.dictionary?.variables.find(variable => variable.field === "门店小程序体验评分");
-        assert(service?.kind === "ordinal" && service.missing.includes(null), "Publication must preserve ordinal mini-program rating and missing nonusers");
+        const service = copyVariables.dictionary?.variables.find(variable => variable.field === "青年商业配套满意度");
+        assert(service?.kind === "ordinal" && service.missing.includes(null), "Publication must preserve ordinal youth commercial amenity rating and missing nonusers");
     } finally {
         await api(teacher, `/api/teacher/topics/${happinessCopy.id}`, "DELETE");
     }

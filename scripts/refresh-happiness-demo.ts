@@ -3,8 +3,8 @@ import { db, closeDatabase } from "../src/db";
 import { experiment, samplingAttempt, student, task, teacher, topic } from "../src/db/schema";
 import { validateDatabaseConfirmation } from "../src/db/destructive-confirmation";
 import { acquireStorageMutationLock } from "../src/db/storage-mutation-lock";
-import { createYouthHappinessPopulation, DOGFOOD_NAMES, HAPPINESS_POPULATION_PATH } from "../src/db/seeds/dogfood-fixtures";
-import { createHappinessDictionary, happinessFieldMapping, happinessQuestionnaire, HAPPINESS_DESCRIPTION, teaPricingFieldworkConfig } from "../src/db/seeds/happiness-topic";
+import { createYouthHappinessPopulation, DOGFOOD_NAMES, HAPPINESS_POPULATION_PATH, TEA_PRICING_POPULATION_PATH } from "../src/db/seeds/dogfood-fixtures";
+import { createHappinessDictionary, happinessFieldMapping, happinessFieldworkConfig, happinessQuestionnaire, HAPPINESS_DESCRIPTION } from "../src/db/seeds/happiness-topic";
 import { buildHappinessWorkbook } from "../src/db/seeds/happiness-materials";
 import { validateDictionary } from "../src/domain/variables/dictionary";
 import { readVariableSource } from "../src/server/variable-source";
@@ -31,7 +31,13 @@ async function refresh() {
             .where(and(eq(topic.name, DOGFOOD_NAMES.topicA), eq(teacher.employeeId, "T001"))).for("update", { of: topic });
         if (matches.length !== 1) throw new Error("必须恰好匹配 T001 的一个旗舰演示课题");
         const selected = matches[0]!;
-        if (!["/storage/topics/seed-population-youth-happiness.xlsx", "/storage/topics/seed-population-youth-happiness-v2.xlsx", "/storage/topics/seed-population-youth-happiness-v3.xlsx", HAPPINESS_POPULATION_PATH].includes(selected.path ?? "")) {
+        if (![
+            "/storage/topics/seed-population-youth-happiness.xlsx",
+            "/storage/topics/seed-population-youth-happiness-v2.xlsx",
+            "/storage/topics/seed-population-youth-happiness-v3.xlsx",
+            TEA_PRICING_POPULATION_PATH,
+            HAPPINESS_POPULATION_PATH,
+        ].includes(selected.path ?? "")) {
             throw new Error("总体文件不是已知 seed 文件，拒绝覆盖教师自定义课题");
         }
         const tasks = await tx.select({ id: task.id, classId: task.classId }).from(task).where(eq(task.topicId, selected.id)).for("update");
@@ -57,7 +63,7 @@ async function refresh() {
         await tx.update(topic).set({
             description: HAPPINESS_DESCRIPTION, excelFilePath: HAPPINESS_POPULATION_PATH,
             excelRowCount: 240, fieldMapping: happinessFieldMapping,
-            fieldworkConfig: teaPricingFieldworkConfig,
+            fieldworkConfig: happinessFieldworkConfig,
             recommendQuestions: happinessQuestionnaire.questions,
             variableDictionary: dictionary, variableRevision: dictionary.revision, updatedAt: new Date(),
         }).where(eq(topic.id, selected.id));

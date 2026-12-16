@@ -198,12 +198,12 @@ test("getNumericAnswerError gives specific feedback for attached units, range bo
 });
 
 test("QA-P2-04: cover screen uses evaluateQuestionnaireBurden duration consistent with Stage 1 header", () => {
-    // Topic 1 (14 recommended questions) evaluates to 254s -> ceil(254/60) = 5 minutes (not 6 minutes from Math.ceil(14 * 0.4))
+    // Topic 1 (14 recommended questions) evaluates to 259s -> ceil(259/60) = 5 minutes (not 6 minutes from Math.ceil(14 * 0.4))
     const view = render(<ImmersiveQuestionnairePreview questionnaire={happinessQuestionnaire} onComplete={() => {}} onClose={() => {}} />);
     const text = view.getByTestId("immersive-questionnaire-preview").textContent ?? "";
     expect(text).toContain("共 14 题");
     expect(text).toContain("约 5 分钟");
-    expect(text).toContain("254 秒");
+    expect(text).toContain("259 秒");
     expect(text).not.toContain("约 6 分钟");
 });
 

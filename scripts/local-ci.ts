@@ -44,12 +44,12 @@ async function verifyStoredMappingGuard(env: Record<string, string | undefined>)
     const fixtureDatabase = new SQL(String(databaseUrl));
     try {
         const rows = await fixtureDatabase`SELECT id, field_mapping FROM topic WHERE name=${DOGFOOD_NAMES.topicA}`;
-        if (rows.length !== 1) throw new Error("映射校验回归缺少唯一茶饮定价旗舰课题");
+        if (rows.length !== 1) throw new Error("映射校验回归缺少唯一青年幸福感旗舰课题");
         const row = rows[0]!;
         const original = row.field_mapping;
         const drifted = structuredClone(original);
-        drifted.others = drifted.others.filter((field: string) => field !== "消费场景偏好");
-        drifted.stratified.push("消费场景偏好");
+        drifted.others = drifted.others.filter((field: string) => field !== "居住形态");
+        drifted.stratified.push("居住形态");
         try {
             await fixtureDatabase`UPDATE topic SET field_mapping=${JSON.stringify(drifted)}::text::jsonb WHERE id=${row.id}`;
             const child = Bun.spawn([process.execPath, join(root, "src/db/seeds/check-default.ts")], {

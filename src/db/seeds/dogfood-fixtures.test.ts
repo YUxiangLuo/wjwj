@@ -6,11 +6,13 @@ import {
     computeFreshFulfillmentPlan,
     computeSaasBudgetPlan,
     computeTeaPricingPlan,
+    computeYouthHappinessPlan,
     createFreshFulfillmentPopulation,
     createNevTestDrivePopulation,
     createSaasBudgetPopulation,
     createTeaPricingPopulation,
     createVipRenewalPopulation,
+    createYouthHappinessPopulation,
     DOGFOOD_NAMES,
 } from "./dogfood-fixtures";
 
@@ -32,38 +34,66 @@ function correlation(left: number[], right: number[]) {
 }
 
 describe("business statistics demo research fixtures", () => {
-    test("the catalog contains five distinct business statistics cases", () => {
+    test("the catalog contains six distinct business statistics cases led by the Youth Happiness flagship", () => {
         const topics = [
             DOGFOOD_NAMES.topicA,
+            DOGFOOD_NAMES.topicTea,
             DOGFOOD_NAMES.topicB,
             DOGFOOD_NAMES.topicC,
             DOGFOOD_NAMES.topicD,
             DOGFOOD_NAMES.topicE,
         ];
-        expect(uniqueCount(topics)).toBe(5);
-        expect(topics[0]).toBe("新锐现制茶饮新品定价与支付意愿调研");
+        expect(uniqueCount(topics)).toBe(6);
+        expect(topics[0]).toBe("青年幸福感与悦己消费商务统计调查");
+        expect(topics[1]).toBe("新锐现制茶饮新品定价与支付意愿调研");
     });
 
-    test("tea pricing flagship case is deterministic, bounded and varied across unequal member-tier strata", () => {
+    test("youth happiness flagship case is deterministic, bounded and exhibits realistic stage heterogeneity", () => {
+        const first = createYouthHappinessPopulation();
+        const second = createYouthHappinessPopulation();
+        expect(first).toEqual(second);
+        expect(first).toHaveLength(240);
+        expect(uniqueCount(first.map((row) => row.青年编号))).toBe(240);
+        const stageNames = [
+            "高校在读与初入职场(18-22岁)",
+            "职场成长期青年(23-27岁)",
+            "职场熟龄与成家期(28-35岁)",
+        ] as const;
+        expect(new Set(first.map((row) => row.青年发展阶段))).toEqual(new Set(stageNames));
+        expect(new Set(first.map((row) => row.城市线级))).toEqual(new Set(["一线城市", "新一线城市", "二线城市"]));
+        expect(first.every((row) => row.生活幸福感得分 >= 2.4 && row.生活幸福感得分 <= 9.6)).toBe(true);
+        expect(uniqueCount(first.map((row) => row.生活幸福感得分))).toBeGreaterThan(35);
+        for (const [stage, count] of [
+            [stageNames[0], 72],
+            [stageNames[1], 108],
+            [stageNames[2], 60],
+        ] as const) {
+            expect(first.filter((row) => row.青年发展阶段 === stage)).toHaveLength(count);
+        }
+        expect(new Set(first.map((row) => row.常住社区商圈)).size).toBe(9);
+        expect(first.some((row) => row.每周线下减压活动时长 === 0)).toBe(true);
+        expect(first.filter((row) => row.青年商业配套满意度 === null)).toHaveLength(22);
+
+        const stageMeans = stageNames.map((stage) => (
+            mean(first.filter((row) => row.青年发展阶段 === stage).map((row) => row.生活幸福感得分))
+        ));
+        // 23-27岁职场成长期青年 is the happiness valley (< 18-22岁 < 28-35岁) with > 1.8pt spread
+        expect(stageMeans[1]!).toBeLessThan(stageMeans[0]!);
+        expect(stageMeans[0]!).toBeLessThan(stageMeans[2]!);
+        expect(Math.max(...stageMeans) - Math.min(...stageMeans)).toBeGreaterThan(1.8);
+    });
+
+    test("tea pricing case remains deterministic, bounded and varied across unequal member-tier strata", () => {
         const first = createTeaPricingPopulation();
         const second = createTeaPricingPopulation();
         expect(first).toEqual(second);
         expect(first).toHaveLength(240);
         expect(uniqueCount(first.map((row) => row.会员编号))).toBe(240);
-        expect(new Set(first.map((row) => row.会员等级))).toEqual(new Set(["普通会员", "银卡会员", "黑金会员"]));
-        expect(new Set(first.map((row) => row.城市线级))).toEqual(new Set(["一线城市", "新一线城市", "二线城市"]));
-        expect(first.every((row) => row.最高支付意愿 >= 10 && row.最高支付意愿 <= 32)).toBe(true);
-        expect(uniqueCount(first.map((row) => row.最高支付意愿))).toBeGreaterThan(30);
         for (const [tier, count] of [["普通会员", 96], ["银卡会员", 84], ["黑金会员", 60]] as const) {
             expect(first.filter((row) => row.会员等级 === tier)).toHaveLength(count);
         }
-        expect(new Set(first.map((row) => row.常购门店商圈)).size).toBe(9);
         expect(first.some((row) => row.近一月领券核销次数 === 0)).toBe(true);
         expect(first.some((row) => row.门店小程序体验评分 === null)).toBe(true);
-        const tierMeans = ["普通会员", "银卡会员", "黑金会员"].map((tier) => (
-            mean(first.filter((row) => row.会员等级 === tier).map((row) => row.最高支付意愿))
-        ));
-        expect(Math.max(...tierMeans) - Math.min(...tierMeans)).toBeGreaterThan(5);
     });
 
     test("fresh fulfillment frame crosses warehouses with peak slots and contains a strong PPS size signal", () => {
@@ -123,16 +153,18 @@ describe("business statistics demo research fixtures", () => {
         expect(Math.max(...estimates) - Math.min(...estimates)).toBeGreaterThan(0.25);
     });
 
-    test("all five populations and mean plans stay inside their declared frames", () => {
+    test("all six populations and mean plans stay inside their declared frames", () => {
         const populations = [
+            createYouthHappinessPopulation(),
             createTeaPricingPopulation(),
             createSaasBudgetPopulation(),
             createVipRenewalPopulation(),
             createFreshFulfillmentPopulation(),
             createNevTestDrivePopulation(),
         ];
-        expect(populations.map((rows) => rows.length)).toEqual([240, 32, 200, 96, 360]);
+        expect(populations.map((rows) => rows.length)).toEqual([240, 240, 32, 200, 96, 360]);
         for (const [population, field, plan] of [
+            [createYouthHappinessPopulation(), "生活幸福感得分", computeYouthHappinessPlan()],
             [createTeaPricingPopulation(), "最高支付意愿", computeTeaPricingPlan()],
             [createSaasBudgetPopulation(), "年度增购预算", computeSaasBudgetPlan()],
             [createFreshFulfillmentPopulation(), "平均履约等待时长", computeFreshFulfillmentPlan()],

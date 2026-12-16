@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { createTeaPricingDictionary, teaPricingQuestionnaire } from "@/db/seeds/happiness-topic";
+import { createTeaPricingDictionary, teaPricingQuestionnaire } from "@/db/seeds/tea-pricing-topic";
+import { createHappinessDictionary, happinessQuestionnaire } from "@/db/seeds/happiness-topic";
 import { autoBindQuestionnaireVariables } from "@/domain/fieldwork";
 import { validateQuestionBindings } from "@/domain/variables/question-binding";
 import type { VariableDictionary } from "@/domain/variables/types";
@@ -86,6 +87,16 @@ test("smartBindQuestionnaireVariables binds recommended scale, numeric-unit, and
         targetField: "最高支付意愿",
     });
     expect(stage4Parity).toEqual(result);
+
+    const yhDictionary = createHappinessDictionary("yh-source", 1);
+    const yhBound = smartBindQuestionnaireVariables({
+        questionnaire: structuredClone(happinessQuestionnaire),
+        dictionary: yhDictionary,
+        taskId: 1,
+        targetField: "生活幸福感得分",
+    });
+    expect(yhBound.newlyBoundCount).toBe(11);
+    expect(() => validateQuestionBindings(yhBound.questionnaire, yhDictionary, 1)).not.toThrow();
 });
 
 test("22-category proportion topic and 10+1 missing option complete Stage 1 end-to-end without deadlock", () => {
