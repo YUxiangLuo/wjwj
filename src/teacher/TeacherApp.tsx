@@ -76,7 +76,15 @@ function TeacherWorkspace({
             toast.success("密码已更新");
         },
     });
-    const title = menu.find((item) => item.path === "/" ? location.pathname === "/" : location.pathname.startsWith(item.path))?.label ?? "教师工作台";
+    const normalizedPath = location.pathname !== "/" ? (location.pathname.replace(/\/+$/, "") || "/") : "/";
+    const title = (() => {
+        const exact = menu.find((item) => normalizedPath === item.path);
+        if (exact) return exact.label;
+        if (/^\/class\/[^/]+\/students$/.test(normalizedPath)) return "班级管理";
+        if (/^\/task\/[^/]+\/progress$/.test(normalizedPath)) return "实验任务";
+        if (/^\/grading\/[^/]+$/.test(normalizedPath)) return "作业批改";
+        return "页面未找到";
+    })();
 
     const handleLogout = async () => {
         if (logoutPendingRef.current) return;

@@ -32,6 +32,7 @@ import { isScoringWeightTotalValid, isValidScoringWeightValue, sanitizeScoringWe
 import { DEFAULT_FIELDWORK_CONFIG, resolveFieldworkConfig, type FieldworkSimulationConfig } from "@/domain/fieldwork";
 import type { VariableDictionary } from "@/domain/variables/types";
 import { clearTeacherDraft, readTeacherDraft, useTeacherId, writeTeacherDraft } from "../teacher-draft";
+import { formatDateDisplay } from "@/utils/format";
 
 const NEW_TOPIC_DRAFT = "topic:new";
 
@@ -656,7 +657,7 @@ export function TopicManagement() {
                                     {getRichTextPlainText(topic.description) || "暂无描述"}
                                 </p>
                                 <div className="flex flex-wrap items-center gap-3 pt-0.5 text-meta text-muted-foreground">
-                                    <span>创建于 {new Date(topic.createdAt).toLocaleDateString("zh-CN", { timeZone: "Asia/Shanghai" })}</span>
+                                    <span className="tabular-nums">创建于 {formatDateDisplay(topic.createdAt, "-")}</span>
                                     <span aria-hidden="true">·</span>
                                     <span className="inline-flex items-center gap-1.5 tabular-nums">
                                         <Layers className="h-3.5 w-3.5 shrink-0" />

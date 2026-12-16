@@ -489,7 +489,7 @@ async function writePopulationFixtures(
 }
 
 function guideSourceFile() {
-    return Bun.file(resolve(process.cwd(), "public/templates/数据上传规范.pdf"));
+    return Bun.file(resolve(import.meta.dir, "../../../docs/课题说明与数据规范.pdf"));
 }
 
 function questionnaireTemplateSourceFile() {

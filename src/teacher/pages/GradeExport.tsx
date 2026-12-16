@@ -9,6 +9,7 @@ import { teacherApi, downloadTeacherFile, type GradeAnalytics, type GradeExportP
 import { resolveCaseTone } from "../case-tone";
 import { toast } from "sonner";
 import { formatLocalDateStamp } from "@/utils/format";
+import { formatDecimalHalfExpand } from "@/utils/statistic-format";
 import { KpiStatCard } from "@/components/KpiStatCard";
 import { PageHeader } from "@/components/PageHeader";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -159,14 +160,14 @@ export function GradeExport() {
                 />
                 <KpiStatCard
                     label="总分均值"
-                    value={loading ? "-" : analytics?.scores.average?.toFixed(1) ?? "-"}
+                    value={loading ? "-" : analytics?.scores.average != null ? formatDecimalHalfExpand(analytics.scores.average, 1) : "-"}
                     hint="仅统计已批改成绩"
                     icon={Users}
                     intent={analytics?.scores.average != null && analytics.scores.average < 60 ? "warning" : "primary"}
                 />
                 <KpiStatCard
                     label="总分中位数"
-                    value={loading ? "-" : analytics?.scores.median?.toFixed(1) ?? "-"}
+                    value={loading ? "-" : analytics?.scores.median != null ? formatDecimalHalfExpand(analytics.scores.median, 1) : "-"}
                     hint="已批改成绩中位水平"
                     icon={FileSpreadsheet}
                     intent="auxiliary"
@@ -359,7 +360,7 @@ export function GradeExport() {
                                             )}
                                         </div>
                                     </TableCell>
-                                    <TableCell className="whitespace-nowrap font-mono font-semibold tabular-nums text-foreground">{task.graded > 0 ? task.avgScore.toFixed(1) : "-"}</TableCell>
+                                    <TableCell className="whitespace-nowrap font-mono font-semibold tabular-nums text-foreground">{task.graded > 0 ? formatDecimalHalfExpand(task.avgScore, 1) : "-"}</TableCell>
                                     <TableCell className="whitespace-nowrap text-right">
                                         <Button
                                             data-testid={`teacher-export-single-${task.taskId}`}

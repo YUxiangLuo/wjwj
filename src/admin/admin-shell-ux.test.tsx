@@ -82,6 +82,8 @@ test("AdminApp renders explicit 404 fallback on unknown route and wires 12-char 
 
     const notFound = await view.findByTestId("admin-not-found");
     expect(notFound.textContent).toContain("/admin/nonexistent-route");
+    expect(document.title).toBe("页面未找到 - 商务统计虚拟仿真系统 - 管理后台");
+    expect(view.getByRole("heading", { level: 1 }).textContent).toBe("页面未找到");
     expect(view.getByRole("link", { name: "返回首页概览" }).getAttribute("href")).toBe("/");
     expect(view.getByRole("main").contains(view.getByRole("banner"))).toBe(false);
 
@@ -108,6 +110,19 @@ test("AdminApp renders explicit 404 fallback on unknown route and wires 12-char 
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     await waitFor(() => expect(view.queryByRole("dialog") === null).toBe(true));
     await waitFor(() => expect(document.activeElement === passwordTrigger).toBe(true));
+
+    view.unmount();
+    const subTypoView = render(
+        <MemoryRouter initialEntries={["/semester/typo"]}>
+            <AdminApp />
+        </MemoryRouter>,
+    );
+    await subTypoView.findByTestId("admin-not-found");
+    expect(document.title).toBe("页面未找到 - 商务统计虚拟仿真系统 - 管理后台");
+    expect(subTypoView.getByRole("heading", { level: 1 }).textContent).toBe("页面未找到");
+    for (const link of subTypoView.getAllByRole("link", { name: "学期管理" })) {
+        expect(link.getAttribute("aria-current")).toBeNull();
+    }
 });
 
 test("AdminApp requires AlertDialog logout confirmation, restores focus on Cancel/Escape, and guards against duplicate logout calls", async () => {

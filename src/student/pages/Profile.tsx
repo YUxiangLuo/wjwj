@@ -198,7 +198,10 @@ export function Profile() {
                                     type={passwordInputType}
                                     value={passwordForm.currentPassword}
                                     disabled={saving}
-                                    onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
+                                    onChange={(e) => {
+                                        setPasswordForm({ ...passwordForm, currentPassword: e.target.value });
+                                        if (error) setError(null);
+                                    }}
                                     onKeyDown={handlePasswordKeyEvent}
                                     onKeyUp={handlePasswordKeyEvent}
                                     onBlur={() => setCapsLockOn(false)}
@@ -215,7 +218,10 @@ export function Profile() {
                                     type={passwordInputType}
                                     value={passwordForm.newPassword}
                                     disabled={saving}
-                                    onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                                    onChange={(e) => {
+                                        setPasswordForm({ ...passwordForm, newPassword: e.target.value });
+                                        if (error) setError(null);
+                                    }}
                                     onKeyDown={handlePasswordKeyEvent}
                                     onKeyUp={handlePasswordKeyEvent}
                                     onBlur={() => setCapsLockOn(false)}
@@ -232,7 +238,10 @@ export function Profile() {
                                     type={passwordInputType}
                                     value={passwordForm.confirmPassword}
                                     disabled={saving}
-                                    onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                                    onChange={(e) => {
+                                        setPasswordForm({ ...passwordForm, confirmPassword: e.target.value });
+                                        if (error) setError(null);
+                                    }}
                                     onKeyDown={handlePasswordKeyEvent}
                                     onKeyUp={handlePasswordKeyEvent}
                                     onBlur={() => setCapsLockOn(false)}

@@ -711,13 +711,7 @@ export function TaskHall() {
                                             {announcement.title}
                                         </div>
                                         <div className={`mt-1.5 text-meta tabular-nums ${isSelected ? "text-accent-foreground" : "text-muted-foreground"}`}>
-                                            {new Date(announcement.createdAt).toLocaleString("zh-CN", {
-                                                timeZone: "Asia/Shanghai",
-                                                month: "2-digit",
-                                                day: "2-digit",
-                                                hour: "2-digit",
-                                                minute: "2-digit",
-                                            })}
+                                            {formatDateTimeDisplay(announcement.createdAt, "-")}
                                         </div>
                                     </button>
                                 );
@@ -735,7 +729,7 @@ export function TaskHall() {
                                         <h3 className="text-subheading font-medium leading-snug text-foreground">{selectedAnnouncement.title}</h3>
                                         <div className="mt-2 inline-flex items-center gap-1.5 rounded-pill bg-muted px-2.5 py-0.5 text-meta tabular-nums text-muted-foreground">
                                             <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                                            {new Date(selectedAnnouncement.createdAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}
+                                            {formatDateTimeDisplay(selectedAnnouncement.createdAt, "-")}
                                         </div>
                                     </div>
                                     <div className="h-px w-full bg-border" />

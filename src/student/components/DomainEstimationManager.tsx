@@ -19,7 +19,7 @@ import {
     calculateFinitePopulationSampleSize,
     calculateMeanEstimationSampleSize,
 } from "../experiment/sample-plan";
-import { formatMarginOfError } from "../experiment/sample-plan-display";
+import { formatMarginOfError, formatSamplePlanNumber } from "../experiment/sample-plan-display";
 
 export interface Domain {
     id: string;
@@ -240,7 +240,7 @@ export function DomainEstimationManager({
                                 </p>
                                 {isMeanEstimation && populationVariance != null && (
                                     <p>
-                                        这里默认各层暂共用同一个方差假设 <strong className="font-medium text-foreground">σ²={populationVariance}</strong>。
+                                        这里默认各层暂共用同一个方差假设 <strong className="font-medium text-foreground">σ²={formatSamplePlanNumber(populationVariance)}</strong>。
                                         如果已知各层方差差异很大，应分别估计各层方差后再规划。
                                     </p>
                                 )}
@@ -413,7 +413,7 @@ export function DomainEstimationManager({
                                         </div>
                                         <p className="text-meta text-muted-foreground mt-1">
                                             基于置信度 {domain.confidenceLevel}%、{marginLabel} {formatMarginOfError(domain.marginOfError, estimationType)}
-                                            {isMeanEstimation && populationVariance != null ? ` 和 σ²=${populationVariance}` : ""}
+                                            {isMeanEstimation && populationVariance != null ? ` 和 σ²=${formatSamplePlanNumber(populationVariance)}` : ""}
                                         </p>
                                     </div>
                                 </div>

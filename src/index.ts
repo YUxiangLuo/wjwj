@@ -96,19 +96,35 @@ const productionAssetRoutes: Record<string, typeof productionAssetRoute> = isPro
   ? { "/:asset": productionAssetRoute }
   : {};
 
-function secureRouteHandler(handler: RouteHandler | undefined): RouteHandler | undefined {
+const MULTIPART_TEACHER_POST_PATHS = new Set([
+  "/api/teacher/classes/:classId/students/import",
+  "/api/teacher/topics/:id/excel",
+  "/api/teacher/topics/:id/attachments",
+]);
+
+function secureRouteHandler(
+  handler: RouteHandler | undefined,
+  options?: { allowMultipart?: boolean },
+): RouteHandler | undefined {
   if (!handler) return undefined;
   return async (req) => {
-    const rejected = validateApiRequest(req);
+    const rejected = validateApiRequest(req, options);
     return withPrivateApiHeaders(rejected ?? await handler(req));
   };
 }
 
-function secureApiRoutes(routeMap: Record<string, RouteDefinition>) {
+function secureApiRoutes(
+  routeMap: Record<string, RouteDefinition>,
+  multipartPostPaths?: ReadonlySet<string>,
+) {
   return Object.fromEntries(Object.entries(routeMap).map(([path, definition]) => {
     const secured: RouteDefinition = {};
     if (definition.GET) secured.GET = secureRouteHandler(definition.GET);
-    if (definition.POST) secured.POST = secureRouteHandler(definition.POST);
+    if (definition.POST) {
+      secured.POST = secureRouteHandler(definition.POST, {
+        allowMultipart: multipartPostPaths?.has(path) === true,
+      });
+    }
     if (definition.PUT) secured.PUT = secureRouteHandler(definition.PUT);
     if (definition.DELETE) secured.DELETE = secureRouteHandler(definition.DELETE);
     return [path, secured];
@@ -118,7 +134,9 @@ function secureApiRoutes(routeMap: Record<string, RouteDefinition>) {
 // 405 instead of 404 when a scripted client uses the wrong method on a real path.
 const securedAdminApiRoutes = routeTableWithMethodNotAllowed(secureApiRoutes(adminApiRoutes));
 const securedStudentApiRoutes = routeTableWithMethodNotAllowed(secureApiRoutes(studentApiRoutes));
-const securedTeacherApiRoutes = routeTableWithMethodNotAllowed(secureApiRoutes(teacherApiRoutes));
+const securedTeacherApiRoutes = routeTableWithMethodNotAllowed(
+  secureApiRoutes(teacherApiRoutes, MULTIPART_TEACHER_POST_PATHS),
+);
 const securedDemoApiRoutes = routeTableWithMethodNotAllowed(secureApiRoutes(createDemoStudentRoutes(demoMode)));
 
 async function faviconRoute(req: Request) {
@@ -183,6 +201,7 @@ export async function templateRoute(req: RouteRequest) {
   const headers = {
     "Content-Type": getTemplateContentType(fileName),
     "Content-Disposition": getTemplateContentDisposition(fileName),
+    "Cache-Control": "public, max-age=86400",
   };
 
   if (req.method === "HEAD") {

@@ -43,12 +43,12 @@ function RouteLoading() {
 }
 
 const menu = [
-    { path: "/", label: "首页概览", icon: LayoutDashboard },
-    { path: "/semester", label: "学期管理", icon: Calendar },
-    { path: "/teacher", label: "教师管理", icon: Users },
-    { path: "/class", label: "班级管理", icon: School },
-    { path: "/student", label: "学生管理", icon: GraduationCap },
-    { path: "/announcement", label: "公告管理", icon: Megaphone },
+    { path: "/", label: "首页概览", icon: LayoutDashboard, end: true },
+    { path: "/semester", label: "学期管理", icon: Calendar, end: true },
+    { path: "/teacher", label: "教师管理", icon: Users, end: true },
+    { path: "/class", label: "班级管理", icon: School, end: true },
+    { path: "/student", label: "学生管理", icon: GraduationCap, end: true },
+    { path: "/announcement", label: "公告管理", icon: Megaphone, end: true },
 ];
 
 function AdminNotFound({ pathname }: { pathname: string }) {
@@ -95,11 +95,8 @@ function AdminWorkspace({ user, onLogout }: { user: AdminUser; onLogout: () => P
             toast.success("管理员密码已更新");
         },
     });
-    const matchedMenu = menu.find((item) => (
-        item.path === "/"
-            ? location.pathname === "/"
-            : location.pathname === item.path || location.pathname.startsWith(`${item.path}/`)
-    ));
+    const normalizedPath = location.pathname !== "/" ? (location.pathname.replace(/\/+$/, "") || "/") : "/";
+    const matchedMenu = menu.find((item) => normalizedPath === item.path);
     const title = matchedMenu?.label ?? "页面未找到";
 
     const handleLogout = async () => {

@@ -510,9 +510,11 @@ export function QuestionEditor({
                                         <SelectContent>
                                             {dictionaryCategoricalVariables.map((variable) => {
                                                 const catCount = bindingCategories(variable).length;
+                                                const distinctField = variable.label.trim() !== variable.field.trim();
+                                                const hasExplicitMissingCode = variable.missing.some((v) => v !== null && v !== "");
                                                 return (
                                                     <SelectItem key={variable.field} value={variable.field}>
-                                                        {variable.label}（{variable.field} · {catCount} 类{variable.missing.length > 0 ? " · 含缺失定义" : ""}）
+                                                        {variable.label}（{distinctField ? `${variable.field} · ` : ""}{catCount} 类{hasExplicitMissingCode ? " · 含缺失定义" : ""}）
                                                     </SelectItem>
                                                 );
                                             })}

@@ -5,9 +5,11 @@ import { Info } from "lucide-react";
 import type { SamplePlanData, SamplingResultsData } from "@/domain/experiment/types";
 import {
     formatMarginOfError,
+    formatSamplePlanNumber,
     getAdvancedPlanSourceLabel,
     getEstimationTypeLabel,
     getMarginOfErrorLabel,
+    getSamplePlanVarianceLabel,
 } from "../../experiment/sample-plan-display";
 import {
     PPS_UNAVAILABLE_REASON,
@@ -252,7 +254,10 @@ export function SamplePlanDecisionPanel({
                         }
                     />
                     {samplePlan.estimationType === "mean" && samplePlan.populationVariance !== undefined && samplePlan.populationVariance !== null && (
-                        <ParamRow label="总体方差 σ²（估计）" value={String(samplePlan.populationVariance)} />
+                        <ParamRow
+                            label={getSamplePlanVarianceLabel(samplePlan.varianceSource)}
+                            value={formatSamplePlanNumber(samplePlan.populationVariance)}
+                        />
                     )}
                     <ParamRow label="设计效应 deff" value={samplePlan.designEffect?.toFixed(2) ?? "—"} />
                     <ParamRow

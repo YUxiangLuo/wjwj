@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { formatMarginOfError, formatSamplePlanNumber, normalizeSamplePlanData } from "./sample-plan-display";
+import {
+    formatMarginOfError,
+    formatSamplePlanNumber,
+    getSamplePlanVarianceLabel,
+    normalizeSamplePlanData,
+} from "./sample-plan-display";
 
 test("margin labels distinguish percentage points from absolute mean error", () => {
     expect(formatMarginOfError(5, "proportion")).toBe("±5 个百分点");
@@ -74,4 +79,11 @@ test("normalizeSamplePlanData preserves valid advanced plan source and drops inv
     }, 10_000) as Record<string, unknown> | null;
 
     expect(invalid?.advancedPlanSource).toBeUndefined();
+});
+
+test("getSamplePlanVarianceLabel distinguishes empirical s², prior σ₀², and population σ²", () => {
+    expect(getSamplePlanVarianceLabel("wave1_empirical")).toBe("首轮实测样本方差 s²");
+    expect(getSamplePlanVarianceLabel("prior_estimate")).toBe("先验预估方差 σ₀²");
+    expect(getSamplePlanVarianceLabel("population")).toBe("总体方差 σ²");
+    expect(getSamplePlanVarianceLabel(undefined)).toBe("总体方差 σ²");
 });

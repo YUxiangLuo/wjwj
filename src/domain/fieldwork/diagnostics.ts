@@ -599,8 +599,19 @@ export function buildMethodFieldworkDiagnostics(params: {
         .filter((f): f is string => typeof f === "string" && f.trim().length > 0)
         .find((f) => f !== normalizedIdentifierField);
 
+    const differentialStratumCandidate =
+        (config.preset === "stratum_differential" || config.stratumNonResponseRates !== undefined)
+            ? config.stratumField
+            : undefined;
+    const differentialStratumField =
+        differentialStratumCandidate
+        && params.population.some((row) => Boolean(stratumKey(row?.[differentialStratumCandidate])))
+            ? differentialStratumCandidate
+            : undefined;
+
     const chosenStratumField =
-        normalizedStratifyBy
+        differentialStratumField
+        ?? normalizedStratifyBy
         ?? config.stratumField
         ?? fallbackFrameStratum
         ?? null;
@@ -854,12 +865,38 @@ export function buildMethodFieldworkDiagnostics(params: {
                     const probScale = powerOfTwoScale(minP);
                     baseWeightsForCalibration = probs.map((p) => probScale / p);
                 }
-            } else if (params.method === "stratified" && normalizedStratifyBy && normalizedStratifyBy !== chosenStratumField && params.layers?.length) {
-                const layerMap = new Map(params.layers.map((l) => [stratumKey(l.name), l]));
-                baseWeightsForCalibration = materialized.cleanedIndices.map((popIdx) => {
-                    const layer = layerMap.get(stratumKey(params.population[popIdx]?.[normalizedStratifyBy]));
-                    return layer && layer.sampleCount > 0 ? layer.count / layer.sampleCount : 1;
-                });
+            } else if (params.method === "stratified" && normalizedStratifyBy && normalizedStratifyBy !== chosenStratumField) {
+                if (!params.layers?.length) {
+                    calibrationWeightsValid = false;
+                } else {
+                    const layerMap = new Map(params.layers.map((l) => [stratumKey(l.name), l]));
+                    const layerTotal = params.layers.reduce(
+                        (acc, l) => acc + (Number.isFinite(l.count) && l.count > 0 ? l.count : 0),
+                        0,
+                    );
+                    if (layerTotal !== populationSize) {
+                        calibrationWeightsValid = false;
+                    } else {
+                        const weights: number[] = [];
+                        for (const popIdx of materialized.cleanedIndices) {
+                            const layer = layerMap.get(stratumKey(params.population[popIdx]?.[normalizedStratifyBy]));
+                            if (
+                                !layer
+                                || !Number.isFinite(layer.count)
+                                || !Number.isFinite(layer.sampleCount)
+                                || layer.count <= 0
+                                || layer.sampleCount <= 0
+                            ) {
+                                calibrationWeightsValid = false;
+                                break;
+                            }
+                            weights.push(layer.count / layer.sampleCount);
+                        }
+                        if (calibrationWeightsValid) {
+                            baseWeightsForCalibration = weights;
+                        }
+                    }
+                }
             }
 
             const calSpecs = strata.map((s) => ({ key: s.stratum, frameCount: s.frameCount }));

@@ -81,5 +81,6 @@ test("root and template routes enforce GET/HEAD and include Allow + security hea
     const headRes = await templateRoute(headReq);
     expect(headRes.status).toBe(200);
     expect(headRes.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(headRes.headers.get("cache-control")).toBe("public, max-age=86400");
     expect(await headRes.text()).toBe("");
 });

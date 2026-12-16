@@ -4,7 +4,7 @@ interface TaskTimingFailure {
     status: number;
 }
 
-function fail(message: string, code: string, status = 400): TaskTimingFailure {
+function fail(message: string, code: string, status = 409): TaskTimingFailure {
     return { message, code, status };
 }
 

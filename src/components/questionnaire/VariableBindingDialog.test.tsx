@@ -172,4 +172,19 @@ test("binds 22-category proportion variable directly, via option sync, and 10+1 
     const bound11 = saved11.mock.calls[0]![0];
     expect(validateQuestionAtIndex(bound11, 1)).toBeNull();
     expect(() => validateQuestionBindings({ ...happinessQuestionnaire, questions: [bound11] }, bigDict, 5)).not.toThrow();
+    view11.unmount();
+
+    // 4. Unbinding an already-bound question strips variableBinding (to undefined, never null)
+    const unboundSaved = mock((_value: Question) => {});
+    const closed = mock((_open: boolean) => {});
+    const viewUnbind = render(
+        <VariableBindingDialog open question={bound11} dictionary={bigDict} taskId={5} onConfirm={unboundSaved} onOpenChange={closed} />,
+    );
+    const unbindBtn = viewUnbind.getByTestId("variable-binding-unbind");
+    fireEvent.click(unbindBtn);
+    const unboundQ = unboundSaved.mock.calls[0]![0];
+    expect(unboundQ.variableBinding).toBeUndefined();
+    expect("variableBinding" in unboundQ).toBe(false);
+    expect(() => validateQuestionBindings({ ...happinessQuestionnaire, questions: [unboundQ] }, bigDict, 5)).not.toThrow();
+    expect(closed).toHaveBeenCalledWith(false);
 });

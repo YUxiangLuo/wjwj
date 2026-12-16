@@ -55,6 +55,8 @@ interface StratifiedAllocationComparisonProps {
     layers: LayerInfo[];
     totalSampleSize: number;
     numericFields?: string[];
+    defaultTargetVariable?: string | null;
+    embedded?: boolean;
     stratumStdDevs?: Record<string, Record<string, { mean: number; stdDev: number }>>;
     onApplyAllocation?: (allocation: { name: string; count: number; sampleCount: number }[]) => void;
 }
@@ -63,10 +65,16 @@ export function StratifiedAllocationComparison({
     layers,
     totalSampleSize,
     numericFields,
+    defaultTargetVariable,
+    embedded = false,
     stratumStdDevs,
     onApplyAllocation,
 }: StratifiedAllocationComparisonProps) {
-    const [targetVariable, setTargetVariable] = useState<string | null>(null);
+    const [targetVariable, setTargetVariable] = useState<string | null>(() => (
+        defaultTargetVariable && numericFields?.includes(defaultTargetVariable)
+            ? defaultTargetVariable
+            : null
+    ));
     const [showExtraMethods, setShowExtraMethods] = useState(false);
 
     // Extract per-layer std devs for the selected target variable
@@ -125,22 +133,8 @@ export function StratifiedAllocationComparison({
     );
     const hasIncompleteAllocation = visibleComparisons.some((comparison) => comparison.totalVariance == null);
 
-    return (
-        <Card className="rounded-surface border-border bg-card">
-            <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                        <BarChart3 className="w-5 h-5 text-primary" />
-                        <CardTitle className="text-body text-foreground">
-                            分配方法对比分析
-                        </CardTitle>
-                    </div>
-                </div>
-                <CardDescription className="text-muted-foreground">
-                    不同分配方法的样本分布与效率比较
-                </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
+    const body = (
+        <div className="space-y-4">
                 {/* 目标变量选择器 */}
                 {numericFields && numericFields.length > 0 && (
                     <div className="rounded-surface bg-muted p-4">
@@ -316,7 +310,27 @@ export function StratifiedAllocationComparison({
                 <p className="text-meta leading-relaxed text-muted-foreground">
                     所有方案都遵守层容量和总样本量约束。奈曼按边际方差下降量分配，其他方法在某层达到 Nₕ 后重新分配剩余份额；当非空层数≤n≤ΣNₕ 时，各层样本量合计等于计划 n，并覆盖每层。
                 </p>
-            </CardContent>
+        </div>
+    );
+
+    if (embedded) return body;
+
+    return (
+        <Card className="rounded-surface border-border bg-card">
+            <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                        <BarChart3 className="w-5 h-5 text-primary" />
+                        <CardTitle className="text-body text-foreground">
+                            分配方法对比分析
+                        </CardTitle>
+                    </div>
+                </div>
+                <CardDescription className="text-muted-foreground">
+                    不同分配方法的样本分布与效率比较
+                </CardDescription>
+            </CardHeader>
+            <CardContent>{body}</CardContent>
         </Card>
     );
 }

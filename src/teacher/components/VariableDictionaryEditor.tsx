@@ -199,11 +199,31 @@ export function VariableDictionaryEditor({ topicId, readOnly = false, disabled =
                     <SelectTrigger aria-label={`${variable.field} 测量类型`} className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="continuous">连续数值</SelectItem><SelectItem value="nominal">无序类别</SelectItem><SelectItem value="ordinal">有序类别</SelectItem><SelectItem value="identifier">标识 / 不用于分析</SelectItem></SelectContent>
                 </Select>
             </div>
-            {(variable.kind === "nominal" || variable.kind === "ordinal") && <div className="space-y-1.5"><div className="text-label font-medium text-foreground">类别（显示类型，可调整顺序；缺失编码会在确认时排除）</div>{variable.categories.map((category, categoryIndex) => <div key={`${scalarText(category.value)}-${categoryIndex}`} className="grid grid-cols-[1fr_1fr_auto] gap-2">
-                <Input disabled value={`${typeof category.value} · ${scalarText(category.value)}`} aria-label="类别类型和值" />
-                <Input disabled={locked} maxLength={120} aria-label={`${variable.field} 类别标签 ${categoryIndex + 1}`} value={category.label} onChange={e => update(index, { categories: variable.categories.map((item, i) => i === categoryIndex ? { ...item, label: e.target.value } : item) })} />
-                <div className="flex gap-1"><Button type="button" variant="outline" size="icon" disabled={locked || categoryIndex === 0} aria-label="类别上移" onClick={() => { const categories = [...variable.categories]; [categories[categoryIndex - 1], categories[categoryIndex]] = [categories[categoryIndex]!, categories[categoryIndex - 1]!]; update(index, { categories }); }}><ArrowUp /></Button><Button type="button" variant="outline" size="icon" disabled={locked || categoryIndex === variable.categories.length - 1} aria-label="类别下移" onClick={() => { const categories = [...variable.categories]; [categories[categoryIndex], categories[categoryIndex + 1]] = [categories[categoryIndex + 1]!, categories[categoryIndex]!]; update(index, { categories }); }}><ArrowDown /></Button></div>
-            </div>)}</div>}
+            {(variable.kind === "nominal" || variable.kind === "ordinal") && (() => {
+                const isReadOnlyView = Boolean(readOnly || snapshot?.locked);
+                return (
+                    <div className="space-y-1.5">
+                        <div className="text-label font-medium text-foreground">
+                            {isReadOnlyView ? "类别（显示类型与顺序）" : "类别（显示类型，可调整顺序；缺失编码会在确认时排除）"}
+                        </div>
+                        {variable.categories.map((category, categoryIndex) => (
+                            <div
+                                key={`${scalarText(category.value)}-${categoryIndex}`}
+                                className={isReadOnlyView ? "grid grid-cols-2 gap-2" : "grid grid-cols-[1fr_1fr_auto] gap-2"}
+                            >
+                                <Input disabled value={`${typeof category.value} · ${scalarText(category.value)}`} aria-label="类别类型和值" />
+                                <Input disabled={locked} maxLength={120} aria-label={`${variable.field} 类别标签 ${categoryIndex + 1}`} value={category.label} onChange={e => update(index, { categories: variable.categories.map((item, i) => i === categoryIndex ? { ...item, label: e.target.value } : item) })} />
+                                {!isReadOnlyView && (
+                                    <div className="flex gap-1">
+                                        <Button type="button" variant="outline" size="icon" disabled={locked || categoryIndex === 0} aria-label="类别上移" onClick={() => { const categories = [...variable.categories]; [categories[categoryIndex - 1], categories[categoryIndex]] = [categories[categoryIndex]!, categories[categoryIndex - 1]!]; update(index, { categories }); }}><ArrowUp /></Button>
+                                        <Button type="button" variant="outline" size="icon" disabled={locked || categoryIndex === variable.categories.length - 1} aria-label="类别下移" onClick={() => { const categories = [...variable.categories]; [categories[categoryIndex], categories[categoryIndex + 1]] = [categories[categoryIndex + 1]!, categories[categoryIndex]!]; update(index, { categories }); }}><ArrowDown /></Button>
+                                    </div>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                );
+            })()}
             <div className="space-y-1.5">
                 <p className="text-label" data-testid={`teacher-missing-summary-${index}`}><span className="font-medium">缺失值处理：</span><span className="whitespace-pre-wrap break-words">{missingValuesDescription(missingInputs[variable.field] ?? "[]")}</span></p>
                 {!readOnly && !snapshot?.locked && <details className="rounded-control border border-outline-variant bg-surface-container-low px-3 py-2">

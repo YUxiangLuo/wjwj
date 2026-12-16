@@ -12,6 +12,7 @@ import { KpiStatCard } from "@/components/KpiStatCard";
 import { teacherApi, type TeacherClass } from "../api-client";
 import { PageHeader } from "@/components/PageHeader";
 import { cn } from "@/lib/utils";
+import { formatDateDisplay } from "@/utils/format";
 
 export function ClassManagement() {
     const [classes, setClasses] = useState<TeacherClass[]>([]);
@@ -146,7 +147,7 @@ export function ClassManagement() {
                                                 {cls.studentCount} 人
                                             </span>
                                         </TableCell>
-                                        <TableCell className="text-meta tabular-nums text-muted-foreground">{new Date(cls.createdAt).toLocaleDateString("zh-CN", { timeZone: "Asia/Shanghai" })}</TableCell>
+                                        <TableCell className="text-meta tabular-nums text-muted-foreground">{formatDateDisplay(cls.createdAt, "-")}</TableCell>
                                         <TableCell className="text-right">
                                             <Button asChild data-testid={`teacher-class-manage-students-${cls.id}`} variant="outline" size="sm" className="h-8 px-3">
                                                 <Link to={`/class/${cls.id}/students`}>

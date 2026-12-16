@@ -143,8 +143,15 @@ export function StudentImportDialog(props: StudentImportDialogProps) {
                     )}
                 </div>
                 <DialogFooter className="shrink-0 border-t border-border pt-4">
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>取消</Button>
-                    <Button data-testid="teacher-student-import-submit" onClick={onImport} disabled={importing || !importFile}>
+                    <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                        {importResult ? "关闭" : "取消"}
+                    </Button>
+                    <Button
+                        type="button"
+                        data-testid="teacher-student-import-submit"
+                        onClick={onImport}
+                        disabled={importing || !importFile || Boolean(importResult)}
+                    >
                         {importing ? <><Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />导入中...</> : "开始导入"}
                     </Button>
                 </DialogFooter>

@@ -14,6 +14,7 @@ import { LoadingStatus } from "@/components/LoadingStatus";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useConfirmDialog } from "../hooks/useConfirmDialog";
 import { teacherApi, type Teacher } from "../api-client";
+import { formatDateDisplay } from "@/utils/format";
 
 export function TeacherManagement() {
     const [rows, setRows] = useState<Teacher[]>([]);
@@ -148,10 +149,7 @@ export function TeacherManagement() {
         return { total, classTotal, topicTotal };
     }, [rows]);
 
-    const formatDate = (dateStr: string) => {
-        const parsed = new Date(dateStr);
-        return Number.isNaN(parsed.getTime()) ? "-" : parsed.toLocaleDateString("zh-CN", { timeZone: "Asia/Shanghai" });
-    };
+    const formatDate = (dateStr: string) => formatDateDisplay(dateStr, "-");
 
     return (
         <div className="space-y-4">

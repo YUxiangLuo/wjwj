@@ -114,7 +114,12 @@ test("Dashboard uses concise non-truncating KPI sub-hints and exposes active tas
 
     fireEvent.click(view.getByRole("button", { name: "查看详情" }));
     const listDialog = await view.findByRole("dialog");
-    fireEvent.click(listDialog.querySelector("button.flex.w-full")!);
+    const listItemBtn = listDialog.querySelector("button.flex.w-full") as HTMLButtonElement;
+    expect(listItemBtn.type).toBe("button");
+    expect(listItemBtn.className).toContain("focus-visible:ring-2");
+    expect(listItemBtn.className).toContain("focus-visible:ring-inset");
+    expect(listItemBtn.className).toContain("focus-visible:ring-ring");
+    fireEvent.click(listItemBtn);
     const bodyRegion = await view.findByRole("region", { name: "系统公告正文" });
     expect(bodyRegion.getAttribute("tabindex")).toBe("0");
     expect(bodyRegion.className).toContain("focus-visible:ring-2");

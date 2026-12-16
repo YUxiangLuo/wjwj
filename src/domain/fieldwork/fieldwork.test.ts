@@ -582,4 +582,121 @@ describe("Business statistics fieldwork simulation & quality control engine", ()
             expect(auxDiag.warnings, label).toEqual([]);
         }
     });
+
+    test("cross-stratum post-stratification uses differential fieldwork stratumField when stratified by another variable and fails closed on invalid layers", () => {
+        const crossPop: Array<Record<string, unknown>> = [];
+        for (let i = 0; i < 60; i += 1) {
+            const tier = i % 3 === 2 ? "黑金会员" : "普通会员";
+            const city = i % 2 === 0 ? "一线" : "二线";
+            const y = tier === "黑金会员" ? 40 : 10;
+            crossPop.push({ id: `M${i + 1}`, tier, city, y });
+        }
+        const crossDict: VariableDictionary = {
+            source: "cross-src",
+            revision: 1,
+            variables: [
+                { field: "id", label: "ID", unit: "", kind: "identifier", categories: [], missing: [null] },
+                { field: "tier", label: "会员等级", unit: "", kind: "ordinal", categories: [{ value: "普通会员", label: "普通会员" }, { value: "黑金会员", label: "黑金会员" }], missing: [null] },
+                { field: "city", label: "城市线级", unit: "", kind: "nominal", categories: [{ value: "一线", label: "一线" }, { value: "二线", label: "二线" }], missing: [null] },
+                { field: "y", label: "支付意愿", unit: "元", kind: "continuous", categories: [], missing: [null] },
+            ],
+        };
+        const crossQ: QuestionnaireData = {
+            title: "跨层校准测试问卷",
+            welcomeText: baseQuestionnaire.welcomeText,
+            endingText: baseQuestionnaire.endingText,
+            questions: [
+                {
+                    id: "q_y",
+                    section: "main",
+                    type: "numeric",
+                    content: "支付意愿",
+                    unit: "元",
+                    numericMin: 0,
+                    variableBinding: { taskId: 1, source: "cross-src", revision: 1, signature: "s_y", mappings: [{ field: "y", answers: [] }] },
+                },
+            ],
+        };
+        const diffConfig = {
+            version: 1 as const,
+            preset: "stratum_differential" as const,
+            baseUnitNonResponseRate: 0.25,
+            stratumField: "tier",
+            stratumNonResponseRates: { 普通会员: 0.65, 黑金会员: 0.05 },
+            baseSpeederRate: 0,
+            baseStraightlinerRate: 0,
+            baseItemSkipRate: 0,
+            contactCostPerUnit: 2,
+            incentiveCostPerComplete: 10,
+        };
+        // Stratified sample by `city` (10 from 一线, 20 from 二线 -> unequal design weights 30/10=3 and 30/20=1.5)
+        const indices: number[] = [];
+        let c1 = 0;
+        let c2 = 0;
+        crossPop.forEach((row, idx) => {
+            if (row.city === "一线" && c1 < 10) {
+                indices.push(idx);
+                c1 += 1;
+            } else if (row.city === "二线" && c2 < 20) {
+                indices.push(idx);
+                c2 += 1;
+            }
+        });
+
+        const fw = simulateMethodFieldwork({
+            method: "stratified",
+            population: crossPop,
+            indices,
+            questionnaire: crossQ,
+            dictionary: crossDict,
+            analysisTarget: { kind: "mean", field: "y" },
+            fieldworkConfig: diffConfig,
+            dispatchSeed: 20261207,
+            dispatchedAt: "2026-12-07T00:00:00.000Z",
+        });
+
+        const diag = buildMethodFieldworkDiagnostics({
+            method: "stratified",
+            population: crossPop,
+            samplingIndices: indices,
+            stratifyBy: "city",
+            layers: [
+                { name: "一线", count: 30, sampleCount: 10 },
+                { name: "二线", count: 30, sampleCount: 20 },
+            ],
+            fieldworkResult: fw,
+            fieldworkConfig: diffConfig,
+            questionnaire: crossQ,
+            dictionary: crossDict,
+            frameFields: ["id", "tier", "city"],
+            identifierField: "id",
+            analysisTarget: { kind: "mean", field: "y" },
+        });
+
+        expect(diag.stratumField).toBe("tier");
+        expect(diag.strata.map((s) => s.stratum)).toEqual(["普通会员", "黑金会员"]);
+        const cleaned = diag.estimates.find((e) => e.key === "cleaned_design")!;
+        const calibrated = diag.estimates.find((e) => e.key === "nonresponse_calibrated")!;
+        expect(calibrated.label).toContain("按tier事后分层");
+        // True population mean is (40*10 + 20*40)/60 = 20; cross-stratum calibration recovers exact stratum mean 20!
+        expect(cleaned.estimate).toBeGreaterThan(22);
+        expect(calibrated.estimate).toBeCloseTo(20, 10);
+
+        // Fail-closed when cross-stratum layers are missing or incomplete
+        const brokenDiag = buildMethodFieldworkDiagnostics({
+            method: "stratified",
+            population: crossPop,
+            samplingIndices: indices,
+            stratifyBy: "city",
+            layers: [{ name: "一线", count: 30, sampleCount: 10 }],
+            fieldworkResult: fw,
+            fieldworkConfig: diffConfig,
+            questionnaire: crossQ,
+            dictionary: crossDict,
+            frameFields: ["id", "tier", "city"],
+            identifierField: "id",
+            analysisTarget: { kind: "mean", field: "y" },
+        });
+        expect(brokenDiag.estimates.find((e) => e.key === "nonresponse_calibrated")?.estimate).toBeNull();
+    });
 });

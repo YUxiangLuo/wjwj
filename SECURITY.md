@@ -15,7 +15,7 @@
 
 ## HTTP 与部署
 
-生产响应统一设置 CSP、frame 防护、内容类型嗅探防护、Referrer/Permissions Policy 和同源资源策略。TLS、可信代理和 HSTS 前提见[运行与部署](docs/OPERATIONS.md)。
+生产响应统一设置 CSP、frame 防护、内容类型嗅探防护、Referrer/Permissions Policy 和同源资源策略。所有变更型 API 请求（`POST`/`PUT`/`PATCH`/`DELETE`）在 `SameSite=Lax` 会话 Cookie 基础上，强制要求至少一项同源来源凭证（同源 `Origin`、同源 `Referer` 或 `Sec-Fetch-Site: same-origin`），并严格限制媒体类型（常规写接口仅接受 `application/json` 或无请求体，仅显式文件上传路由接受 `multipart/form-data`）。TLS、可信代理和 HSTS 前提见[运行与部署](docs/OPERATIONS.md)。
 
 ## 依赖审计
 

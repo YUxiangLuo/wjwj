@@ -12,11 +12,12 @@ interface StudentAddDialogProps {
     form: StudentAddFormState;
     onFormChange: (value: StudentAddFormState) => void;
     submitting: boolean;
+    serverError?: string | null;
     onSubmit: () => void;
 }
 
 export function StudentAddDialog(props: StudentAddDialogProps) {
-    const { open, onOpenChange, form, onFormChange, submitting, onSubmit } = props;
+    const { open, onOpenChange, form, onFormChange, submitting, serverError, onSubmit } = props;
     const emailInvalid = !isValidOptionalEmail(form.email);
 
     return (
@@ -38,6 +39,11 @@ export function StudentAddDialog(props: StudentAddDialogProps) {
                         <p className="rounded-surface bg-muted px-3.5 py-2.5 text-meta text-muted-foreground">
                             新建学生的初始登录密码默认与学号一致，学生首次登录后可自行修改密码。
                         </p>
+                        {serverError && (
+                            <p role="alert" data-testid="teacher-student-add-error" className="rounded-surface border border-destructive-border bg-destructive-muted px-3.5 py-2.5 text-label text-destructive">
+                                {serverError}
+                            </p>
+                        )}
                         <div className="space-y-2">
                             <Label htmlFor="studentId" className="text-foreground">学号（必填）</Label>
                             <Input

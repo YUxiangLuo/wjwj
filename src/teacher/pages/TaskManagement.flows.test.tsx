@@ -291,7 +291,7 @@ test("class search preserves hidden choices; publishing locks input and failed r
     expect(createTask).toHaveBeenCalledTimes(2);
 });
 
-test("extending a task requires a date and cancelling resets the selection", async () => {
+test("extending a task requires a strictly later date and cancelling resets the selection", async () => {
     getTasks.mockResolvedValue({ success: true, data: [openTask] });
     const view = renderPage();
     await waitFor(() => expect(view.getByTestId("teacher-task-extend-open-1")).toBeTruthy());
@@ -302,8 +302,16 @@ test("extending a task requires a date and cancelling resets the selection", asy
     expect(view.getByTestId("teacher-task-extend-deadline")).toBeTruthy();
     expect((view.getByTestId("teacher-task-extend-submit") as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(view.getByTestId("teacher-task-extend-deadline"));
+    // Selecting today's hour is earlier than openTask's tomorrow deadline -> submit stays disabled
     fireEvent.click(await view.findByRole("combobox", { name: "时（24 小时）" }));
     fireEvent.click(within(await view.findByRole("listbox")).getByRole("option", { name: "15" }));
+    expect((view.getByTestId("teacher-task-extend-submit") as HTMLButtonElement).disabled).toBe(true);
+
+    // Selecting a day in the next month is strictly later -> submit enables
+    const pickerDialog = view.getByRole("dialog", { name: "日期与时间选择器" });
+    fireEvent.click(within(pickerDialog).getByRole("button", { name: "前往下个月" }));
+    const nextMonthDays = pickerDialog.querySelectorAll("button.rdp-day_button");
+    fireEvent.click(nextMonthDays[10]!);
     await waitFor(() => expect((view.getByTestId("teacher-task-extend-submit") as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(view.getByRole("button", { name: "确定" }));
     await waitFor(() => expect(view.queryByRole("dialog", { name: "日期与时间选择器" })).toBeNull());

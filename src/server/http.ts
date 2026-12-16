@@ -48,7 +48,7 @@ export function withPrivateApiHeaders(response: Response): Response {
     });
 }
 
-export function validateApiRequest(req: Request): Response | null {
+export function validateApiRequest(req: Request, options?: { allowMultipart?: boolean }): Response | null {
     if (!(["POST", "PUT", "PATCH", "DELETE"] as const).includes(req.method as "POST")) return null;
     const fetchSite = req.headers.get("sec-fetch-site")?.trim().toLowerCase();
     if (fetchSite === "cross-site" || fetchSite === "same-site") {
@@ -67,11 +67,21 @@ export function validateApiRequest(req: Request): Response | null {
         }
     }
 
-    if (req.body) {
-        const contentType = req.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
-        if (contentType !== "application/json" && contentType !== "multipart/form-data") {
+    const rawContentType = req.headers.get("content-type");
+    const contentType = rawContentType?.split(";", 1)[0]?.trim().toLowerCase();
+    if (options?.allowMultipart) {
+        if (contentType !== "multipart/form-data") {
             return error("请求媒体类型无效", "UNSUPPORTED_MEDIA_TYPE", 415);
         }
+    } else if (req.body !== null || rawContentType !== null) {
+        if (contentType !== "application/json") {
+            return error("请求媒体类型无效", "UNSUPPORTED_MEDIA_TYPE", 415);
+        }
+    }
+
+    const hasSameOriginProof = Boolean(origin) || Boolean(referer) || fetchSite === "same-origin";
+    if (!hasSameOriginProof) {
+        return error("请求来源无效", "INVALID_ORIGIN", 403);
     }
     return null;
 }

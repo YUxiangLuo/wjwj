@@ -1,0 +1,65 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>课题说明与数据规范 — 新锐现制茶饮新品定价与支付意愿调研</title><style>
+    @page { size: A4; margin: 2.0cm; }
+    h1, h2, h3 { break-after: avoid; }
+    tr, li { break-inside: avoid; }
+    thead { display: table-header-group; }
+    p { orphans: 2; widows: 2; }
+    body { font-family: "Noto Sans CJK SC", "Noto Sans SC", "Microsoft YaHei", sans-serif; font-size: 10.5pt; line-height: 1.68; color: #172033; margin: 0; }
+    h1 { color: #000000; text-align: center; font-size: 20pt; margin-bottom: 0.25cm; }
+    .subtitle { text-align: center; color: #4f657d; font-size: 10pt; margin-top: 0; margin-bottom: 0.55cm; }
+    h2 { color: #000000; font-size: 14.5pt; border-bottom: 1px solid #9db6d3; padding-bottom: 0.1cm; margin-top: 0.6cm; }
+    h3 { color: #000000; font-size: 12pt; margin-top: 0.45cm; }
+    .note { background: #eef5fc; border: 1px solid #9db6d3; padding: 0.32cm; margin: 0.25cm 0; }
+    table { table-layout: fixed; width: 100%; border-collapse: collapse; margin: 0.28cm 0; font-size: 9.8pt; }
+    th:first-child { width: 20%; }
+    th:nth-child(2) { width: 16%; }
+    th:nth-child(3) { width: 64%; }
+    th, td { border: 1px solid #9db6d3; padding: 0.16cm; vertical-align: top; }
+    th { background: #e4eef9; color: #000000; text-align: left; }
+    ul, ol { margin-top: 0.15cm; }
+    code { font-family: monospace; background: #eef3f8; padding: 0 0.1cm; }
+  </style></head><body>
+<h1>课题说明与数据规范</h1>
+<p class="subtitle">学生端实训任务书 · 新锐现制茶饮新品定价与支付意愿调研（2026-12）</p>
+
+<h2>一、商业决策背景与核心研究目标</h2>
+<p class="note">新锐现制茶饮品牌<strong>「青禾茶事」</strong>拟于下季度推出主打冷萃鲜果与低负担配方的 500ml 战略新品。品牌定价委员会需要准确评估核心活跃会员群体的单杯最高支付意愿（WTP），据此制定<strong>全国终端指导零售价区间</strong>以及<strong>普通 / 银卡 / 黑金三级会员首发优惠券差额补贴策略</strong>。</p>
+<ul>
+  <li><strong>目标总体与分析单位：</strong>品牌会员库中近 90 天有门店消费记录、周岁年龄 18—40 岁的 <strong>N = 240 名实名活跃会员</strong>（覆盖 9 家示范商圈门店；每行对应 1 名独立活跃会员，会员编号已脱敏）。</li>
+  <li><strong>单一主要估计目标：</strong>目标会员群体对战略新品的<strong>「最高支付意愿」总体均值（单位：元）</strong>。</li>
+  <li><strong>抽样框分层结构：</strong>按框内先验已知的「会员等级」划分为普通会员 96 人（40.0%）、银卡会员 84 人（35.0%）、黑金会员 60 人（25.0%）。</li>
+</ul>
+
+<h2>二、数据字典与 14 个总体变量采集规范</h2>
+<p>在阶段一设计商业问卷时，须将问卷题目与下列数据字典变量建立测量绑定。未绑定题目的辅助变量在「质检有效回收答卷」口径下记为未采集缺失；数值题量程上下限须覆盖真实合法值。</p>
+<table>
+  <thead>
+    <tr><th>字段名称</th><th>测量类型 / 单位</th><th>有效取值范围、业务口径与缺失规则</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>会员编号</td><td>唯一标识符</td><td>抽样框先验已知主键（无需问卷提问采集）。</td></tr>
+    <tr><td>会员等级</td><td>有序分类（3 类）</td><td>普通会员 / 银卡会员 / 黑金会员；框内已知分层基准变量，无缺失。</td></tr>
+    <tr><td>城市线级</td><td>名义分类（3 类）</td><td>一线城市 / 新一线城市 / 二线城市；框内已知辅助分层变量，无缺失。</td></tr>
+    <tr><td>常购门店商圈</td><td>名义分类（9 类）</td><td>CBD写字楼店、核心商场店、高校街区店等 9 类商圈（可通过字典同步选项绑定）。</td></tr>
+    <tr><td>年龄</td><td>连续数值（岁）</td><td>18—40 岁整数；受访会员实际周岁年龄，无缺失。</td></tr>
+    <tr><td><strong>最高支付意愿</strong></td><td><strong>连续数值（元）</strong></td><td><strong>【核心主目标·必绑】</strong>500ml 战略新品单杯最高支付意愿（支持 1 位小数，建议量程 0—60 元），完整无缺失。</td></tr>
+    <tr><td>健康低糖关注度</td><td>有序评分（1—5 级）</td><td>1=完全不在意 … 5=非常看重（5 点量表）。</td></tr>
+    <tr><td>新品尝鲜意愿</td><td>有序评分（1—5 级）</td><td>1=很低 … 5=很高（5 点量表）。</td></tr>
+    <tr><td>价格敏感度</td><td>有序评分（1—5 级）</td><td>1=极不敏感 … 5=极度敏感（5 点量表）。</td></tr>
+    <tr><td>消费场景偏好</td><td>名义分类（4 类）</td><td>工作日下午茶 / 周末社交聚会 / 通勤随手买 / 外卖拼单。</td></tr>
+    <tr><td>月均购茶频次档位</td><td>有序分类（3 类）</td><td>低频尝鲜(1-2杯) / 中频复购(3-5杯) / 高频重度(6杯以上)。</td></tr>
+    <tr><td>月均茶饮消费额</td><td>连续数值（元/月）</td><td>过去一个月现制茶饮与咖啡总支出（支持 1 位小数，建议量程 0—2000 元）。</td></tr>
+    <tr><td>近一月领券核销次数</td><td>连续数值（次/月）</td><td><strong>量程边界重点：</strong><code>0</code> 次代表全部原价购买，属于合法有效观测（非缺失值），问卷数值下限须允许填 <code>0</code>。</td></tr>
+    <tr><td>门店小程序体验评分</td><td>有序分类（5 级+缺失）</td><td><strong>缺失值规则：</strong>抽样框中 22 名近 3 个月未使用小程序点单的会员为空白缺失；单选题须提供“近3个月未使用过”选项并映射至字典空白缺失码。</td></tr>
+  </tbody>
+</table>
+
+<h2>三、外业市场响应特征与五阶段实训要求</h2>
+<ol>
+  <li><strong>阶段一（商业问卷设计）：</strong>围绕定价与补贴决策组织漏斗题序，提供隐私保密承诺，完成核心指标与分析字段绑定，并通过受访者视角试填检验可读性与量程规则。</li>
+  <li><strong>阶段二（首轮试投发放 Wave 1）：</strong>设定试投允许误差与先验标准差估算试投样本量，抽取试投名单并执行虚拟问卷发放。</li>
+  <li><strong>阶段三（回收质检与诊断）：</strong>观察发放—触达—完答—有效样本转化漏斗，交互剔除<strong>闪电敷衍卷</strong>与<strong>直线机械作答卷</strong>；重点诊断普通会员高拒访、黑金会员高应答引发的<strong>幸存者偏差</strong>，完成《抽样与投放调优决策单》。</li>
+  <li><strong>阶段四（调整思路与二轮投放 Wave 2）：</strong>代入首轮实测无回答率与样本方差重算正式轮样本量，完成必做的<strong>简单随机抽样</strong>与<strong>分层抽样</strong>（消费者个体无自然事前正值规模度量，PPS 设为不适用），对比事后分层权重校准与分层抽样对拒访偏差的修正效果。</li>
+  <li><strong>阶段五（商务分析与决策报告）：</strong>综合多轮改进记分卡、四口径误差带森林图及「会员等级 × 最高支付意愿」细分客群交叉分析卡片，形成定量支撑的新品终端定价与分层补贴方案。</li>
+</ol>
+</body></html>

@@ -221,6 +221,40 @@ test("API request guard rejects cross-site, same-site, and non-JSON mutation bod
         method: "DELETE",
         headers: { Origin: "https://app.example", "Sec-Fetch-Site": "same-origin" },
     }))).toBeNull();
+
+    // Missing all same-origin proofs (Origin, Referer, Sec-Fetch-Site: same-origin) must be rejected.
+    const missingOriginProof = validateApiRequest(new Request("https://app.example/api/teacher/topics/1/copy", {
+        method: "POST",
+    }));
+    expect(missingOriginProof?.status).toBe(403);
+    expect(await missingOriginProof?.json()).toMatchObject({ error: { code: "INVALID_ORIGIN" } });
+
+    const secFetchNoneWithoutOrigin = validateApiRequest(new Request("https://app.example/api/teacher/topics/1/copy", {
+        method: "POST",
+        headers: { "Sec-Fetch-Site": "none" },
+    }));
+    expect(secFetchNoneWithoutOrigin?.status).toBe(403);
+
+    // Bodyless form Content-Type must still be rejected with 415.
+    const emptyFormPost = validateApiRequest(new Request("https://app.example/api/teacher/topics/1/copy", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: "https://app.example" },
+    }));
+    expect(emptyFormPost?.status).toBe(415);
+
+    // Multipart is rejected unless the route explicitly opts into allowMultipart.
+    const multipartOnJsonRoute = validateApiRequest(new Request("https://app.example/api/teacher/topics/1/copy", {
+        method: "POST",
+        headers: { "Content-Type": "multipart/form-data; boundary=---x", Origin: "https://app.example" },
+        body: "-----x--",
+    }));
+    expect(multipartOnJsonRoute?.status).toBe(415);
+
+    expect(validateApiRequest(new Request("https://app.example/api/teacher/topics/1/excel", {
+        method: "POST",
+        headers: { "Content-Type": "multipart/form-data; boundary=---x", Origin: "https://app.example" },
+        body: "-----x--",
+    }), { allowMultipart: true })).toBeNull();
 });
 
 test("authenticated API wrapper always emits a private no-store policy", () => {

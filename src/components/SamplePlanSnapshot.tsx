@@ -5,6 +5,7 @@ import {
     getAdvancedPlanSourceLabel,
     getEstimationTypeLabel,
     getMarginOfErrorLabel,
+    getSamplePlanVarianceLabel,
     normalizeSamplePlanData,
 } from "@/student/experiment/sample-plan-display";
 
@@ -42,7 +43,7 @@ export function SamplePlanSnapshot({
                 : formatMarginOfError(plan.marginOfError, plan.estimationType),
         },
         ...(plan.estimationType === "mean" && plan.populationVariance != null
-            ? [{ label: "总体方差 σ²", value: formatSamplePlanNumber(plan.populationVariance) }]
+            ? [{ label: getSamplePlanVarianceLabel(plan.varianceSource), value: formatSamplePlanNumber(plan.populationVariance) }]
             : []),
         { label: "设计效应 deff", value: plan.designEffect.toFixed(2) },
         { label: "预期无回答率", value: `${Math.round(plan.nonResponseRate * 100)}%` },

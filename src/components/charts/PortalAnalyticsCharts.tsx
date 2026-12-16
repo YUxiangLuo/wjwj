@@ -4,6 +4,7 @@ import { StatusBadge, type StatusBadgeIntent } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { formatDecimalHalfExpand } from "@/utils/statistic-format";
 import { EChartBox } from "./EChartBox";
 import { disambiguateAxisLabels } from "./axis-label";
 import type { EChartsCoreOption, ExecutiveChartOption } from "./echarts-core";
@@ -53,9 +54,9 @@ export const TASK_PROGRESS_STATUS_META: readonly TaskProgressStatusMeta[] = [
         key: "stage1",
         shortLabel: "阶段 1",
         label: "商业问卷设计",
-        intent: "info",
-        dotClass: "bg-chart-3",
-        textClass: "text-info",
+        intent: "tertiary",
+        dotClass: "bg-tertiary",
+        textClass: "text-tertiary",
     },
     {
         key: "stage2",
@@ -78,23 +79,23 @@ export const TASK_PROGRESS_STATUS_META: readonly TaskProgressStatusMeta[] = [
         shortLabel: "阶段 4",
         label: "调整思路与二轮投放",
         intent: "primary",
-        dotClass: "bg-chart-2",
+        dotClass: "bg-primary",
         textClass: "text-primary",
     },
     {
         key: "stage5",
         shortLabel: "阶段 5",
         label: "商务分析与决策报告",
-        intent: "warning",
-        dotClass: "bg-chart-5",
-        textClass: "text-warning",
+        intent: "info",
+        dotClass: "bg-info",
+        textClass: "text-info",
     },
     {
         key: "submitted",
         shortLabel: "已提交",
         label: "已提交",
         intent: "warning",
-        dotClass: "bg-chart-6",
+        dotClass: "bg-chart-5",
         textClass: "text-warning",
     },
     {
@@ -141,17 +142,17 @@ function resolveStatusBucketColor(
         case "not_started":
             return tokens.chart1;
         case "stage1":
-            return tokens.chart3;
+            return tokens.tertiary;
         case "stage2":
             return tokens.auxiliary;
         case "stage3":
             return tokens.chart4;
         case "stage4":
-            return tokens.chart2;
+            return tokens.primary;
         case "stage5":
-            return tokens.chart5;
+            return tokens.info;
         case "submitted":
-            return tokens.chart6;
+            return tokens.chart5;
         case "graded":
             return tokens.chart7;
         case "rejected":
@@ -715,7 +716,7 @@ export function GradeSubmissionFunnelCard({
         const statusBreakdown = [
             { label: "未开始", count: notStarted, dotClass: "bg-chart-1" },
             { label: "进行中", count: inProgress, dotClass: "bg-chart-2" },
-            { label: "待批改", count: pendingGrading, dotClass: "bg-chart-6" },
+            { label: "待批改", count: pendingGrading, dotClass: "bg-chart-5" },
             { label: "已批改", count: graded, dotClass: "bg-chart-7" },
             { label: "已驳回", count: rejected, dotClass: "bg-chart-8" },
         ];
@@ -945,7 +946,7 @@ export function GradeScoreHistogramCard({
                     fontFamily: CHART_FONT_FAMILY,
                     fontSize: 12,
                     fontWeight: 600,
-                    formatter: `均值/中位 ${average.toFixed(1)}`,
+                    formatter: `均值/中位 ${formatDecimalHalfExpand(average, 1)}`,
                 },
             });
         } else {
@@ -968,7 +969,7 @@ export function GradeScoreHistogramCard({
                         fontFamily: CHART_FONT_FAMILY,
                         fontSize: 12,
                         fontWeight: 600,
-                        formatter: `均值 ${average.toFixed(1)}`,
+                        formatter: `均值 ${formatDecimalHalfExpand(average, 1)}`,
                     },
                 });
             }
@@ -991,7 +992,7 @@ export function GradeScoreHistogramCard({
                         fontFamily: CHART_FONT_FAMILY,
                         fontSize: 12,
                         fontWeight: 600,
-                        formatter: `中位 ${median.toFixed(1)}`,
+                        formatter: `中位 ${formatDecimalHalfExpand(median, 1)}`,
                     },
                 });
             }
@@ -1025,8 +1026,8 @@ export function GradeScoreHistogramCard({
                         ];
                         if (average !== null || median !== null) {
                             const summaryParts: string[] = [];
-                            if (average !== null) summaryParts.push(`均值 ${average.toFixed(1)}`);
-                            if (median !== null) summaryParts.push(`中位数 ${median.toFixed(1)}`);
+                            if (average !== null) summaryParts.push(`均值 ${formatDecimalHalfExpand(average, 1)}`);
+                            if (median !== null) summaryParts.push(`中位数 ${formatDecimalHalfExpand(median, 1)}`);
                             lines.push(
                                 `<div style="margin-top:4px;color:${tokens.mutedForeground};">${summaryParts.join(" · ")}</div>`,
                             );
@@ -1146,7 +1147,7 @@ export function GradeScoreHistogramCard({
                             />
                             <span className="text-muted-foreground">总分均值</span>
                             <span className="font-mono font-medium tabular-nums">
-                                {average === null ? "暂无" : `${average.toFixed(1)} 分`}
+                                {average === null ? "暂无" : `${formatDecimalHalfExpand(average, 1)} 分`}
                             </span>
                         </span>
                         <span className="inline-flex items-center gap-1.5 text-foreground">
@@ -1156,7 +1157,7 @@ export function GradeScoreHistogramCard({
                             />
                             <span className="text-muted-foreground">总分中位数</span>
                             <span className="font-mono font-medium tabular-nums">
-                                {median === null ? "暂无" : `${median.toFixed(1)} 分`}
+                                {median === null ? "暂无" : `${formatDecimalHalfExpand(median, 1)} 分`}
                             </span>
                         </span>
                     </div>
@@ -1226,7 +1227,7 @@ export function GradeRubricRadarBarCard({
                             ...dimensions.items.map(
                                 (item) =>
                                     `<div>${escapeHtml(item.label)}：<strong>${
-                                        item.value === null ? "暂无评分" : `${item.value.toFixed(1)} 分`
+                                        item.value === null ? "暂无评分" : `${formatDecimalHalfExpand(item.value, 1)} 分`
                                     }</strong></div>`,
                             ),
                         ].join("");
@@ -1342,7 +1343,7 @@ export function GradeRubricRadarBarCard({
                             `<div>平均得分：<strong>${
                                 row.rawScore === null || row.rawScore === undefined
                                     ? "暂无已批改数据"
-                                    : `${row.rawScore.toFixed(1)} 分`
+                                    : `${formatDecimalHalfExpand(row.rawScore, 1)} 分`
                             }</strong></div>`,
                         ].join("");
                     },
@@ -1396,7 +1397,7 @@ export function GradeRubricRadarBarCard({
                                 params as { data?: { rawScore?: number | null } }
                             )?.data?.rawScore;
                             return typeof rawScore === "number"
-                                ? `${rawScore.toFixed(1)} 分`
+                                ? `${formatDecimalHalfExpand(rawScore, 1)} 分`
                                 : "";
                         },
                     },
@@ -1434,7 +1435,7 @@ export function GradeRubricRadarBarCard({
                                     fontFamily: CHART_FONT_FAMILY,
                                     fontSize: 12,
                                     fontWeight: 600,
-                                    formatter: `总均分 ${overallAverage.toFixed(1)}`,
+                                    formatter: `总均分 ${formatDecimalHalfExpand(overallAverage, 1)}`,
                                 },
                                 data: [{ xAxis: overallAverage }],
                             }
@@ -1473,7 +1474,7 @@ export function GradeRubricRadarBarCard({
                                 {item.label}
                             </span>
                             <span className="font-mono text-label font-semibold tabular-nums text-foreground">
-                                {item.value === null ? "—" : `${item.value.toFixed(1)} 分`}
+                                {item.value === null ? "—" : `${formatDecimalHalfExpand(item.value, 1)} 分`}
                             </span>
                         </div>
                     ))}
@@ -1501,7 +1502,7 @@ export function GradeRubricRadarBarCard({
                                             <td>
                                                 {item.value === null
                                                     ? "暂无评分"
-                                                    : `${item.value.toFixed(1)} 分`}
+                                                    : `${formatDecimalHalfExpand(item.value, 1)} 分`}
                                             </td>
                                         </tr>
                                     ))}
@@ -1938,8 +1939,8 @@ export function AdminPlatformOverviewCharts({
                         if (!row) return "";
                         return [
                             `<div style="font-weight:600;margin-bottom:4px;">${escapeHtml(row.displayLabel)}</div>`,
-                            `<div>当前规模：<strong>${row.value} ${row.unit}</strong></div>`,
-                            `<div style="margin-top:4px;color:${tokens.mutedForeground};">当前教学学期：${escapeHtml(normalized.semesterLabel)}</div>`,
+                            `<div>全平台累计：<strong>${row.value} ${row.unit}</strong></div>`,
+                            `<div style="margin-top:4px;color:${tokens.mutedForeground};">统计口径：含历届与当前教学学期（${escapeHtml(normalized.semesterLabel)}）</div>`,
                         ].join("");
                     },
                 },
@@ -2129,8 +2130,8 @@ export function AdminPlatformOverviewCharts({
                         <CardTitle className="text-section-title font-semibold text-foreground">
                             平台教学资源规模概览
                         </CardTitle>
-                        <StatusBadge intent="primary" className="tabular-nums">
-                            {normalized.semesterLabel}
+                        <StatusBadge intent="neutral" className="tabular-nums">
+                            全平台累计 · 当前 {normalized.semesterLabel}
                         </StatusBadge>
                     </div>
                     <p className="text-meta text-muted-foreground">

@@ -73,8 +73,15 @@ export function TaskExtendDialog(props: TaskExtendDialogProps) {
                     )}
                 </div>
                 <DialogFooter>
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>取消</Button>
-                    <Button data-testid="teacher-task-extend-submit" disabled={!extendDeadline.trim()} onClick={onConfirm}>确认延长</Button>
+                    <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>取消</Button>
+                    <Button
+                        type="button"
+                        data-testid="teacher-task-extend-submit"
+                        disabled={!extendDeadline.trim() || notStrictlyLater}
+                        onClick={onConfirm}
+                    >
+                        确认延长
+                    </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

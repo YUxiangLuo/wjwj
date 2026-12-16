@@ -331,8 +331,10 @@ describe("Stage 4 AdaptiveRefinementStage step-flow, proportion validation & dis
         expect(view.container.querySelectorAll('[data-slot="button"][data-variant="default"]').length).toBe(1);
 
         mockExperimentApi.createRefinementWave.mockResolvedValueOnce({ success: true, data: wave3Exp });
+        fireEvent.click(view.getByTestId("student-refinement-new-wave"));
+        expect(view.queryByTestId("student-refinement-new-wave-dialog") !== null).toBe(true);
         await act(async () => {
-            fireEvent.click(view.getByTestId("student-refinement-new-wave"));
+            fireEvent.click(view.getByTestId("student-refinement-new-wave-confirm"));
         });
         view.rerender(<AdaptiveRefinementStage onPrev={() => undefined} />);
 
@@ -578,5 +580,93 @@ describe("Stage 4 AdaptiveRefinementStage step-flow, proportion validation & dis
             fireEvent.click(runSimpleBtn);
         });
         expect(requireRefresh).toHaveBeenCalledTimes(1);
+    });
+
+    test("honors Stage 3 referenceMethod for Wave 1 empirical import without cross-method mixing, passes targetSampleSize to WaveDeltaScorecard, and avoids stepMismatch on mean error", async () => {
+        const simpleDiag: MethodFieldworkDiagnostics = {
+            ...makeVipDiag("simple"),
+            empiricalNonResponseRatePct: 35,
+            empiricalTargetVariance: null,
+            empiricalTargetStdDev: null,
+            cleanedValidCount: 18,
+        };
+        const stratDiag: MethodFieldworkDiagnostics = {
+            ...makeVipDiag("stratified"),
+            empiricalNonResponseRatePct: 14,
+            empiricalTargetVariance: 16,
+            empiricalTargetStdDev: 4,
+            cleanedValidCount: 26,
+        };
+        const wave1 = makeVipWave(1, {
+            samplingResults: {
+                simple: { completed: true, sampleCount: 30 },
+                stratified: { completed: true, sampleCount: 30, stratifyBy: "active_tier", layers: [] },
+            },
+            diagnostics: { simple: simpleDiag, stratified: stratDiag },
+        });
+        const wave2 = makeVipWave(2, {
+            samplePlan: {
+                estimationType: "mean",
+                confidenceLevel: "95",
+                marginOfError: 2,
+                populationVariance: 25,
+                varianceSource: "population",
+                designEffect: 1,
+                nonResponseRate: 0.2,
+                recommendedSize: 100,
+                finalSampleSize: 100,
+            },
+            samplingResults: {
+                simple: { completed: true, sampleCount: 100 },
+                stratified: { completed: true, sampleCount: 100, stratifyBy: "active_tier", layers: [] },
+            },
+            fieldwork: {
+                methods: {
+                    simple: { method: "simple", dispatchSeed: 1, dispatchedAt: "2026-12-07T00:00:00Z", invitedCount: 100, records: [] },
+                    stratified: { method: "stratified", dispatchSeed: 1, dispatchedAt: "2026-12-07T00:00:00Z", invitedCount: 100, records: [] },
+                },
+            },
+            diagnostics: {
+                simple: { ...simpleDiag, invitedCount: 100, cleanedValidCount: 40 },
+                stratified: { ...stratDiag, invitedCount: 100, cleanedValidCount: 40 },
+            },
+        });
+        mockContextValue.experiment = {
+            id: 499,
+            taskId: 4,
+            version: 6,
+            currentStage: 4,
+            activeWaveNumber: 2,
+            status: "in_progress",
+            analysisTarget: { inferred: false, target: { kind: "mean", field: "最高支付意愿" } },
+            adjustmentPlan: {
+                identifiedIssues: ["stratum_response_bias"],
+                plannedActions: ["recalibrate_sample_size"],
+                rationale: "根据首轮分层抽样实测无回答率与样本方差重新核算正式轮样本量",
+                referenceMethod: "stratified",
+            },
+            waves: [wave1, wave2],
+            questionnaire: wave2.questionnaire,
+            samplePlan: wave2.samplePlan,
+            samplingResults: wave2.samplingResults,
+            reportContent: null,
+        } as unknown as ExperimentData;
+
+        const view = render(<AdaptiveRefinementStage onPrev={() => undefined} />);
+        await waitFor(() => expect(view.queryByTestId("student-refinement-import-empirical") !== null).toBe(true));
+
+        // P2-5: default mean margin of error "2" satisfies native HTML5 validity (no stepMismatch)
+        const marginInput = view.container.querySelector("#formal-margin-error") as HTMLInputElement;
+        expect(marginInput.value).toBe("2");
+        expect(marginInput.validity.stepMismatch).toBe(false);
+
+        // P2-7: planned valid target is 100 * (1 - 0.2) = 80, while cleanedValidCount is 40 -> 50% (not 100%!)
+        const validTile = view.getByTestId("wave-delta-tile-valid");
+        expect(validTile.textContent).not.toContain("100.0");
+
+        // P2-6: Stage 3 referenceMethod="stratified" imports stratified NRR (14%) & s²=16 rather than simple (35%)
+        fireEvent.click(view.getByTestId("student-refinement-import-empirical"));
+        const nrrInput = view.container.querySelector("#formal-nrr") as HTMLInputElement;
+        expect(nrrInput.value).toBe("14");
     });
 });

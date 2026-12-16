@@ -82,7 +82,7 @@ export function buildStageCompletionUpdates(params: {
     const { experimentRecord: record, stage, payload } = params;
     if (!Number.isInteger(stage) || stage < 1 || stage > 5) return fail("阶段必须是1-5的整数");
     if (!isEditable(record)) return fail("实验已提交或批改，不能继续修改", "EXPERIMENT_LOCKED", 409);
-    if (params.deadlinePassed) return fail("任务已截止，无法完成阶段", "TASK_DEADLINE");
+    if (params.deadlinePassed) return fail("任务已截止，无法完成阶段", "TASK_DEADLINE", 409);
     if (record.currentStage !== stage) return fail("请按顺序完成当前阶段", "INVALID_STAGE_ORDER", 409);
     if (stage > 1 && !completedAtForStage(record, stage - 1)) {
         return fail("请先完成上一阶段", "INVALID_STAGE_ORDER", 409);
@@ -353,7 +353,7 @@ export function buildStageReopenUpdates(params: {
     const { experimentRecord: record, stage } = params;
     if (!Number.isInteger(stage) || stage < 1 || stage > 5) return fail("阶段必须是1-5的整数");
     if (!isEditable(record)) return fail("实验已提交或批改，不能重新编辑", "EXPERIMENT_LOCKED", 409);
-    if (params.deadlinePassed) return fail("任务已截止，无法重新编辑", "TASK_DEADLINE");
+    if (params.deadlinePassed) return fail("任务已截止，无法重新编辑", "TASK_DEADLINE", 409);
     if (!completedAtForStage(record, stage)) return fail("该阶段尚未完成", "STAGE_NOT_COMPLETED", 409);
 
     const waves = parseStoredWaves(record.wavesData);

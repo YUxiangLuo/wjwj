@@ -147,6 +147,13 @@ export function VariableBindingDialog({ open, onOpenChange, question, dictionary
         });
         onOpenChange(false);
     };
+    const unbind = () => {
+        const { variableBinding: _removed, ...unbound } = question;
+        onConfirm(unbound);
+        onOpenChange(false);
+    };
+    const hasExistingBinding = Boolean(question.variableBinding);
+    const hasExtendedSingleOptions = question.type === "single" && (question.options?.length ?? 0) > 10;
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-h-[85vh] max-w-xl overflow-y-auto bg-card">
@@ -314,10 +321,26 @@ export function VariableBindingDialog({ open, onOpenChange, question, dictionary
                             )}
                         </>
                     )}
+                    {hasExistingBinding && hasExtendedSingleOptions && (
+                        <p className="rounded-surface border border-warning-border bg-warning-muted px-3 py-2 text-meta text-warning">
+                            提示：本题包含 {(question.options ?? []).length} 个选项（超过常规单选题 10 项上限，依赖字典变量绑定豁免）。解除关联后需将选项精简至 10 项以内或重新关联变量方可保存问卷。
+                        </p>
+                    )}
                 </div>
                 <DialogFooter>
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>取消</Button>
-                    {candidates.length > 0 && <Button onClick={confirm} disabled={!valid}>确认关联</Button>}
+                    {hasExistingBinding && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={unbind}
+                            data-testid="variable-binding-unbind"
+                            className="mr-auto border-destructive-border text-destructive hover:bg-destructive-muted hover:text-destructive"
+                        >
+                            解除关联
+                        </Button>
+                    )}
+                    <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>取消</Button>
+                    {candidates.length > 0 && <Button type="button" onClick={confirm} disabled={!valid}>确认关联</Button>}
                 </DialogFooter>
             </DialogContent>
         </Dialog>
