@@ -4,29 +4,31 @@
   <meta charset="utf-8">
   <title>调查问卷设计规范与模板</title>
   <style>
-    @page { size: A4; margin: 2.2cm; }
+    @page { size: A4; margin: 2cm; }
     h1, h2, h3 { break-after: avoid; }
     tr, li { break-inside: avoid; }
     thead { display: table-header-group; }
     p { orphans: 2; widows: 2; }
-    body { font-family: "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; font-size: 11pt; line-height: 1.7; color: #172033; margin: 0; }
-    h1 { color: #000000; text-align: center; font-size: 22pt; margin-bottom: 0.4cm; }
-    h2 { color: #000000; font-size: 16pt; border-bottom: 1px solid #9db6d3; padding-bottom: 0.12cm; margin-top: 0.7cm; }
-    h3 { color: #000000; font-size: 13pt; margin-top: 0.5cm; }
-    .note { background: #eef5fc; border: 1px solid #9db6d3; padding: 0.35cm; }
+    body { font-family: "Source Han Sans CN", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; font-size: 11pt; line-height: 1.55; color: #1b1f24; margin: 0; }
+    h1 { font-size: 22pt; margin: 0; }
+    h2 { color: #0b57d0; font-size: 15pt; border-bottom: 1px solid #a8c7fa; padding-bottom: 0.12cm; margin: 0.5cm 0 0.2cm; }
+    p, li { margin: 0.2cm 0; }
+    .note { border-left: 3px solid #0b57d0; padding-left: 0.3cm; }
+    .next { page-break-before: always; }
     .placeholder { color: #4f657d; }
     table { table-layout: fixed; width: 100%; border-collapse: collapse; margin: 0.3cm 0; }
     th:first-child { width: 22%; }
     th:nth-child(2) { width: 46%; }
     th:nth-child(3) { width: 32%; }
     th, td { border: 1px solid #9db6d3; padding: 0.18cm; vertical-align: top; }
-    th { background: #e4eef9; color: #000000; }
-    ul, ol { margin-top: 0.15cm; }
+    th { background: #edf2fc; text-align: left; }
+    ul, ol { margin: 0.15cm 0; padding-left: 1.5em; }
   </style>
 </head>
 <body>
   <h1>调查问卷设计规范与模板</h1>
-  <p class="note">本模板用于商务统计虚拟仿真实验的问卷设计与受访者视角试填。请根据商业决策问题、目标总体和分析单位改写占位内容；课堂试填答案仅用于交互自检，不直接写入抽样框。在启用变量字典的课题中，请将核心测量题与对应数据字典字段绑定，并核对数值题的合理上下限（例如保留有效 0 值），以便多波次虚拟发放准确采集观测数据。</p>
+  <p class="placeholder">学生实训 · 商业问卷设计与试填 · 2026 年 12 月</p>
+  <p class="note">先写下要支持的决策，再替换【】中的文字。此表供起草使用，请在平台逐题录入或选用推荐题，检查变量绑定后试填。试填答案不进入仿真数据。</p>
 
   <h2>一、封面信与填写说明</h2>
   <p><strong>问卷标题：</strong><span class="placeholder">关于【研究主题】的调查问卷</span></p>
@@ -39,47 +41,50 @@
     <li>您是否属于<span class="placeholder">【目标人群定义】</span>？　□ 是　□ 否</li>
     <li>在过去<span class="placeholder">【明确时间范围】</span>内，您是否有过<span class="placeholder">【目标行为/经历】</span>？　□ 是　□ 否</li>
   </ol>
-  <p class="placeholder">如回答“否”不符合研究范围，应在正式问卷中设置结束逻辑；本实验预试可继续查看题目以检查表达。</p>
+  <p class="placeholder">先说明答“否”是否应结束调查。课堂试填可继续检查后续题目，甄别题不会自动改变已上传的总体。</p>
 
   <h2>三、主体问题</h2>
-  <table>
+  <table border="1" cellpadding="5" cellspacing="0" width="100%">
     <thead><tr><th>测量目的</th><th>示例题目</th><th>推荐题型</th></tr></thead>
     <tbody>
-      <tr><td>行为或频率</td><td>过去 7 天内（含今天），您进行【目标行为】共多少次？</td><td>单选题：0 次、1-2 次、3-4 次、5 次及以上</td></tr>
+      <tr><td>行为或频率</td><td>过去 7 天内，您进行【目标行为】共多少次？</td><td>单选题：0 次、1–2 次、3–4 次、5 次及以上</td></tr>
       <tr><td>态度或认同</td><td>请评价您对“【中性陈述】”的认同程度。</td><td>5 点或 7 点 Likert 型评分题</td></tr>
-      <tr><td>满意度</td><td>您对【服务/体验】的总体满意程度如何？</td><td>5 点或 7 点评分题</td></tr>
+      <tr><td>连续指标</td><td>您目前的生活幸福感得分是多少？0 分表示非常不幸福，10 分表示非常幸福。</td><td>数值题：0–10 分，保留 1 位小数</td></tr>
       <tr><td>原因或需求</td><td>哪些因素会影响您【行为/选择】？</td><td>多选题，并明确最少/最多选择数</td></tr>
       <tr><td>事实判断</td><td>您是否使用过【功能/服务】？</td><td>是/否题</td></tr>
     </tbody>
   </table>
 
-  <h3>量表建议</h3>
+  <h2 class="next">四、按字典核对题型和量程</h2>
   <ul>
-    <li>典型 Likert 型题项优先使用 5 点或 7 点奇数选项，并为两端提供含义清楚、方向一致的标签。</li>
-    <li>10 点一般评分可以用于满意度或推荐意愿，但不应直接称为 Likert 型题项。</li>
-    <li>量表选项不超过 10 个；同一组题目保持方向和刻度一致，避免正反方向无提示切换。</li>
+    <li>普通单选和多选设 2–10 个非空、不重复的选项，每项最多 200 字。字典绑定单选可扩展到 200 个类别和 1 个缺失选项。多选的最少选择数至少为 1，最多不能超过选项数。</li>
+    <li>量表的两个端点是 1–10 范围内的整数，下限小于上限。典型 Likert 型题项可用 5 或 7 点，标清两端含义，同组题方向保持一致。</li>
+    <li>包含 0 或小数的得分用数值题，单位要与字典一致，小数位数可设为 0–10。减压 0 小时是有效观测；“近 3 个月未体验过”应映射到缺失码，不等于满意度最低。</li>
+    <li>启用字典并指定主目标后，首轮和修订问卷都要绑定主目标。核对每个选项对应的实际值。未绑定的辅助采集项不会自动出现在有效答卷中。</li>
   </ul>
 
-  <h2>四、背景资料</h2>
+  <h2>五、背景资料</h2>
   <p>只收集分析确实需要的背景变量，选项应互斥、穷尽，并提供“其他/不便回答”等合理出口。</p>
   <ol>
     <li>您的<span class="placeholder">【与研究相关的分组变量，如年级/地区/岗位类型】</span>是？</li>
     <li>您的<span class="placeholder">【第二个必要背景变量】</span>是？</li>
   </ol>
-  <p class="note">不要在课堂共享的问卷或总体数据中收集真实姓名、手机号、证件号、精确住址等非必要敏感信息。</p>
+  <p class="note">课堂问卷与总体表不要收集真实姓名、手机号、证件号或精确住址。</p>
 
-  <h2>五、结束语</h2>
-  <p>感谢您的参与！您的反馈将帮助我们改进<span class="placeholder">【研究或教学目标】</span>。如对调查有疑问，请联系<span class="placeholder">【课程教师或项目联系人】</span>。</p>
+  <h2>六、结束语</h2>
+  <p>感谢您的参与！您的反馈将帮助我们改进<span class="placeholder">【服务】</span>。如有疑问，请联系<span class="placeholder">【课程教师】</span>。</p>
 
-  <h2>六、发布前检查表</h2>
+  <h2>七、保存与试填检查表</h2>
   <ul>
+    <li>标题 1–100 字，欢迎语、结束语各 20–1000 字。学生问卷共 5–50 题，每题题干 1–500 字。教师推荐题上限 30 道，与学生问卷总题数分开计算。</li>
     <li>研究目的、目标总体和分析单位是否一致？</li>
     <li>每道题是否只测量一个概念，并给出必要的时间范围？</li>
     <li>题干是否中性，是否避免暗示“正确答案”和双重否定？</li>
     <li>单选项是否互斥且穷尽，多选题是否说明选择数量？</li>
     <li>量表端点、方向和选项数量是否合理？</li>
     <li>是否删除了与研究无关的身份信息和敏感问题？</li>
-    <li>课堂交互自检：是否完整试填、检查选项和作答流程？若开展正式认知预试，还需邀请目标人群代表，记录对题意的理解、追问、犹豫或误解的位置以及修改依据；平台的试填完成状态不代替这些证据。</li>
+    <li>试填时测试零值、上下限、缺失选项和多选数量。正式轮修订问卷后要重新保存和发放。若开展认知预试，还应请目标人群代表复述题意，记录误解与修改依据。</li>
   </ul>
+  <p><strong>试填记录：</strong>第【　】题，发现【　　　　　　　　　】，改为【　　　　　　　　　】。</p>
 </body>
 </html>

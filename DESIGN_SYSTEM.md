@@ -1,4 +1,4 @@
-# Design System (Google Material Design 3 Productivity Light — Option B Three-Portal Identities)
+# 三端设计系统：Material Design 3 浅色桌面工作台
 
 [styles/theme.css](styles/theme.css) 与 [src/theme/mui-theme.ts](src/theme/mui-theme.ts) 共同构成三大 SPA（学生端、教师端、管理端）的唯一设计系统源，**严禁创建各端主题副本**。平台采用正统 **Google Material Design 3（MD3）Productivity Light** 设计语言（对标 Google Workspace 家族：Drive / Classroom / Looker Studio / Cloud Console），纯浅色桌面工作台（Light-only，支持下限 `1024×768`，更宽内容在自身容器内横向滚动），底层组件全面基于 `@mui/material` + CSS Cascade Layers + **Apache ECharts（`SVGRenderer`）** 构建。
 
@@ -15,11 +15,11 @@
   确保 `@mui/material` 生成的 `@layer mui` 覆盖 `@layer base`，而外部传入的语义化 Tailwind 工具类（`@layer utilities`）能无冲突地覆盖 `@layer mui` 默认样式。
 - **测试确定性与交互清洁性（[mui-theme.ts](src/theme/mui-theme.ts)）**：
   - 全局设置 `MuiButtonBase: { defaultProps: { disableRipple: true } }`，以现代 MD3 干净的 hover/focus 状态层取代旧式水波纹，消除 `happy-dom` 单测下的异步定时器告警。
-  - `Dialog` / `Modal` / `Popover` / `Menu` 统一默认 `transitionDuration: 0` 与 `closeAfterTransition: false`，确保关闭浮层后 DOM 同步卸载，保障单测与 E2E 断言零竞态。
+  - `MuiDialog`、`MuiPopover`、`MuiMenu` 默认 `transitionDuration: 0`；`MuiModal` 默认 `closeAfterTransition: false`。测试要检查关闭后的焦点恢复和背景解除隔离，不要用固定延时推断弹窗状态。
 
 ---
 
-## 2. 去 AI 味铁律与视觉边界
+## 2. 工作台布局与视觉边界
 
 - **彻底废除深色壳层与伪装饰**：严禁使用深海军蓝 `#0c213b` 侧栏/顶栏、严禁使用 `.institutional-grid` 网格背景、严禁采用“左深蓝口号海报 + 右表单”的模板化登录页。
 - **浅色 L 型 Tonal 导航壳层**：[WorkspaceShell.tsx](src/components/WorkspaceShell.tsx) 与 [WorkspaceSidebar.tsx](src/components/WorkspaceSidebar.tsx) 基于 MUI `Drawer` / `AppBar` / `Toolbar` / `List` / `ListItemButton` 构建 Google Drive / Classroom 风格浅色 Tonal 壳层（`--navigation: #e8eef6`），当前激活项采用端别对应的 `--navigation-active` + `--navigation-active-foreground` 胶囊药丸（`rounded-pill` + `font-semibold`）高亮，不加多余竖线分隔符。
@@ -29,9 +29,9 @@
 
 ---
 
-## 3. 正统 Google MD3 Light 语义令牌（162/162 WCAG AA/AAA 自动核验）
+## 3. 语义令牌与对比度检查
 
-所有令牌定义在单一源 [styles/theme.css](styles/theme.css) 中，并由 [scripts/check-styles.ts](scripts/check-styles.ts) 针对学生端、教师端与管理端三套作用域执行 **162/162（3 端 × 54 项）** WCAG AA/AAA 对比度自动门禁核验：
+所有令牌定义在 [styles/theme.css](styles/theme.css) 中。[样式检查](scripts/check-styles.ts)在三端分别计算 54 组指定前景色与背景色的对比度，共 162 项。通过代表这些配色达到各自阈值，不能据此认定整页通过 WCAG 认证。仍需检查真实背景、键盘焦点、放大和读屏顺序。
 
 ### 3.1 MD3 5 级 Surface Container 色阶与 3 级中性海拔
 
@@ -48,7 +48,7 @@
 
 **三级中性物理海拔（零彩色光晕，双层 Key + Ambient 柔和投影）：**
 - **Level 1 (`shadow-surface`)**：`0 1px 2px rgb(27 31 36 / 0.06), 0 1px 3px 1px rgb(27 31 36 / 0.04)` — 抬升焦点卡（`elevated` 工作台、推荐推进卡、可点击 KPI）。
-- **Level 2 (`shadow-surface-hover`)**：`0 2px 6px 2px rgb(27 31 36 / 0.07), 0 1px 2px rgb(27 31 36 / 0.06)` — 可交互卡片与主按钮悬停抬升态。
+- **Level 2 (`shadow-surface-hover`)**：`0 2px 6px 2px rgb(27 31 36 / 0.07), 0 1px 2px rgb(27 31 36 / 0.06)`，用于可交互卡片悬停。默认主按钮悬停只使用 Level 1。
 - **Level 3 (`shadow-floating`)**：`0 8px 24px rgb(27 31 36 / 0.12), 0 2px 6px rgb(27 31 36 / 0.06)` — 弹窗（`Dialog`）、弹出层（`Popover` / `Menu`）、居中登录卡与 Toast。
 
 ### 3.2 Option B 三端角色主题色（单一 `styles/theme.css` 源）
@@ -70,7 +70,7 @@
   - 填充背景上的文字始终使用 `X-foreground`；普通背景上的辅助强调文字使用 `text-auxiliary-strong`。
 - **6 组商业案例识别色（`--task-tone-1..6` + `.task-card[data-task-tone="0..5"]`）**：
   - Tone 1 蓝（`#0b57d0` / `#f0f5ff` / `#bdd4fb`）、Tone 2 翠绿（`#146c2e` / `#eef8f1` / `#b2dfc0`）、Tone 3 暖琥珀（`#9e4700` / `#fff5eb` / `#f5cba0`）、Tone 4 典雅紫（`#5e4392` / `#f5f0fc` / `#d5c2f4`）、Tone 5 深青（`#006a71` / `#edf8fa` / `#a9dde3`）、Tone 6 玫红（`#9c254d` / `#fdf0f3` / `#efb8c6`）。
-  - `.task-card` 保持纯白 `#ffffff` 卡片主体，顶部施加 3px 案例色带（`border-top: 3px solid var(--task-card-accent)`）并自动联动内部 `<Progress />` 填充色；列表行可复用 `.task-tone-rail` / `.task-tone-dot`。
+  - `.task-card` 顶部使用 3px 案例色带，默认进度条随案例着色。`success`、`warning`、`destructive` 进度保留状态色。案例色只辅助识别，不能代替状态标签或暗示任务排序。
 
 ### 3.4 MD3 形状、CJK 双字重与字阶尺度
 
@@ -98,7 +98,7 @@
 - **MD3 胶囊按钮四级强调规范（[button.tsx](src/components/ui/button.tsx)）**：
   1. **`default`（MD3 Filled，最高强调）**：`bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-active`，**每屏最多保留 1 个**；列表与网格卡片内部严禁使用 `w-full` 实心主按钮。
   2. **`secondary`（MD3 Filled Tonal，中高强调）**：`border-transparent bg-accent text-accent-foreground`，用于进行中课题入口、沉浸式预览、局部计算触发等次主操作。
-  3. **`outline`（MD3 Outlined，中等强调）**：`border-border bg-card text-primary hover:border-primary-border hover:bg-primary-muted`，用于常规次级操作与弹窗取消；退回警示动作使用 `destructive` 语义描边与浅底。
+  3. **`outline`（MD3 Outlined，中等强调）**：`border-outline-variant bg-card text-primary hover:border-primary-border hover:bg-primary-muted`，用于常规次级操作与弹窗取消。`destructive` 变体自身使用实心危险色，不能假定它是描边按钮。
   4. **`ghost`（MD3 Text，低强调）**：`bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground`，用于返回导航、图标操作与辅助链接。
 
 ---
@@ -138,7 +138,7 @@
 - 主要操作画布使用抬升白色 `bg-surface-container-lowest`（`bg-card`）表面，参考信息与侧栏导航使用柔和 `bg-surface-container`（`bg-muted` / `bg-navigation`）Tonal 表面，避免套嵌双层描边与高饱和提示框堆砌。
 - [scripts/build.ts](scripts/build.ts) 对三端入口执行生产静态首屏 JS gzip 体积预算门禁（`MAX_INITIAL_JS_GZIP_BYTES = 650 * 1024`）、单字体文件预算（`MAX_FONT_BYTES = 300 * 1024`）、CSS 硬编码调色板零泄漏检查以及演示密码零泄漏检查。
 
-样式与文档修改后运行：
+按改动选择检查。`verify` 已包含样式与文档检查，但不含 `audit:shadcn`。组件归属检查不能验证实际布局。
 
 ```sh
 bun run check:styles
@@ -146,3 +146,5 @@ bun run check:docs
 bun run audit:shadcn
 bun run verify
 ```
+
+改动共享组件时，在三端查看普通、空、错误和只读状态，至少覆盖 1024×768 和较宽桌面。用 Tab 进入弹窗，确认焦点不会移到背景，关闭后回到触发器或合理的备用控件。长中文表头、缺失的估计值和长图例应保持可读，让宽表在容器内滚动。回归入口见[关键页面无障碍测试](src/accessibility.critical-pages.test.tsx)、[壳层测试](src/accessibility.shell.test.tsx)和[人工验收清单](docs/TESTER_RISK_CHECKLIST.md)。

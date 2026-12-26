@@ -2,6 +2,11 @@
 
 > **版本状态**：最终定稿（v2 · Secondary-Verified）· **测试日期**：2026-12-07 · **基线提交**：`3410f8f`（`main`，工作区干净）· **运行形态**：`DEMO_MODE=1 NODE_ENV=production` 生产构建演示版
 
+> [!IMPORTANT]
+> **历史报告，结论只适用于上述基线。** 下文的 5 个案例、账号状态、代码行号、测试计数、访问地址与临时路径均为当次记录。地址和凭据不应复用，原判定不代表当前发布状态。
+>
+> 此后的 [同源校验、跨层校准和交互修复](https://github.com/YUxiangLuo/wjwj/commit/f644a87)、[绑定标签与 404 安全头修复](https://github.com/YUxiangLuo/wjwj/commit/f4e4287)及[青年案例加入](https://github.com/YUxiangLuo/wjwj/commit/b6c5eb7)改变了复现条件。以下保留原始发现，不据提交标题批量标记为已关闭。复测请用[六案例目录](DEMO_EXPERIMENT_CATALOG.md)、[当前测试计划](DOGFOOD_TEST_PLAN.md)和[统计验收清单](STATISTICAL_TEST_CHECKLIST.md)，另记候选版本、观察结果与证据。
+
 ---
 
 ## 1. 结论先行与二次核验摘要
@@ -194,7 +199,7 @@
 3. **管理员仪表盘当前学期徽章邻接全平台汇总数**（[PortalAnalyticsCharts.tsx](../src/components/charts/PortalAnalyticsCharts.tsx#L1942)、[L2126-L2139](../src/components/charts/PortalAnalyticsCharts.tsx#L2126-L2139)、[admin/Dashboard.tsx](../src/admin/pages/Dashboard.tsx#L50-L54)）：`2026-2027-1` 徽章与当前学期 KPI 紧贴跨学期总计数（4 班 20 人包含历史学期 1 班 4 人），仅靠图表副标题说明“全平台”。
 
 #### 后端安全与语义（4 项）
-1. **公告入库未调用 `canonicalizeRichTextHtmlForStorage()`**（[management.ts](../src/admin/routes/management.ts#L507-L566)）：虽全端 4 处已存公告展示点与编辑器实时预览（共 5 处 `<RichTextContent>`）均已净化且 [TESTER_RISK_CHECKLIST.md:187](TESTER_RISK_CHECKLIST.md#L187) 已登记该现状，仍建议入库端与其余富文本对齐。
+1. **公告入库未调用 `canonicalizeRichTextHtmlForStorage()`**（[management.ts](../src/admin/routes/management.ts#L507-L566)）：虽全端 4 处已存公告展示点与编辑器实时预览（共 5 处 `<RichTextContent>`）均已净化且基线版本的 `docs/TESTER_RISK_CHECKLIST.md:187` 已登记该现状，仍建议入库端与其余富文本对齐。
 2. **`isDeletionImpact()` 忽略额外未知字段**（[deletion-impact.ts](../src/teacher/deletion-impact.ts#L17-L23)）：无安全影响（核心 3 键严格比对），仅属入参严格度打磨。
 3. **未开放任务状态码不统一与 `/templates/:name` 缺少缓存头**（[task-timing.ts](../src/student/experiment/task-timing.ts#L7-L21)、[saved-analysis-service.ts](../src/student/experiment/saved-analysis-service.ts#L140-L141)、[src/index.ts](../src/index.ts#L166-L193)）：`experiment.ts` 中 10 处路由对未开放任务返回 `400 TASK_NOT_OPEN`，而 `saved-analysis-service.ts:140-141` 已映射为 `409 TASK_DEADLINE`（建议统一语义状态码）；`/templates/:name` 具备全部 6 项安全头但缺少显式 `Cache-Control`。
 4. **`DEMO_MODE=1` 预填凭据边界**（[scripts/build.ts](../scripts/build.ts#L40-L124)、[prefill-credentials.ts](../src/lib/prefill-credentials.ts#L8-L13)）：二次核验确认 `build:demo` 产物中**三门户 chunk 均按预期内嵌了演示预填凭据**（学生 `S2601` 在 `chunk-z7wbjq0v.js`、教师 `T001` 在 `chunk-fxesbks0.js`、管理员 `admin123` 在 `chunk-w021phcz.js`），非 demo `build` 门禁已强制清零并校验全部 3 项，再次印证 `DEMO_MODE=1` 严禁暴露公网。
