@@ -170,6 +170,10 @@ async function namedButton(session: string, name: string) {
     const activated = await evaluate(session, `(() => {const button = [...document.querySelectorAll("button")].find(b => b.textContent.trim() === ${JSON.stringify(name)}); if (!button || button.disabled) return false; button.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 })); button.click(); return true;})()`);
     assert(activated, `Button unavailable: ${name}`);
 }
+function topicNext(step: number) {
+    // Steps share a test ID. Wait for the new step and its data, not the previous button.
+    return `[role=dialog]:has([data-testid=teacher-topic-step-${step}][aria-current=step]) [data-testid=teacher-topic-next]:enabled`;
+}
 async function confirmTopicDiscard(session: string, expectedText: string, decision: "accept" | "dismiss", message: string) {
     await visible(session, '[data-testid="teacher-topic-discard-dialog"]');
     assert(
@@ -432,8 +436,8 @@ try {
     await browser(teacher, "click", '[data-testid="teacher-topic-jump-1"]');
     assert(await evaluate(teacher, `document.querySelector('[data-testid="teacher-topic-name"]').value===${JSON.stringify(name)}`), "Discarded edits must not leak into later saves");
     console.log("PASS direct template section editing, discard protection and desktop viewports");
-    await activate(teacher, '[data-testid="teacher-topic-next"]');
-    await activate(teacher, '[data-testid="teacher-topic-next"]');
+    await activate(teacher, topicNext(1));
+    await activate(teacher, topicNext(2));
     await visible(teacher, `input[aria-label="${continuousVariable.field} 标签"]`);
     const selectedRoles = await evaluate<string[]>(teacher, 'Array.from(document.querySelectorAll("input[data-testid^=teacher-topic-mapping-]:checked"), input => input.dataset.testid)');
     await browser(teacher, "set", "viewport", "1024", "768", "2");
@@ -471,7 +475,7 @@ try {
     await evaluate(teacher, 'document.querySelector("[data-testid=teacher-variable-dictionary-toggle]").scrollIntoView({block:"center"})');
     await browser(teacher, "click", '[data-testid="teacher-variable-dictionary-toggle"]');
     assert(await evaluate(teacher, '!document.querySelector("[data-testid=teacher-variable-dictionary]").open && document.querySelector("[data-testid=teacher-variable-dictionary-toggle]").textContent.includes("未保存")'), "Collapsed dictionary must retain and disclose unsaved edits");
-    await activate(teacher, '[data-testid="teacher-topic-next"]');
+    await activate(teacher, topicNext(3));
     assert(await evaluate(teacher, 'document.querySelector("[data-testid=teacher-variable-dictionary]").open'), "Blocked mapping save must reopen the unsaved dictionary");
     assert(await evaluate(teacher, 'document.querySelector("[data-testid=teacher-topic-save-error]")?.textContent.includes("变量字典有未保存的修改") && document.querySelector("[data-testid=teacher-topic-step-3]").getAttribute("aria-current")==="step"'), "Mapping save must not discard dictionary edits");
     assert(await evaluate(teacher, '!document.querySelector("[data-testid=teacher-missing-settings-0]").parentElement.open'), "Advanced missing-value settings should be collapsed by default");
@@ -528,7 +532,7 @@ try {
     await browser(teacher, "screenshot", join(artifacts, "teacher-dictionary-save-order.png"));
     const mappingRoute = `${baseUrl}/api/teacher/topics/${copied.id}/mapping`;
     await browser(teacher, "network", "route", mappingRoute, "--body", JSON.stringify({ success: false, error: { code: "TEST_UNAVAILABLE", message: "字段配置暂时无法保存，请重试" } }));
-    await activate(teacher, '[data-testid="teacher-topic-next"]');
+    await activate(teacher, topicNext(3));
     await eventually(() => evaluate(teacher, `document.querySelector('[data-testid="teacher-topic-save-error"]')?.textContent.includes('字段配置暂时无法保存') && document.activeElement===document.querySelector('[data-testid="teacher-topic-save-error"]')`), "Mapping save error must remain visible and receive focus");
     assert(await evaluate(teacher, `document.querySelector('[data-testid="teacher-topic-step-3"]').getAttribute('aria-current')==='step' && document.querySelector(${JSON.stringify(`input[aria-label="${continuousVariable.field} 标签"]`)}).value===${JSON.stringify(dictionaryLabel)}`), "Mapping failure must preserve step and inputs");
     for (const [width, height] of [[1024, 768], [1440, 900], [1920, 1080]]) {
@@ -537,12 +541,11 @@ try {
         await browser(teacher, "screenshot", join(artifacts, `teacher-template-save-error-${width}.png`));
     }
     await browser(teacher, "network", "unroute", mappingRoute);
-    await activate(teacher, '[data-testid="teacher-topic-next"]');
+    await activate(teacher, topicNext(3));
     await eventually(() => evaluate(teacher, `document.querySelector('[data-testid="teacher-topic-step-4"]').getAttribute('aria-current')==='step' && !document.querySelector('[data-testid="teacher-topic-save-error"]')`), "Successful mapping retry must advance and clear the error");
     deepStrictEqual(await api<DictionarySnapshot>(teacher, `/api/teacher/topics/${copied.id}/variables`), confirmedDictionary, "Continuing after dictionary confirmation must retain its content and revision");
     await activate(teacher, '[data-testid="teacher-topic-prev"]');
-    await eventually(() => evaluate(teacher, 'document.querySelector("[data-testid=teacher-topic-step-3]").getAttribute("aria-current")==="step" && !document.querySelector("[data-testid=teacher-topic-next]").disabled'), "Returning to fields must load the confirmed dictionary");
-    await activate(teacher, '[data-testid="teacher-topic-next"]');
+    await activate(teacher, topicNext(3));
     await eventually(() => evaluate(teacher, 'document.querySelector("[data-testid=teacher-topic-step-4]").getAttribute("aria-current")==="step" && !document.querySelector("[data-testid=teacher-topic-next]").disabled'), "Continuing again must keep the unchanged mapping usable");
     deepStrictEqual(await api<DictionarySnapshot>(teacher, `/api/teacher/topics/${copied.id}/variables`), confirmedDictionary, "Back and continue must not clear or revise the confirmed dictionary");
     console.log("PASS mapping-before-dictionary persistence, explicit invalidation, source reload and repeated navigation");
@@ -551,12 +554,10 @@ try {
     await browser(teacher, "fill", "#fw-base-nrr", "33");
     await browser(teacher, "click", '[data-testid="teacher-topic-prev"]');
     await confirmTopicDiscard(teacher, "本步未保存", "accept", "Unsaved fieldworkConfig edits must trigger discard confirmation");
-    await eventually(() => evaluate(teacher, 'document.querySelector("[data-testid=teacher-topic-step-3]").getAttribute("aria-current")==="step"'), "Accepting fieldworkConfig discard must return to step 3");
-    await activate(teacher, '[data-testid="teacher-topic-next"]');
+    await activate(teacher, topicNext(3));
     await eventually(() => evaluate(teacher, `document.querySelector("[data-testid=teacher-topic-step-4]").getAttribute("aria-current")==="step" && document.querySelector("#fw-base-nrr").value===${JSON.stringify(initialFwNrr)}`), "Discarded fieldworkConfig edits must revert to baseline");
-    await activate(teacher, '[data-testid="teacher-topic-next"]');
-    await eventually(() => evaluate(teacher, 'document.querySelector("[data-testid=teacher-topic-step-5]").getAttribute("aria-current")==="step"'), "Sampling policy save must advance");
-    await activate(teacher, '[data-testid="teacher-topic-next"]');
+    await activate(teacher, topicNext(4));
+    await activate(teacher, topicNext(5));
     await namedButton(teacher, "+ 添加题目");
     await activate(teacher, '[data-testid="student-question-type-boolean"]');
     await browser(teacher, "fill", '[data-testid="student-question-content"]', "是否愿意参加后续调查？");
@@ -1307,9 +1308,8 @@ try {
     const openDictionaryStep = async (session: string) => {
         await page(session, "/teacher/topic", `[data-testid="teacher-topic-edit-${conflictTopic.id}"]`);
         await activate(session, `[data-testid="teacher-topic-edit-${conflictTopic.id}"]`);
-        await visible(session, '[data-testid="teacher-topic-step-1"]');
-        await activate(session, '[data-testid="teacher-topic-next"]');
-        await activate(session, '[data-testid="teacher-topic-next"]');
+        await activate(session, topicNext(1));
+        await activate(session, topicNext(2));
         await visible(session, 'input[aria-label="score 标签"]');
         if (session === teacher) {
             await evaluate(session, 'document.querySelector("[data-testid=teacher-study-contract-editor]").scrollIntoView({block:"start"})');
