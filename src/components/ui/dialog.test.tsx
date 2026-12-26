@@ -5,8 +5,10 @@ import { installDomGlobals } from "@/test-utils/dom";
 
 let restoreDom: (() => void) | null = null;
 
-afterEach(() => {
+afterEach(async () => {
     cleanup();
+    // Unmounting an open dialog schedules focus restoration on the next frame.
+    await new Promise<number>(requestAnimationFrame);
     restoreDom?.();
     restoreDom = null;
 });
