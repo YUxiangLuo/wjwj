@@ -25,18 +25,8 @@ import { resolveSamplingPolicy } from "../../lib/sampling-policy";
 import { parseAdjustmentPlan, resolveFieldworkConfig } from "../../domain/fieldwork";
 import { resolveStudyContract } from "../../lib/analysis-target";
 import { writeAuditEvent } from "../../server/audit-event";
-import { resolveStoragePath } from "../../server/storage-files";
-import type { TargetAnalysisMetrics } from "../../domain/experiment/analysis-types";
-
-async function matchesSnapshotFile(path: string, expected: unknown) {
-    if (typeof expected !== "string" || !/^[a-f0-9]{64}$/.test(expected)) return false;
-    try {
-        const bytes = await Bun.file(resolveStoragePath(path)).arrayBuffer();
-        return new Bun.CryptoHasher("sha256").update(bytes).digest("hex") === expected;
-    } catch {
-        return false;
-    }
-}
+import { matchesSnapshotFile } from "../../student/experiment/submission-source";
+import type { SubmissionSnapshot } from "../../student/experiment/submit-service";
 
 function escapeLike(value: string) {
     return value.replace(/[%_\\]/g, (character) => `\\${character}`);
@@ -193,6 +183,30 @@ async function findOwnedExperiment(experimentId: number, teacherId: number) {
     return row ?? null;
 }
 
+async function loadGradingSamples(
+    row: NonNullable<Awaited<ReturnType<typeof findOwnedExperiment>>>,
+    snapshot: SubmissionSnapshot | null,
+    mode: "preview" | "verify",
+) {
+    const stored = snapshot?.samplingResults ?? parseStoredJson(row.samplingResults);
+    const inspection = inspectSamplingResultsStorage(stored);
+    if (!inspection.ok) return error(INVALID_SAMPLING_STORAGE_MESSAGE, INVALID_SAMPLING_STORAGE_CODE, 500);
+    // Legacy submissions with embedded rows do not depend on a population file.
+    if (!inspection.needsPopulation) return { samplingResults: stored };
+    if (!row.excelFilePath) return error("总体数据为空或读取失败", "READ_FAILED", 500);
+    if (!(await matchesSnapshotFile(row.excelFilePath, snapshot?.populationFileSha256))) {
+        return error("提交时总体文件已变化，无法恢复冻结样本", "SOURCE_CONFLICT", 409);
+    }
+    const population = await readPopulationData(row.excelFilePath, row.fieldMapping);
+    if (!population.length) return error("总体数据为空或读取失败", "READ_FAILED", 500);
+    const hydrated = hydrateSamplingResults(stored, population);
+    if (!hydrated.ok) return error(INVALID_SAMPLING_STORAGE_MESSAGE, INVALID_SAMPLING_STORAGE_CODE, 500);
+    if (mode === "verify" && !(await verifySamplingReplay({
+        samplingResults: stored, population, fieldMapping: row.fieldMapping,
+    }))) return error("抽样结果无法由可信设计重演", "REPLAY_MISMATCH", 409);
+    return { samplingResults: hydrated.value };
+}
+
 // The experiment version does not change on class transfer. Hold its class
 // against reassignment until grading/rejection and its audit event commit.
 async function lockGradingClass(tx: Pick<typeof db, "select">, experimentId: number, teacherId: number) {
@@ -213,25 +227,9 @@ const gradingDetailRoutes: RouteDefinition = {
         if (!experimentId) return error("无效的实验ID", "INVALID_ID");
         const row = await findOwnedExperiment(experimentId, current.id);
         if (!row) return error("提交记录不存在", "NOT_FOUND", 404);
-        const snapshot = parseStoredJson<{
-            studentName?: string;
-            topicName?: string;
-            populationSize?: number | null;
-            questionnaire?: unknown;
-            samplePlan?: unknown;
-            samplingResults?: unknown;
-            adjustmentPlan?: unknown;
-            waves?: unknown[];
-            studyContract?: unknown;
-            fieldworkConfig?: unknown;
-            reportContent?: string;
-            weightConfig?: unknown;
-            samplingPolicy?: unknown;
-            variableDictionary?: unknown;
-            populationFileSha256?: string | null;
-            analysisAppendices?: unknown[];
-            targetMetrics?: TargetAnalysisMetrics | null;
-        }>(row.submissionSnapshot);
+        const snapshot = parseStoredJson<SubmissionSnapshot>(row.submissionSnapshot);
+        const samples = await loadGradingSamples(row, snapshot, "preview");
+        if (samples instanceof Response) return samples;
         const populationSize = snapshot?.populationSize ?? row.populationSize;
         const weights = scoringWeightsFrom(snapshot?.weightConfig ?? row.weightConfig);
         const samplingAttempts = await db
@@ -248,21 +246,6 @@ const gradingDetailRoutes: RouteDefinition = {
             .where(eq(samplingAttempt.experimentId, experimentId))
             .orderBy(desc(samplingAttempt.createdAt), desc(samplingAttempt.id))
             .limit(100);
-        const storedSamplingResults = snapshot?.samplingResults ?? parseStoredJson(row.samplingResults);
-        const inspection = inspectSamplingResultsStorage(storedSamplingResults);
-        if (!inspection.ok) return error(INVALID_SAMPLING_STORAGE_MESSAGE, INVALID_SAMPLING_STORAGE_CODE, 500);
-        let samplingResults: unknown = storedSamplingResults;
-        if (inspection.needsPopulation) {
-            if (!row.excelFilePath) return error("总体数据为空或读取失败", "READ_FAILED", 500);
-            if (!(await matchesSnapshotFile(row.excelFilePath, snapshot?.populationFileSha256))) {
-                return error("提交时总体文件已变化，无法恢复冻结样本", "SOURCE_CONFLICT", 409);
-            }
-            const population = await readPopulationData(row.excelFilePath, row.fieldMapping);
-            if (!population.length) return error("总体数据为空或读取失败", "READ_FAILED", 500);
-            const hydrated = hydrateSamplingResults(storedSamplingResults, population);
-            if (!hydrated.ok) return error(INVALID_SAMPLING_STORAGE_MESSAGE, INVALID_SAMPLING_STORAGE_CODE, 500);
-            samplingResults = hydrated.value;
-        }
         const {
             excelFilePath: _excelFilePath,
             submissionSnapshot: _submissionSnapshot,
@@ -282,7 +265,7 @@ const gradingDetailRoutes: RouteDefinition = {
                 snapshot?.samplePlan ?? parseStoredJson(row.samplePlan),
                 populationSize,
             ),
-            samplingResults: previewSamplingResults(samplingResults),
+            samplingResults: previewSamplingResults(samples.samplingResults),
             samplingPolicy: resolveSamplingPolicy(snapshot?.samplingPolicy ?? row.samplingPolicy),
             adjustmentPlan: parseAdjustmentPlan(snapshot?.adjustmentPlan ?? parseStoredJson(row.adjustmentPlan)),
             waves: Array.isArray(snapshot?.waves) ? snapshot.waves : [],
@@ -331,7 +314,9 @@ const gradingDetailRoutes: RouteDefinition = {
         }
         const comment = stringValue(body.comment).trim();
         if (comment.length > 2_000) return error("教师评语不能超过2000字", "VALIDATION_ERROR", 400);
-        const snapshot = parseStoredJson<{ weightConfig?: unknown }>(row.submissionSnapshot);
+        const snapshot = parseStoredJson<SubmissionSnapshot>(row.submissionSnapshot);
+        const samples = await loadGradingSamples(row, snapshot, "verify");
+        if (samples instanceof Response) return samples;
         const weights = scoringWeightsFrom(snapshot?.weightConfig ?? row.weightConfig);
         const total = weightedScore({
             questionnaire: body.scoreQuestionnaire!,
@@ -393,37 +378,10 @@ const gradingSamplingExportRoutes: RouteDefinition = {
 
         const row = await findOwnedExperiment(experimentId, current.id);
         if (!row) return error("提交记录不存在", "NOT_FOUND", 404);
-        const snapshot = parseStoredJson<{ samplingResults?: unknown; populationFileSha256?: string | null }>(row.submissionSnapshot);
-        const storedSamplingResults = snapshot?.samplingResults ?? parseStoredJson(row.samplingResults);
-        if (!storedSamplingResults) return error("暂无抽样结果", "NO_DATA", 404);
-
-        const inspection = inspectSamplingResultsStorage(storedSamplingResults);
-        if (!inspection.ok) {
-            return error(INVALID_SAMPLING_STORAGE_MESSAGE, INVALID_SAMPLING_STORAGE_CODE, 500);
-        }
-        let samplingResults: unknown = storedSamplingResults;
-        if (inspection.needsPopulation) {
-            if (!row.excelFilePath) return error("总体数据为空或读取失败", "READ_FAILED", 500);
-            if (!(await matchesSnapshotFile(row.excelFilePath, snapshot?.populationFileSha256))) {
-                return error("提交时总体文件已变化，无法恢复冻结样本", "SOURCE_CONFLICT", 409);
-            }
-            const population = await readPopulationData(row.excelFilePath, row.fieldMapping);
-            if (!population.length) return error("总体数据为空或读取失败", "READ_FAILED", 500);
-            const hydrated = hydrateSamplingResults(storedSamplingResults, population);
-            if (!hydrated.ok) {
-                return error(INVALID_SAMPLING_STORAGE_MESSAGE, INVALID_SAMPLING_STORAGE_CODE, 500);
-            }
-            if (!(await verifySamplingReplay({
-                samplingResults: storedSamplingResults,
-                population,
-                fieldMapping: row.fieldMapping,
-            }))) {
-                return error("抽样结果无法由可信设计重演", "REPLAY_MISMATCH", 409);
-            }
-            samplingResults = hydrated.value;
-        }
-
-        const exported = buildSamplingResultsCsvExport(samplingResults, type);
+        const snapshot = parseStoredJson<SubmissionSnapshot>(row.submissionSnapshot);
+        const samples = await loadGradingSamples(row, snapshot, "verify");
+        if (samples instanceof Response) return samples;
+        const exported = buildSamplingResultsCsvExport(samples.samplingResults, type);
         if (!exported) return error("暂无可导出的数据", "NO_DATA", 404);
         return new Response(exported.csv, {
             headers: {

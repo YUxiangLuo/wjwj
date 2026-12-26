@@ -493,6 +493,63 @@ pgTest("R04 submitted details read the frozen snapshot after dictionary and anal
     expect(missingTeacher.status).toBe(409);
 }, 30_000);
 
+pgTest("TD-505A grading and regrading require the frozen sample even after opening a valid detail", async () => {
+    const f = await fixture();
+    const { gradingDetailRoutes } = await import("../teacher/routes/grading");
+    const { withTeacherAuth } = await import("../teacher/routes/auth");
+    const grading = withTeacherAuth(gradingDetailRoutes);
+    const cookie = `teacher_session=${await session(2, f.cls.teacherId)}`;
+    const id = f.experiment.id;
+    const params = { id: String(id) };
+    const file = Bun.file(`${process.cwd()}${f.storagePath}`);
+    const original = await file.text();
+    const snapshot = {
+        populationFileSha256: new Bun.CryptoHasher("sha256").update(original).digest("hex"),
+        samplingResults: f.experiment.samplingResults,
+    };
+    await application.db.update(schema.experiment).set({ status: "submitted", submittedAt: new Date(), submissionSnapshot: snapshot })
+        .where(eq(schema.experiment.id, id));
+    const detail = await grading.GET!(routeRequest("GET", params, { cookie }));
+    expect(detail.status).toBe(200);
+    const { data: { version } } = await detail.json() as { data: { version: number } };
+    const grade = (observedVersion: number, scoreReport = 94) => grading.POST!(routeRequest("POST", params, {
+        cookie, body: { observedVersion, scoreQuestionnaire: 79, scoreProcess: 88, scoreReport },
+    }));
+    const state = async () => (await raw`SELECT status, version, total_score::float8 AS score,
+        (SELECT count(*)::int FROM audit_event WHERE entity_type = 'experiment' AND entity_id = ${id}
+            AND action IN ('grade.created', 'grade.updated')) AS events FROM experiment WHERE id = ${id}`)[0];
+    const pending = await state();
+    await file.delete();
+    const missing = await grade(version);
+    expect(missing.status).toBe(409);
+    expect(await missing.json()).toMatchObject({ error: { code: "SOURCE_CONFLICT" } });
+    expect(await state()).toEqual(pending);
+
+    await Bun.write(file, original);
+    expect((await grade(version)).status).toBe(200);
+    const graded = await state();
+    expect(graded).toEqual({ status: "graded", version: version + 1, score: 87.7, events: 1 });
+    await Bun.write(file, original.replace("10,A", "11,A"));
+    const changed = await grade(version + 1, 60);
+    expect(changed.status).toBe(409);
+    expect(await changed.json()).toMatchObject({ error: { code: "SOURCE_CONFLICT" } });
+    expect(await state()).toEqual(graded);
+
+    await Bun.write(file, original);
+    for (const [change, status, code] of [
+        [{ indices: [0, 0, 1] }, 500, "INVALID_SAMPLING_STORAGE"],
+        [{ seed: 999_999 }, 409, "REPLAY_MISMATCH"],
+    ] as const) {
+        const samplingResults = { simple: { ...f.storedResult, serverGenerated: true, ...change } };
+        await application.db.update(schema.experiment).set({ submissionSnapshot: { ...snapshot, samplingResults } })
+            .where(eq(schema.experiment.id, id));
+        const invalid = await grade(version + 1, 60);
+        expect(invalid.status).toBe(status);
+        expect(await invalid.json()).toMatchObject({ error: { code } });
+        expect(await state()).toEqual(graded);
+    }
+}, 20_000);
+
 pgTest("A06 a worker failure is surfaced and never persisted as a saved analysis", async () => {
     const f = await fixture();
     // 存储水合合法但重演不匹配的抽样记录（伪造种子）：失败必须来自 Worker
