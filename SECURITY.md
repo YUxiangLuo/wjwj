@@ -42,7 +42,9 @@ bun run audit:applicable
 
 ### 2026-12-26 审计记录
 
-按[基线版本](https://github.com/YUxiangLuo/wjwj/commit/b6c5eb7)的锁文件安装后，`bun audit` 报告 9 条公告。除上述两条外，**另有 7 条未获豁免，发布门禁未通过**。
+**依赖审计门禁已通过，未增加豁免。** `sanitize-html@2.19.0` 和 `@types/sanitize-html@2.16.2` 共用 `htmlparser2@12.0.0`，锁文件将 `domutils` 更新至 `4.1.2`。`bun audit --production` 未发现公告，完整 `bun audit` 仍报告上述两条开发依赖公告。
+
+下表记录[修复前基线](https://github.com/YUxiangLuo/wjwj/commit/b6c5eb7)中另外 7 条曾阻止发布的公告，供后续升级时核对依赖路径。
 
 | 包与依赖路径 | 未获豁免的公告 | 复核要点 |
 | --- | --- | --- |

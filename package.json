@@ -64,7 +64,7 @@
     "react-day-picker": "^9.14.0",
     "react-dom": "^19",
     "react-router-dom": "^7.18.7",
-    "sanitize-html": "^2.18.1",
+    "sanitize-html": "^2.19.0",
     "sonner": "^1.7.4",
     "tailwind-merge": "^3.3.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
@@ -74,7 +74,7 @@
     "@types/bun": "1.4.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@types/sanitize-html": "^2.16.1",
+    "@types/sanitize-html": "^2.16.2",
     "agent-browser": "0.36.0",
     "axe-core": "^4.12.1",
     "bun": "1.4.2",
