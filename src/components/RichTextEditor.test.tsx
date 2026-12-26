@@ -58,7 +58,8 @@ test("RichTextEditor pads its focus ring container, distinguishes disabled vs ac
   const label = view.getByText("公告内容");
   expect(document.activeElement).not.toBe(textbox);
   fireEvent.click(label);
-  await waitFor(() => expect(document.activeElement).toBe(textbox));
+  // Tiptap focuses on the next frame. Avoid formatting two DOM trees on the first retry.
+  await waitFor(() => expect(document.activeElement === textbox).toBe(true));
 
   // Toolbar button visual distinction & focus-visible rings.
   const redoBtn = view.getByRole("button", { name: "重做" }) as HTMLButtonElement;
